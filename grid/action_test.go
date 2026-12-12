@@ -721,8 +721,8 @@ func TestSafeHrefRefusesProtocolRelative(t *testing.T) {
 			t.Errorf("%q is unsafe", h)
 		}
 	}
-	if fb := Toast("info", "x").Redirect("//evil.example").Download("\\\\evil.example/a", ""); fb.redirect != "" || fb.download != nil {
-		t.Errorf("feedback kept %+v", fb)
+	if fb := Toast("info", "x").Redirect("//evil.example").Download("\\\\evil.example/a", ""); mustJSON(t, fb) != `{"toast":{"type":"info","message":"x"}}` {
+		t.Errorf("feedback kept %s", mustJSON(t, fb))
 	}
 }
 
@@ -734,4 +734,13 @@ func TestDeletableTwicePanics(t *testing.T) {
 		}
 	}()
 	New("x").Deletable(func(context.Context, []source.Record) error { return nil }).Deletable()
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
 }

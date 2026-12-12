@@ -4,13 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/phpval"
+	"github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -60,13 +61,7 @@ func (g *Grid) unavailable(env Env, w http.ResponseWriter) {
 // Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
 // These may change before v0.2.
 func WriteError(w http.ResponseWriter, status int, message string, errors map[string][]string) {
-	body := map[string]any{"message": message}
-	if len(errors) > 0 {
-		body["errors"] = errors
-	}
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(body)
+	page.WriteError(w, status, message, errors)
 }
 
 // endpoints is the envelope's endpoints key for the page at base: the action, cell and options
@@ -108,69 +103,23 @@ func serverError(env Env, w http.ResponseWriter, r *http.Request, what string, e
 }
 
 // validationErrors are a 422's field errors in the order the rules found them.
-type validationErrors struct {
-	keys []string
-	msgs map[string][]string
-}
+type validationErrors struct{ page.ValidationError }
 
-func (v *validationErrors) add(key, msg string) {
-	if v.msgs == nil {
-		v.msgs = map[string][]string{}
-	}
-	if _, ok := v.msgs[key]; !ok {
-		v.keys = append(v.keys, key)
-	}
-	v.msgs[key] = append(v.msgs[key], msg)
-}
+func (v *validationErrors) add(key, msg string) { v.Add(key, msg) }
 
 // write answers the 422 ErrorResponse; its message is Laravel's ValidationException summary,
 // the first error and a count of the rest.
-func (v *validationErrors) write(w http.ResponseWriter) {
-	n := 0
-	for _, k := range v.keys {
-		n += len(v.msgs[k])
-	}
-	msg := v.msgs[v.keys[0]][0]
-	switch more := n - 1; {
-	case more == 1:
-		msg += " (and 1 more error)"
-	case more > 1:
-		msg += fmt.Sprintf(" (and %d more errors)", more)
-	}
-	WriteError(w, http.StatusUnprocessableEntity, msg, v.msgs)
-}
+func (v *validationErrors) write(w http.ResponseWriter) { v.Write(w) }
 
-// readJSONBody reads a JSON object body; anything else reads as nil. tooLarge reports a body over
-// the server's limit (http.MaxBytesReader), which the endpoints answer with a 413.
-func readJSONBody(r *http.Request) (body map[string]any, tooLarge bool) {
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if err := dec.Decode(&body); err != nil {
-		var maxErr *http.MaxBytesError
-		return nil, errors.As(err, &maxErr)
-	}
-	return body, false
-}
+// readJSONBody reads a JSON object body; see phpval.ReadJSONBody.
+func readJSONBody(r *http.Request) (map[string]any, bool) { return phpval.ReadJSONBody(r) }
 
 // bodyTooLarge answers a body over the server's limit.
 func bodyTooLarge(w http.ResponseWriter) {
 	WriteError(w, http.StatusRequestEntityTooLarge, http.StatusText(http.StatusRequestEntityTooLarge), nil)
 }
 
-// blank is what Laravel's required rule refuses: null, a blank string or an empty list or object.
-func blank(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return true
-	case string:
-		return strings.TrimSpace(x) == ""
-	case []any:
-		return len(x) == 0
-	case map[string]any:
-		return len(x) == 0
-	}
-	return false
-}
+func blank(v any) bool { return phpval.Blank(v) }
 
 // serveAction answers POST <page>/_brume/actions/{key}, as brume-laravel's ActionRunner, in its
 // order: an unknown key 404; no action under the key the user may run 403, before the body is
@@ -319,7 +268,7 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (target string,
 		switch {
 		case !ok:
 			errs.add("ids."+strconv.Itoa(i), i18n.T(locale, "grid.invalid_id", nil))
-		case len(errs.keys) > 0:
+		case len(errs.Errors) > 0:
 		default:
 			if _, dup := seen[id]; !dup {
 				seen[id] = struct{}{}
@@ -327,7 +276,7 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (target string,
 			}
 		}
 	}
-	if len(errs.keys) > 0 {
+	if len(errs.Errors) > 0 {
 		return "", nil, errs, false
 	}
 	return target, keys, nil, false

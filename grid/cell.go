@@ -182,7 +182,7 @@ func readCellRequest(r *http.Request) (column string, value any, _ *validationEr
 	if !present {
 		errs.add("value", "The value field must be present.")
 	}
-	if len(errs.keys) > 0 {
+	if len(errs.Errors) > 0 {
 		return "", nil, errs, false
 	}
 	return column, decodeJSONValue(value), nil, false
