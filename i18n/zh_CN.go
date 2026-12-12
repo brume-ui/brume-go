@@ -48,6 +48,7 @@ var zhCN = map[string]string{
 	"grid.operators.startWith":            "开头是",
 	"grid.operators.endWith":              "结尾是",
 	"grid.action.done":                    "已完成「:label」",
+	"grid.action.not_done":                "「:label」没有完成",
 	"grid.action.not_found":               "找不到要操作的数据，可能已经删除，或不在这个列表里。",
 	"grid.action.forbidden":               "这条数据不能执行这项操作。",
 	"grid.action.too_many":                "一次最多只能操作 :max 条。",

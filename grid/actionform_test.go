@@ -278,6 +278,9 @@ func TestActionHandlerRunsInTx(t *testing.T) {
 		{"Rollback rolls back and answers its feedback", func() (*Feedback, error) {
 			return nil, &Rollback{Feedback: Toast("error", "不能取消")}
 		}, 200, map[string]any{"feedback": map[string]any{"toast": map[string]any{"type": "error", "message": "不能取消"}}}, []string{"begin", "in tx", "rollback"}},
+		{"Rollback without feedback answers that the action was not done", func() (*Feedback, error) {
+			return nil, &Rollback{}
+		}, 200, map[string]any{"feedback": map[string]any{"toast": map[string]any{"type": "error", "message": "「取消訂單」沒有完成"}, "refresh": true}}, []string{"begin", "in tx", "rollback"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			src := &txSource{fakeSource: actionRows()}

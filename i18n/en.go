@@ -48,6 +48,7 @@ var en = map[string]string{
 	"grid.operators.startWith":            "starts with",
 	"grid.operators.endWith":              "ends with",
 	"grid.action.done":                    "Done: “:label”",
+	"grid.action.not_done":                "Not done: “:label”",
 	"grid.action.not_found":               "Some of these rows could not be found. They may have been deleted, or are not in this list.",
 	"grid.action.forbidden":               "This action is not available for that row.",
 	"grid.action.too_many":                "You can act on at most :max rows at once.",

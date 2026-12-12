@@ -136,7 +136,8 @@ func blank(v any) bool { return phpval.Blank(v) }
 // 403; an id outside the Source 404; a row its Visible refuses 403; the input of an action with
 // Form 422 (validateInput); then the action runs in a transaction of the Source (when it is a
 // source.Transactor) and its Feedback is answered after the commit. A handler error rolls back:
-// a *page.ValidationError is its 422, a *Rollback its Feedback, anything else a 500.
+// a *page.ValidationError is its ErrorResponse (422 unless its Status), a *Rollback its Feedback
+// (see Rollback), anything else a 500.
 func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, r *http.Request, key string) {
 	g.checkActions()
 	var found []*Action
@@ -218,6 +219,9 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		return
 	case errors.As(err, &rollback):
 		fb = rollback.Feedback
+		if fb == nil {
+			fb = Toast("error", i18n.T(env.Locale, "grid.action.not_done", map[string]string{"label": action.label})).Refresh()
+		}
 	case err != nil:
 		serverError(env, w, r, "grid action "+key, err)
 		return
@@ -229,7 +233,11 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 }
 
 // Rollback is the error an action's handler (or DeleteUsing's func) returns to roll the action's
-// transaction back and still answer Feedback, with a 200.
+// transaction back and still answer Feedback, with a 200. Without Feedback the answer is an
+// error toast that the action was not done (grid.action.not_done), never the success one.
+//
+// Only a Source that is a source.Transactor has a transaction: on any other Source nothing is
+// rolled back, and whatever the handler already wrote stays written.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare grids through the builder methods only.
 // These may change before v0.2.

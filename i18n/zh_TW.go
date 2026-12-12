@@ -48,6 +48,7 @@ var zhTW = map[string]string{
 	"grid.operators.startWith":            "開頭是",
 	"grid.operators.endWith":              "結尾是",
 	"grid.action.done":                    "已完成「:label」",
+	"grid.action.not_done":                "「:label」沒有完成",
 	"grid.action.not_found":               "找不到要操作的資料，可能已經刪除，或不在這個列表裡。",
 	"grid.action.forbidden":               "這筆資料不能執行這項操作。",
 	"grid.action.too_many":                "一次最多只能操作 :max 筆。",
