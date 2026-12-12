@@ -539,3 +539,64 @@ func TestPlainPagesUnchanged(t *testing.T) {
 		t.Errorf("POST plain page: %d", w.Code)
 	}
 }
+
+// The export download is never stored, not even privately: it overrides the no-cache every
+// other answer gets. Its JSON refusals keep the usual header.
+func TestExportCacheControl(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	a.Grid("orders", "Orders", func(r *http.Request, g *grid.Grid) error {
+		g.Source(newFakeSource(3)).Exportable("")
+		g.Column("number", "Number")
+		return nil
+	})
+	w := do(a, "GET", "/admin/orders/_brume/export", nil)
+	if w.Code != 200 || len(w.Header().Values("Cache-Control")) != 1 || w.Header().Get("Cache-Control") != "no-store, private" {
+		t.Fatalf("%d Cache-Control %q", w.Code, w.Header().Values("Cache-Control"))
+	}
+	if !strings.HasPrefix(w.Body.String(), "PK") {
+		t.Errorf("not a zip: %q", w.Body.String()[:min(20, w.Body.Len())])
+	}
+	if w := do(a, "HEAD", "/admin/orders/_brume/export", nil); w.Code != 200 || w.Header().Get("Cache-Control") != "no-store, private" || w.Body.Len() != 0 {
+		t.Errorf("HEAD %d %q %d", w.Code, w.Header().Get("Cache-Control"), w.Body.Len())
+	}
+}
+
+// A user who may view the list but not export it gets no export key and a 403 from the endpoint.
+func TestExportNeedsExportAbility(t *testing.T) {
+	cfg := testConfig(admin)
+	cfg.Authorizer = denyKeys{"orders.export": true}
+	a := newTestAdmin(t, cfg)
+	a.Grid("orders", "Orders", func(r *http.Request, g *grid.Grid) error {
+		g.Source(newFakeSource(3)).Exportable("")
+		g.Column("number", "Number")
+		return nil
+	}, PermissionKey("orders"))
+	w := do(a, "GET", "/admin/orders/_brume/export", nil)
+	if w.Code != 403 || w.Header().Get("Cache-Control") != "no-cache, private" {
+		t.Fatalf("%d %v", w.Code, w.Header())
+	}
+	body := jsonBody(t, w)
+	contract.Assert(t, body, "ErrorResponse")
+	if body["message"] != "你沒有權限使用這個功能" {
+		t.Errorf("message %v", body["message"])
+	}
+	pg := envelopePage(t, pageOf(t, do(a, "GET", "/admin/orders", inertiaHdr)))
+	if _, ok := pg["export"]; ok {
+		t.Errorf("export offered: %v", pg["export"])
+	}
+
+	cfg.Authorizer = denyKeys{}
+	a = newTestAdmin(t, cfg)
+	a.Grid("orders", "Orders", func(r *http.Request, g *grid.Grid) error {
+		g.Source(newFakeSource(3)).Exportable("")
+		g.Column("number", "Number")
+		return nil
+	}, PermissionKey("orders"))
+	pg = envelopePage(t, pageOf(t, do(a, "GET", "/admin/orders", inertiaHdr)))
+	if !reflect.DeepEqual(pg["export"], map[string]any{"url": "/admin/orders/_brume/export"}) {
+		t.Errorf("export %v", pg["export"])
+	}
+	if w := do(a, "GET", "/admin/orders/_brume/export", nil); w.Code != 200 {
+		t.Errorf("allowed %d", w.Code)
+	}
+}

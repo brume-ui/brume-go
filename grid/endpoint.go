@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"slices"
 	"strconv"
@@ -35,6 +34,8 @@ func (g *Grid) ServeEndpoint(ctx context.Context, env Env, w http.ResponseWriter
 		g.serveAction(ctx, env, w, r, param)
 	case ep == EndpointCell && g.editsInline():
 		g.serveCell(ctx, env, w, r, param)
+	case ep == EndpointExport:
+		g.serveExport(ctx, env, w, r)
 	default:
 		g.unavailable(env, w)
 	}
@@ -85,11 +86,7 @@ func forbidden(env Env, w http.ResponseWriter) {
 
 // serverError logs err and answers a 500 ErrorResponse.
 func serverError(env Env, w http.ResponseWriter, r *http.Request, what string, err error) {
-	logger := env.Logger
-	if logger == nil {
-		logger = slog.Default()
-	}
-	logger.Error("brume: "+what, "err", err, "path", r.URL.Path)
+	env.logger().Error("brume: "+what, "err", err, "path", r.URL.Path)
 	WriteError(w, http.StatusInternalServerError, i18n.T(env.Locale, "error.server_error.title", nil), nil)
 }
 

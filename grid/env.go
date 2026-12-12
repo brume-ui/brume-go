@@ -21,3 +21,14 @@ type Env struct {
 
 // ErrPastEnd is Envelope's answer, with Env.RedirectPastEnd, to a page past the last one.
 var ErrPastEnd = errors.New("brume: the page is past the end of the list")
+
+// can reports whether the user has ability; a nil Can allows everything.
+func (env Env) can(ability string) bool { return env.Can == nil || env.Can(ability) }
+
+// logger is Logger, or slog's default.
+func (env Env) logger() *slog.Logger {
+	if env.Logger == nil {
+		return slog.Default()
+	}
+	return env.Logger
+}

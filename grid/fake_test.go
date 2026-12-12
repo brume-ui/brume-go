@@ -23,6 +23,7 @@ type fakeSource struct {
 	deleteN   int
 	updates   []update
 	updateErr error
+	queryErr  func(q source.Query) error // when set, an error it returns answers the Query
 }
 
 type update struct {
@@ -38,6 +39,11 @@ func (f *fakeSource) Key() source.Key { return f.key }
 
 func (f *fakeSource) Query(_ context.Context, q source.Query) (source.Result, error) {
 	f.queries = append(f.queries, q)
+	if f.queryErr != nil {
+		if err := f.queryErr(q); err != nil {
+			return source.Result{}, err
+		}
+	}
 	if q.Keys != nil {
 		var out []source.Record
 		for _, r := range f.rows {

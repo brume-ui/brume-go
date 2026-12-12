@@ -29,6 +29,9 @@ type Column struct {
 	editor      *Editor // inline editing; nil when the cell is read-only
 	editRules   []Rule
 	editAbility string // EditPermission's; "" is "update"
+
+	noExport    bool                               // Exportable(false)
+	exportUsing func(v any, row source.Record) any // ExportUsing
 }
 
 // Numeric right-aligns the column for numbers.
@@ -130,6 +133,18 @@ func (c *Column) Fixed(side string) *Column {
 func (c *Column) Display(fn func(v any, row source.Record) any) *Column {
 	c.keepsRowID("Display")
 	c.value = fn
+	return c
+}
+
+// Exportable sets whether the column goes into the grid's Excel export; every column does by
+// default, those Hidden by default included.
+func (c *Column) Exportable(on bool) *Column { c.noExport = !on; return c }
+
+// ExportUsing sets the column's Excel cell: fn(value, row) gets the row's field as stored and
+// returns a string, number, bool or nil, a time.Time (written 2006-01-02 15:04:05) or a list of
+// those (joined with grid.separator). Without it the cell is the value the list shows.
+func (c *Column) ExportUsing(fn func(v any, row source.Record) any) *Column {
+	c.exportUsing = fn
 	return c
 }
 

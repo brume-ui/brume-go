@@ -34,6 +34,8 @@ type Grid struct {
 	actions            []*Action // row, batch and tool actions, in declaration order
 	deletable          bool
 	deleteHook         func(ctx context.Context, rows []source.Record) error
+	exportable         bool
+	exportFilename     string // "" for "<title>-2006-01-02-150405"
 }
 
 // New starts a grid titled title, 20 rows a page out of [10, 20, 50, 100].
@@ -199,6 +201,9 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	g.filters.addSchema(page, env.Locale)
 	if ep != nil {
 		page["endpoints"] = ep
+		if g.exportable && env.can("export") {
+			page["export"] = map[string]any{"url": env.BaseURL + "/_brume/export"}
+		}
 	}
 	if g.empty != nil {
 		page["empty"] = g.empty

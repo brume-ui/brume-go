@@ -359,6 +359,8 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// Every page and JSON answer is per-user: never reuse it unchecked, never
 	// store it in a shared cache. (Hashed assets above keep their long cache.)
+	// This is only the default: a handler may replace it before writing, as the
+	// grid's Excel export does with "no-store, private" (TestExportCacheControl).
 	w.Header().Set("Cache-Control", "no-cache, private")
 
 	sess := a.store.Load(r)
