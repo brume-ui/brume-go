@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"html"
 	"log/slog"
 	"net/http"
@@ -338,7 +339,7 @@ func TestPanicBecomes500Page(t *testing.T) {
 	cfg := testConfig(admin)
 	cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 	a := newTestAdmin(t, cfg)
-	a.Page("/boom", "Boom", func(*http.Request) PageNode { panic("kaboom") })
+	a.Page("/boom", "Boom", func(*http.Request) (PageNode, error) { panic("kaboom") })
 	w := do(a, "GET", "/admin/boom", nil)
 	if w.Code != 500 {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -361,7 +362,7 @@ func TestUnencodablePropsBecome500Page(t *testing.T) {
 	cfg := testConfig(admin)
 	cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
 	a := newTestAdmin(t, cfg)
-	a.Page("/bad", "Bad", func(*http.Request) PageNode { return PageNode{"type": "custom", "x": make(chan int)} })
+	a.Page("/bad", "Bad", func(*http.Request) (PageNode, error) { return PageNode{"type": "custom", "x": make(chan int)}, nil })
 	w := do(a, "GET", "/admin/bad", nil)
 	if w.Code != 500 || strings.Contains(w.Body.String(), "unsupported type") {
 		t.Fatalf("%d %s", w.Code, w.Body)
@@ -386,8 +387,8 @@ func TestPermissionKeyGuardsPage(t *testing.T) {
 	cfg := testConfig(admin)
 	cfg.Authorizer = denyKeys{"secret.view": true}
 	a := newTestAdmin(t, cfg)
-	a.Page("/secret", "Secret", func(*http.Request) PageNode { return Dashboard("S") }, PermissionKey("secret"))
-	a.Page("/open", "Open", func(*http.Request) PageNode { return Dashboard("O") }, PermissionKey("open"))
+	a.Page("/secret", "Secret", func(*http.Request) (PageNode, error) { return Dashboard("S"), nil }, PermissionKey("secret"))
+	a.Page("/open", "Open", func(*http.Request) (PageNode, error) { return Dashboard("O"), nil }, PermissionKey("open"))
 	if w := do(a, "GET", "/admin/secret", nil); w.Code != 403 || envelopePage(t, pageOf(t, w))["status"] != 403.0 {
 		t.Errorf("secret: %d", w.Code)
 	}
@@ -395,7 +396,7 @@ func TestPermissionKeyGuardsPage(t *testing.T) {
 		t.Errorf("open: %d", w.Code)
 	}
 	guest := newTestAdmin(t, testConfig(nil))
-	guest.Page("/open", "Open", func(*http.Request) PageNode { return Dashboard("O") }, PermissionKey("open"))
+	guest.Page("/open", "Open", func(*http.Request) (PageNode, error) { return Dashboard("O"), nil }, PermissionKey("open"))
 	if w := do(guest, "GET", "/admin/open", nil); w.Code != 302 || w.Header().Get("Location") != "/login" {
 		t.Errorf("guest on a keyed page: %d, want the login redirect", w.Code)
 	}
@@ -472,7 +473,7 @@ func TestPanicAfterHeaderAborts(t *testing.T) {
 
 func TestTrailingSlashFindsPage(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
-	a.Page("/users", "Users", func(*http.Request) PageNode { return Dashboard("U") })
+	a.Page("/users", "Users", func(*http.Request) (PageNode, error) { return Dashboard("U"), nil })
 	if w := do(a, "GET", "/admin/users/", nil); w.Code != 200 {
 		t.Errorf("/admin/users/: %d", w.Code)
 	}
@@ -480,9 +481,9 @@ func TestTrailingSlashFindsPage(t *testing.T) {
 
 func TestVersionMismatchReflashes(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
-	a.Page("/save", "Save", func(r *http.Request) PageNode {
+	a.Page("/save", "Save", func(r *http.Request) (PageNode, error) {
 		sessionFrom(r).Flash("brume.flash", map[string]any{"type": "success", "message": "ok"})
-		return Dashboard("s")
+		return Dashboard("s"), nil
 	})
 	withCookies := func(prev *httptest.ResponseRecorder, hdr map[string]string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest("GET", "/admin", nil)
@@ -516,5 +517,50 @@ func TestPartialReloadKeepsErrors(t *testing.T) {
 	}
 	if _, ok := p.Props["brume"]; ok {
 		t.Errorf("brume should be skipped by the partial reload")
+	}
+}
+
+func TestBuildErrors(t *testing.T) {
+	var logs bytes.Buffer
+	cfg := testConfig(admin)
+	cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	a := newTestAdmin(t, cfg)
+	a.Page("/gone", "Gone", func(*http.Request) (PageNode, error) {
+		return nil, fmt.Errorf("order 7: %w", ErrNotFound)
+	})
+	a.Page("/mine", "Mine", func(*http.Request) (PageNode, error) { return nil, ErrForbidden })
+	a.Page("/broken", "Broken", func(*http.Request) (PageNode, error) {
+		return Dashboard("half"), fmt.Errorf("query: db down")
+	})
+	a.Page("/empty", "Empty", func(*http.Request) (PageNode, error) { return nil, nil })
+
+	for target, status := range map[string]int{"/admin/gone": 404, "/admin/mine": 403, "/admin/broken": 500, "/admin/empty": 500} {
+		for _, hdr := range []map[string]string{nil, inertiaHdr} {
+			w := do(a, "GET", target, hdr)
+			if w.Code != status {
+				t.Fatalf("%s %v: %d, want %d", target, hdr, w.Code, status)
+			}
+			p := pageOf(t, w)
+			contract.Assert(t, p.Props["envelope"], "PageEnvelope")
+			if pg := envelopePage(t, p); pg["type"] != "error" || pg["status"] != float64(status) {
+				t.Errorf("%s: page %v", target, pg)
+			}
+		}
+		w := do(a, "GET", target, map[string]string{"Accept": "application/json"})
+		var body map[string]any
+		_ = json.Unmarshal(w.Body.Bytes(), &body)
+		if w.Code != status {
+			t.Errorf("%s json: %d", target, w.Code)
+		}
+		contract.Assert(t, body, "ErrorResponse")
+	}
+	if strings.Contains(do(a, "GET", "/admin/broken", nil).Body.String(), "db down") {
+		t.Error("the error text leaked into the page")
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "db down") || !strings.Contains(logs.String(), "returned no page") {
+		t.Errorf("build errors not logged: %s", logs.String())
+	}
+	if strings.Contains(logs.String(), "order 7") {
+		t.Errorf("ErrNotFound should not be logged as an error: %s", logs.String())
 	}
 }

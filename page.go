@@ -53,8 +53,8 @@ func (a *Admin) errorPage(r *http.Request, status int, key string) PageNode {
 }
 
 // defaultHome is brume-laravel's DashboardController: a welcome card.
-func (a *Admin) defaultHome(r *http.Request) PageNode {
+func (a *Admin) defaultHome(r *http.Request) (PageNode, error) {
 	loc := a.locale(r)
 	return Dashboard(i18n.T(loc, "menu.dashboard", nil)).
-		Card(i18n.T(loc, "dashboard.welcome_title", nil), i18n.T(loc, "dashboard.welcome_body", nil))
+		Card(i18n.T(loc, "dashboard.welcome_title", nil), i18n.T(loc, "dashboard.welcome_body", nil)), nil
 }

@@ -107,13 +107,13 @@ func newAdmin(secret []byte, db *sql.DB) (*brume.Admin, error) {
 		return nil, err
 	}
 
-	admin.Page("/hello", "Hello", func(r *http.Request) brume.PageNode {
+	admin.Page("/hello", "Hello", func(r *http.Request) (brume.PageNode, error) {
 		return brume.Dashboard("Hello").
 			Card("你好，Brume", "這是用 Go 註冊的自訂頁面。").
-			Card("第二張卡片", "Dashboard 可以放好幾張卡片。")
+			Card("第二張卡片", "Dashboard 可以放好幾張卡片。"), nil
 	})
-	admin.Page("/secret", "機密頁", func(r *http.Request) brume.PageNode {
-		return brume.Dashboard("機密頁").Card("只有 admin 看得到", "這個頁面需要 demo.secret 權限。")
+	admin.Page("/secret", "機密頁", func(r *http.Request) (brume.PageNode, error) {
+		return brume.Dashboard("機密頁").Card("只有 admin 看得到", "這個頁面需要 demo.secret 權限。"), nil
 	}, brume.PermissionKey("demo.secret"))
 
 	admin.Menu(

@@ -2,6 +2,7 @@ package brume
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"net/http"
@@ -9,6 +10,15 @@ import (
 	"strings"
 
 	"github.com/brume-ui/brume-go/i18n"
+)
+
+// Errors a page's build func returns to answer an error page instead of its
+// page. Wrapped errors count too: fmt.Errorf("order %d: %w", id, brume.ErrNotFound).
+var (
+	// ErrNotFound answers the 404 page.
+	ErrNotFound = errors.New("brume: not found")
+	// ErrForbidden answers the 403 page.
+	ErrForbidden = errors.New("brume: forbidden")
 )
 
 // fail answers an error page: the page inside the shell (or as an Inertia

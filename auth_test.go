@@ -380,7 +380,7 @@ func TestCustomThrottleKeyAndSeconds(t *testing.T) {
 
 func TestIntendedURLOnlyInsidePrefix(t *testing.T) {
 	a := newTestAdmin(t, builtInConfig())
-	a.Page("/orders", "Orders", func(*http.Request) PageNode { return Dashboard("O") })
+	a.Page("/orders", "Orders", func(*http.Request) (PageNode, error) { return Dashboard("O"), nil })
 
 	// The page a guest asked for, with its query.
 	c := newClient(t, a)
@@ -685,7 +685,7 @@ func TestAuthorizerDeniesPage403(t *testing.T) {
 	cfg := builtInConfig()
 	cfg.Authorizer = denyKeys{"secret.view": true}
 	a := newTestAdmin(t, cfg)
-	a.Page("/secret", "Secret", func(*http.Request) PageNode { return Dashboard("S") }, PermissionKey("secret"))
+	a.Page("/secret", "Secret", func(*http.Request) (PageNode, error) { return Dashboard("S"), nil }, PermissionKey("secret"))
 	c := newClient(t, a)
 	wantRedirect(t, c.login("admin", "secret"), http.StatusSeeOther, "/admin")
 	w := c.get("/admin/secret", nil)

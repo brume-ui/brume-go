@@ -80,7 +80,7 @@ type Admin struct {
 type route struct {
 	title      string
 	permission string
-	build      func(*http.Request) PageNode
+	build      func(*http.Request) (PageNode, error)
 }
 
 // RouteOption configures a page registered with Admin.Page.
@@ -202,8 +202,12 @@ func New(cfg Config) (*Admin, error) {
 func ptr[T any](v T) *T { return &v }
 
 // Page registers a page at uri (relative to the prefix; exact match, no
-// parameters). build returns the page to render for each GET.
-func (a *Admin) Page(uri, title string, build func(r *http.Request) PageNode, opts ...RouteOption) {
+// parameters). build returns the page to render for each GET: an error
+// wrapping ErrNotFound answers the 404 page, ErrForbidden the 403 page, and
+// any other error is logged and answered with the 500 page. title names the
+// page in the breadcrumbs when the menu has no item for uri (it may be an
+// i18n key, like menu titles).
+func (a *Admin) Page(uri, title string, build func(r *http.Request) (PageNode, error), opts ...RouteOption) {
 	if build == nil {
 		panic("brume: Page " + uri + " has a nil build func")
 	}
@@ -217,7 +221,7 @@ func (a *Admin) Page(uri, title string, build func(r *http.Request) PageNode, op
 }
 
 // Home replaces the home page (the default is a welcome dashboard).
-func (a *Admin) Home(build func(r *http.Request) PageNode) {
+func (a *Admin) Home(build func(r *http.Request) (PageNode, error)) {
 	a.Page("/", "", build)
 }
 
@@ -407,7 +411,21 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 		a.fail(w, r, a.ForbiddenPage(r))
 		return
 	}
-	a.render(w, r, rt.build(r), http.StatusOK)
+	node, err := rt.build(r)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		a.fail(w, r, a.NotFoundPage(r))
+	case errors.Is(err, ErrForbidden):
+		a.fail(w, r, a.ForbiddenPage(r))
+	case err != nil:
+		a.logger.Error("brume: build page", "err", err, "path", r.URL.Path)
+		a.serverError(w, r)
+	case node == nil:
+		a.logger.Error("brume: build page returned no page", "path", r.URL.Path)
+		a.serverError(w, r)
+	default:
+		a.render(w, r, node, http.StatusOK)
+	}
 }
 
 // render answers node as the brume/page Inertia component with the shared

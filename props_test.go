@@ -61,9 +61,9 @@ func TestSharedPropsMatchSchema(t *testing.T) {
 func TestBuiltInModeResolvesUserFromSession(t *testing.T) {
 	a := newTestAdmin(t, Config{Secret: testSecret, Auth: stubAuth{users: map[string]auth.User{"1": admin}}})
 	var seen auth.User
-	a.Page("/who", "Who", func(r *http.Request) PageNode {
+	a.Page("/who", "Who", func(r *http.Request) (PageNode, error) {
 		seen, _ = auth.UserFrom(r.Context())
-		return Dashboard("who")
+		return Dashboard("who"), nil
 	})
 	// No session: a guest, sent to the login.
 	if w := do(a, "GET", "/admin/who", inertiaHdr); w.Code != 302 || w.Header().Get("Location") != "/admin/login" || seen != nil {
@@ -105,11 +105,11 @@ func TestBuiltInModeResolvesUserFromSession(t *testing.T) {
 
 func TestFlashAndErrorsFromSession(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
-	a.Page("/save", "Save", func(r *http.Request) PageNode {
+	a.Page("/save", "Save", func(r *http.Request) (PageNode, error) {
 		s := sessionFrom(r)
 		s.Flash("brume.flash", map[string]any{"type": "success", "message": "已儲存"})
 		s.Flash("errors", map[string]any{"name": "必填"})
-		return Dashboard("saved")
+		return Dashboard("saved"), nil
 	})
 	first := do(a, "GET", "/admin/save", nil)
 	r := httptest.NewRequest("GET", "/admin", nil)
@@ -169,9 +169,9 @@ func TestLocaleFallback(t *testing.T) {
 func TestCurrentUserOnContext(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
 	var got auth.User
-	a.Page("/me", "Me", func(r *http.Request) PageNode {
+	a.Page("/me", "Me", func(r *http.Request) (PageNode, error) {
 		got, _ = auth.UserFrom(r.Context())
-		return Dashboard("me")
+		return Dashboard("me"), nil
 	})
 	do(a, "GET", "/admin/me", nil)
 	if got == nil || got.Login() != "admin" {

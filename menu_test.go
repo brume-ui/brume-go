@@ -27,7 +27,7 @@ func TestMenuFiltersByAuthorizer(t *testing.T) {
 	cfg := testConfig(admin)
 	cfg.Authorizer = denyKeys{"users.view": true, "reports.export": true, "audit": true}
 	a := newTestAdmin(t, cfg)
-	noop := func(*http.Request) PageNode { return Dashboard("x") }
+	noop := func(*http.Request) (PageNode, error) { return Dashboard("x"), nil }
 	a.Page("/users", "Users", noop, PermissionKey("users"))
 	a.Page("/posts", "Posts", noop, PermissionKey("posts"))
 	a.Menu(
@@ -55,7 +55,7 @@ func TestMenuFiltersByAuthorizer(t *testing.T) {
 
 func TestBreadcrumbs(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
-	noop := func(*http.Request) PageNode { return Dashboard("x") }
+	noop := func(*http.Request) (PageNode, error) { return Dashboard("x"), nil }
 	a.Page("/users", "Users", noop)
 	a.Page("/users/edit", "Edit", noop)
 	a.Page("/reports", "Reports", noop)
@@ -73,14 +73,26 @@ func TestBreadcrumbs(t *testing.T) {
 	if got := crumbs("/admin"); got != `[]` {
 		t.Errorf("home %s", got)
 	}
-	if got := crumbs("/admin/users/edit"); got != `[{"title":"儀表板","url":"/admin"},{"title":"使用者"},{"title":"使用者列表","url":"/admin/users"}]` {
+	// No exact item: the longest prefix item, then the page's own title.
+	if got := crumbs("/admin/users/edit"); got != `[{"title":"儀表板","url":"/admin"},{"title":"使用者"},{"title":"使用者列表","url":"/admin/users"},{"title":"Edit","url":"/admin/users/edit"}]` {
 		t.Errorf("prefix match %s", got)
 	}
 	if got := crumbs("/admin/users"); got != `[{"title":"儀表板","url":"/admin"},{"title":"使用者"},{"title":"使用者列表","url":"/admin/users"}]` {
 		t.Errorf("exact %s", got)
 	}
-	if got := crumbs("/admin/reports"); got != `[]` {
+	// Off the menu: home, then the page's title.
+	if got := crumbs("/admin/reports"); got != `[{"title":"儀表板","url":"/admin"},{"title":"Reports","url":"/admin/reports"}]` {
 		t.Errorf("off menu %s", got)
+	}
+
+	// An untitled page off the menu, or an unknown path, has none; a title may be an i18n key.
+	a.Page("/plain", "", noop)
+	a.Page("/i18n", "menu.dashboard", noop)
+	if got := crumbs("/admin/plain"); got != `[]` {
+		t.Errorf("untitled %s", got)
+	}
+	if got := crumbs("/admin/i18n"); got != `[{"title":"儀表板","url":"/admin"},{"title":"儀表板","url":"/admin/i18n"}]` {
+		t.Errorf("i18n title %s", got)
 	}
 
 	// Without a home item in the menu the first crumb is menu.home.

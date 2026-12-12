@@ -162,10 +162,10 @@ group left with no visible children is hidden too.
 ## Menu and custom pages
 
 ```go
-admin.Page("/hello", "Hello", func(r *http.Request) brume.PageNode {
+admin.Page("/hello", "Hello", func(r *http.Request) (brume.PageNode, error) {
 	return brume.Dashboard("Hello").
 		Card("Hi", "A page registered from Go.").
-		Card("Second card", "Dashboards hold several cards.")
+		Card("Second card", "Dashboards hold several cards."), nil
 })
 admin.Page("/reports", "Reports", buildReports, brume.PermissionKey("reports"))
 
@@ -179,6 +179,12 @@ admin.Menu(
 ```
 
 - Page URIs are relative to the prefix and match exactly, without parameters.
+- The build func returns the page or an error. Return `brume.ErrNotFound` for the 404 page and
+  `brume.ErrForbidden` for the 403 page (wrapped errors count too, e.g.
+  `fmt.Errorf("order %d: %w", id, brume.ErrNotFound)`). Any other error is logged and answered
+  with the 500 page; its text never reaches the browser.
+- The title (second argument) names the page in the breadcrumbs when the menu has no item for it.
+  It may be an i18n key, like menu titles.
 - `admin.Home(build)` replaces the default welcome dashboard.
 - Menu titles may be i18n keys such as `menu.dashboard`. Icons are kebab-case lucide names.
 - Any other path under the prefix shows the 404 page inside the shell.

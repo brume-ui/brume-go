@@ -86,8 +86,9 @@ func splitPermission(p string) (key, ability string) {
 }
 
 // breadcrumbs is the home crumb followed by the menu path to the item whose
-// url equals path, else the longest url prefix (home excluded). Empty on the
-// home page and on pages the menu does not lead to.
+// url equals path. Without one it is the menu path to the longest url prefix
+// (home excluded), followed by a crumb for the registered page's title when
+// it has one. Empty on the home page and on pages neither reaches.
 func (a *Admin) breadcrumbs(items []map[string]any, path, locale string) []map[string]string {
 	home := a.homeURL()
 	path = "/" + strings.Trim(path, "/")
@@ -98,6 +99,9 @@ func (a *Admin) breadcrumbs(items []map[string]any, path, locale string) []map[s
 	trail := a.findTrail(items, path, true)
 	if trail == nil {
 		trail = a.findTrail(items, path, false)
+		if title := a.pageTitle(path); title != "" {
+			trail = append(trail, map[string]any{"title": i18n.T(locale, title, nil), "url": path})
+		}
 	}
 	if trail == nil {
 		return out
@@ -147,6 +151,21 @@ func longerTrail(cur, cand []map[string]any) []map[string]any {
 		return cand
 	}
 	return cur
+}
+
+// pageTitle is the title the page registered at the request path was given
+// ("" for none).
+func (a *Admin) pageTitle(path string) string {
+	rest, ok := a.within(path)
+	if !ok {
+		return ""
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if rt := a.routes[normalizeURI(rest)]; rt != nil {
+		return rt.title
+	}
+	return ""
 }
 
 // routeKey is the route a relative menu url leads to, without query or fragment.
