@@ -1,0 +1,266 @@
+// Package form declares create/edit forms and turns them into the protocol's FormPage: fields,
+// layout nodes, showWhen conditions and client rules, with the values of the record being edited.
+//
+// It is pure, like package grid: it never touches HTTP. brume.Admin.Resource fills an Env per
+// request and serves what this package builds.
+package form
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/brume-ui/brume-go/auth"
+	"github.com/brume-ui/brume-go/source"
+)
+
+// Form is a form declaration. New makes one; the field constructors, layout methods and settings
+// fill it. A Form is built per request and must not be shared between goroutines.
+type Form struct {
+	top     *Form  // the root form; nil on the root itself
+	context string // "", "section", "fieldset", "row", "columns" or "column"
+	nodes   []node
+
+	// Root only.
+	name         string
+	record       source.Record
+	fields       []*Field
+	title        string
+	description  string
+	presentation string
+	size         string
+	layout       string
+	tabs         bool
+	afterOptions []string
+	afterDefault string
+	recordLabel  func(source.Record) string
+	sectionSeq   int
+	fieldsetSeq  int
+}
+
+// Env is what a form needs to know about the request it answers.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
+// These may change before v0.2.
+type Env struct {
+	Locale       string
+	Can          func(ability string) bool // already bound to the page's permission key; nil = allow all
+	User         auth.User                 // may be nil
+	Source       source.DataSource         // the form's records (Unique looks there)
+	SubmitURL    string                    // where the form is saved
+	SubmitMethod string                    // "post" or "put"; empty = post on create, put on edit
+	ListURL      string                    // the list the form returns to (listUrl)
+	UploadURL    string                    // the upload endpoint (uploadUrl), set even without upload fields
+	OptionsURL   string                    // the remote-options endpoint
+	FormID       string                    // a stable id, e.g. "brume.orders" (formId)
+	Creatable    bool                      // whether new records may be created (the after-save "create")
+}
+
+func (env Env) can(ability string) bool { return env.Can == nil || env.Can(ability) }
+
+// New starts the form of the records called name (訂單): it names the create and edit titles.
+func New(name string) *Form {
+	return &Form{
+		name:         name,
+		presentation: "auto",
+		size:         "auto",
+		layout:       "stacked",
+		afterOptions: []string{"list", "edit", "create"},
+		afterDefault: "list",
+	}
+}
+
+// root is the form this scope belongs to.
+func (f *Form) root() *Form {
+	if f.top != nil {
+		return f.top
+	}
+	return f
+}
+
+// ForRecord makes the form edit rec (nil: create). Set it before the declarations that depend on
+// the record.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
+// These may change before v0.2.
+func (f *Form) ForRecord(rec source.Record) *Form {
+	f.root().record = rec
+	return f
+}
+
+// Record is the record being edited, or nil on create.
+func (f *Form) Record() source.Record { return f.root().record }
+
+// Presentation chooses how the form opens: "auto" (the default: a page with three or more top-level
+// sections or more than 16 fields, else a dialog), "modal" or "page".
+func (f *Form) Presentation(p string) *Form {
+	f.root().presentation = choice(p, "auto", "modal", "page")
+	return f
+}
+
+// Size sets the dialog width: "auto" (the default), "sm", "md" or "lg".
+func (f *Form) Size(s string) *Form {
+	f.root().size = choice(s, "auto", "sm", "md", "lg")
+	return f
+}
+
+// Layout places labels above ("stacked", the default) or beside ("horizontal") their inputs.
+func (f *Form) Layout(l string) *Form {
+	f.root().layout = choice(l, "stacked", "horizontal")
+	return f
+}
+
+// Tabs shows the top-level sections as tabs.
+func (f *Form) Tabs() *Form {
+	f.root().tabs = true
+	return f
+}
+
+// After sets the after-save choices ("list", "edit", "create") and the preselected one. The
+// default is After([]string{"list", "edit", "create"}, "list"). Choices the user may not take
+// (edit without update, create without create) are left out when the page is built.
+func (f *Form) After(options []string, def string) *Form {
+	for _, o := range options {
+		choice(o, "list", "edit", "create")
+	}
+	if len(options) == 0 || !slices.Contains(options, def) {
+		panic("brume: After-save default must be an available option.")
+	}
+	var uniq []string
+	for _, o := range options {
+		if !slices.Contains(uniq, o) {
+			uniq = append(uniq, o)
+		}
+	}
+	r := f.root()
+	r.afterOptions, r.afterDefault = uniq, def
+	return f
+}
+
+// Title replaces the page title (新增訂單 / 編輯訂單 by default).
+func (f *Form) Title(t string) *Form {
+	f.root().title = t
+	return f
+}
+
+// Description adds a line under the title.
+func (f *Form) Description(d string) *Form {
+	f.root().description = d
+	return f
+}
+
+// RecordLabel names the edited record on the edit page (an order number, say).
+func (f *Form) RecordLabel(fn func(source.Record) string) *Form {
+	f.root().recordLabel = fn
+	return f
+}
+
+// choice panics unless v is one of choices (Form::choice).
+func choice(v string, choices ...string) string {
+	if !slices.Contains(choices, v) {
+		panic("brume: Invalid form setting: " + v)
+	}
+	return v
+}
+
+// add declares a field in this scope.
+func (f *Form) add(fld *Field) *Field {
+	r := f.root()
+	p := fld.path()
+	for _, other := range r.fields {
+		q := other.path()
+		if q == p || hasPathPrefix(q, p) || hasPathPrefix(p, q) {
+			panic("brume: Duplicate or conflicting form field path: " + p)
+		}
+	}
+	fld.form = r
+	r.fields = append(r.fields, fld)
+	f.nodes = append(f.nodes, fld)
+	return fld
+}
+
+func hasPathPrefix(path, prefix string) bool {
+	return len(path) > len(prefix) && path[:len(prefix)] == prefix && path[len(prefix)] == '.'
+}
+
+// capture runs fn on a child scope of kind context and returns the nodes it declared.
+func (f *Form) capture(context string, fn func(*Form)) []node {
+	if (f.context == "row" || f.context == "columns") && !(f.context == "columns" && context == "column") {
+		panic("brume: Invalid nested form structure in " + f.context)
+	}
+	child := &Form{top: f.root(), context: context}
+	if fn != nil {
+		fn(child)
+	}
+	return child.nodes
+}
+
+// fieldCount is every declared field, display fields included (the presentation and size rules).
+func (f *Form) fieldCount() int { return len(f.root().fields) }
+
+// resolvedPresentation is "modal" or "page" (Form::resolvedPresentation).
+func (f *Form) resolvedPresentation() string {
+	r := f.root()
+	if r.presentation != "auto" {
+		return r.presentation
+	}
+	sections := 0
+	for _, n := range r.nodes {
+		if l, ok := n.(*layoutNode); ok && l.kind == "section" {
+			sections++
+		}
+	}
+	if sections >= 3 || r.fieldCount() > 16 {
+		return "page"
+	}
+	return "modal"
+}
+
+// resolvedSize is "sm", "md" or "lg".
+func (f *Form) resolvedSize() string {
+	r := f.root()
+	if r.size != "auto" {
+		return r.size
+	}
+	count := r.fieldCount()
+	long := slices.ContainsFunc(r.fields, (*Field).isLong)
+	switch {
+	case r.layout == "horizontal" || count > 8:
+		return "lg"
+	case count <= 3 && !long:
+		return "sm"
+	}
+	return "md"
+}
+
+// afterSchema is the after-save picker for env (Form::afterSchema with the Resource's hiding).
+func (f *Form) afterSchema(env Env) map[string]any {
+	r := f.root()
+	hidden := map[string]bool{"edit": !env.can("update"), "create": !env.Creatable || !env.can("create")}
+	var options []string
+	for _, o := range r.afterOptions {
+		if !hidden[o] {
+			options = append(options, o)
+		}
+	}
+	if len(options) == 0 {
+		options = []string{"list"}
+	}
+	def := r.afterDefault
+	if !slices.Contains(options, def) {
+		def = options[0]
+	}
+	return map[string]any{"options": options, "default": def}
+}
+
+// check runs the declaration checks (DeclarationRegistry) and panics on a mistake.
+func (f *Form) check(resource bool) {
+	r := f.root()
+	checkDependencies(r.fields)
+	if resource {
+		for _, fld := range r.fields {
+			if fld.typ == "password" && fld.hash == nil {
+				panic(fmt.Sprintf("brume: password field %q needs Hash(...) to store its value", fld.path()))
+			}
+		}
+	}
+}

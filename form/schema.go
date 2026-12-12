@@ -1,0 +1,306 @@
+package form
+
+import (
+	"bytes"
+	"encoding/json"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/phpval"
+	"github.com/brume-ui/brume-go/source"
+)
+
+// ruleSpec is one of a field's implied server rules, named as Laravel names them.
+type ruleSpec struct {
+	name   string
+	params []string
+}
+
+// Date formats as the date_format rule shows them (PHP's syntax).
+const (
+	dateFormat     = "Y-m-d"
+	datetimeFormat = `Y-m-d\TH:i`
+)
+
+// impliedRules are the rules a field's type and settings imply, in Laravel's order: the type's
+// rules, required, the sizes (minLength, maxLength, min, max, maxFiles), then regex
+// (Field::impliedRules, Decimal::impliedRules, Upload::impliedRules).
+func (fld *Field) impliedRules() []ruleSpec {
+	var rules []ruleSpec
+	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
+	switch fld.typ {
+	case "email":
+		add("email")
+	case "url":
+		add("url", "http", "https")
+	case "number":
+		add("integer")
+	case "decimal", "currency":
+		add("string")
+		add("numeric")
+	case "select", "radio":
+		add("string")
+		add("in", fld.optionValues()...)
+	case "multipleSelect", "checkbox", "tags":
+		add("array")
+		add("list")
+	case "upload":
+		if fld.multiple() {
+			add("array")
+			add("list")
+		}
+	case "date":
+		add("date_format", dateFormat)
+	case "datetime":
+		add("date_format", datetimeFormat)
+	case "dateRange", "datetimeRange":
+		add("array", "start", "end")
+	case "switch":
+		add("boolean")
+	}
+	if fld.schema.has("required") {
+		add("required")
+	}
+	list := slices.Contains([]string{"tags", "checkbox", "multipleSelect"}, fld.typ)
+	if fld.minLength != nil && !list {
+		add("min", strconv.Itoa(*fld.minLength))
+	}
+	if fld.maxLength != nil && !list {
+		add("max", strconv.Itoa(*fld.maxLength))
+	}
+	if fld.min != nil {
+		add("min", phpval.Float(*fld.min))
+	}
+	if fld.max != nil {
+		add("max", phpval.Float(*fld.max))
+	}
+	if fld.maxItems != nil {
+		add("max", strconv.Itoa(*fld.maxItems))
+	}
+	if fld.maxFiles != nil {
+		add("max", strconv.Itoa(*fld.maxFiles))
+	}
+	if p := fld.validationPattern(); p != "" {
+		add("regex", p)
+	}
+	if fld.patternSrc != "" && (fld.typ == "decimal" || fld.typ == "currency") {
+		add("regex", fld.strictPattern())
+	}
+	if fld.typ == "upload" && !fld.multiple() {
+		add("array")
+	}
+	return rules
+}
+
+// optionValues are the declared choices' values.
+func (fld *Field) optionValues() []string {
+	opts, _ := fld.schema.get("options")
+	list, _ := opts.([]any)
+	out := make([]string, 0, len(list))
+	for _, o := range list {
+		v, _ := o.(*obj).get("value")
+		out = append(out, v.(string))
+	}
+	return out
+}
+
+// validationPattern is the field's own pattern, or a decimal's strict one.
+func (fld *Field) validationPattern() string {
+	if fld.patternSrc != "" {
+		return fld.patternSrc
+	}
+	if fld.typ == "decimal" || fld.typ == "currency" {
+		return fld.strictPattern()
+	}
+	return ""
+}
+
+// strictPattern is the pattern a decimal value must match (Decimal::strictPattern).
+func (fld *Field) strictPattern() string {
+	d, _ := fld.schema.get("decimals")
+	return `^[+-]?[0-9]+(?:\.[0-9]{0,` + strconv.Itoa(d.(int)) + `})?$(?![\s\S])`
+}
+
+// sizeKind picks the min/max message variant: numeric, array or string.
+func sizeKind(rules []ruleSpec) string {
+	kind := "string"
+	for _, r := range rules {
+		switch r.name {
+		case "integer", "numeric":
+			return "numeric"
+		case "array":
+			kind = "array"
+		}
+	}
+	return kind
+}
+
+// message is the text for rule failing on this field: the field's Messages entry or the catalog's
+// validation line, with :attribute (the label) and the rule's parameters filled in.
+func (fld *Field) message(locale, rule, kind string, params map[string]string) string {
+	args := map[string]string{"attribute": fld.label}
+	for k, v := range params {
+		args[k] = v
+	}
+	if m, ok := fld.messages[rule]; ok {
+		return fillIn(m, args)
+	}
+	key := "validation." + rule
+	if rule == "min" || rule == "max" {
+		key += "." + kind
+	}
+	return i18n.T(locale, key, args)
+}
+
+// fillIn replaces :name placeholders, longer names first (as the catalog does).
+func fillIn(s string, args map[string]string) string {
+	names := make([]string, 0, len(args))
+	for k := range args {
+		names = append(names, k)
+	}
+	slices.SortFunc(names, func(a, b string) int { return len(b) - len(a) })
+	for _, k := range names {
+		s = strings.ReplaceAll(s, ":"+k, args[k])
+	}
+	return s
+}
+
+// clientRules are the rules the browser checks, with their messages (ClientRules::for).
+func (fld *Field) clientRules(locale string) []any {
+	rules := fld.impliedRules()
+	kind := sizeKind(rules)
+	array := kind == "array" || slices.Contains([]string{"multipleSelect", "checkbox", "tags", "upload"}, fld.typ)
+	var out []any
+	for _, r := range rules {
+		switch r.name {
+		case "min", "max":
+			if array && !(fld.typ == "upload" && fld.multiple() && r.name == "max") {
+				continue
+			}
+			msg := fld.message(locale, r.name, kind, map[string]string{r.name: r.params[0]})
+			switch {
+			case array:
+				n, _ := strconv.Atoi(r.params[0])
+				out = append(out, newObj().set("rule", "maxFiles").set("value", n).set("message", msg))
+			case kind == "numeric":
+				f, _ := strconv.ParseFloat(r.params[0], 64)
+				out = append(out, newObj().set("rule", r.name).set("value", jsonNumber(f)).set("message", msg))
+			default:
+				n, _ := strconv.Atoi(r.params[0])
+				out = append(out, newObj().set("rule", r.name+"Length").set("value", n).set("message", msg))
+			}
+		case "regex":
+			out = append(out, newObj().set("rule", "pattern").set("pattern", r.params[0]).set("message", fld.message(locale, "regex", kind, nil)))
+		case "required", "email", "url", "integer", "numeric":
+			out = append(out, newObj().set("rule", r.name).set("message", fld.message(locale, r.name, kind, nil)))
+		}
+	}
+	return out
+}
+
+// schemaFor is the protocol's FieldDef for rec (nil on create), in Laravel's key order:
+// defaultValue, rules, type, name, label, the settings in call order, readOnly (Field::toSchema).
+func (fld *Field) schemaFor(locale string, rec source.Record, edit bool) (*obj, error) {
+	o := newObj()
+	def, err := fld.valueFor(nil)
+	if err != nil {
+		return nil, err
+	}
+	if bounds, ok := def.(map[string]any); ok && (fld.typ == "dateRange" || fld.typ == "datetimeRange") {
+		def = newObj().set("start", bounds["start"]).set("end", bounds["end"])
+	}
+	if def != nil {
+		o.set("defaultValue", def)
+	}
+	if fld.isEditable(rec) {
+		if rules := fld.clientRules(locale); len(rules) > 0 {
+			o.set("rules", rules)
+		}
+	}
+	o.set("type", fld.typ).set("name", fld.name).set("label", fld.label)
+	for _, k := range fld.schema.keys {
+		v := fld.schema.vals[k]
+		if k == "showWhen" {
+			v = *fld.effectiveShowWhen()
+		}
+		o.set(k, v)
+	}
+	if fld.isReadOnly(rec) {
+		o.set("readOnly", true)
+	}
+	if fld.typ == "password" && edit && !o.has("help") {
+		o.set("help", i18n.T(locale, "form.password_keep", nil))
+	}
+	return o, nil
+}
+
+// obj is a JSON object that keeps its keys in insertion order; setting a key again keeps its place.
+type obj struct {
+	keys []string
+	vals map[string]any
+}
+
+func newObj() *obj { return &obj{vals: map[string]any{}} }
+
+func (o *obj) set(k string, v any) *obj {
+	if _, ok := o.vals[k]; !ok {
+		o.keys = append(o.keys, k)
+	}
+	o.vals[k] = v
+	return o
+}
+
+func (o *obj) get(k string) (any, bool) {
+	v, ok := o.vals[k]
+	return v, ok
+}
+
+func (o *obj) has(k string) bool {
+	_, ok := o.vals[k]
+	return ok
+}
+
+// MarshalJSON writes the keys in insertion order.
+func (o *obj) MarshalJSON() ([]byte, error) {
+	var buf bytes.Buffer
+	buf.WriteByte('{')
+	for i, k := range o.keys {
+		if i > 0 {
+			buf.WriteByte(',')
+		}
+		kb, err := json.Marshal(k)
+		if err != nil {
+			return nil, err
+		}
+		buf.Write(kb)
+		buf.WriteByte(':')
+		vb, err := json.Marshal(o.vals[k])
+		if err != nil {
+			return nil, err
+		}
+		buf.Write(vb)
+	}
+	buf.WriteByte('}')
+	return buf.Bytes(), nil
+}
+
+// plain is v with every ordered object turned into a map[string]any (key order is lost).
+func plain(v any) any {
+	switch x := v.(type) {
+	case *obj:
+		m := make(map[string]any, len(x.keys))
+		for _, k := range x.keys {
+			m[k] = plain(x.vals[k])
+		}
+		return m
+	case []any:
+		out := make([]any, len(x))
+		for i, item := range x {
+			out[i] = plain(item)
+		}
+		return out
+	}
+	return v
+}
