@@ -3,6 +3,7 @@ package grid
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"reflect"
 	"strings"
@@ -241,9 +242,10 @@ func decodeEnvelope(t *testing.T, g *Grid) map[string]any {
 }
 
 func TestRowIdLastAndNotOverridable(t *testing.T) {
-	src := newFake(source.Record{"id": int64(5), "name": "A"})
+	// The id column's raw "005" is replaced by row.id, written last from NormalizeKey.
+	src := newFake(source.Record{"id": "005", "name": "A"})
 	g := New("Orders").Source(src)
-	g.Column("id", "ID").Display(func(v any, _ source.Record) any { return "#99" })
+	g.Column("id", "ID").Badge("info")
 	g.Column("name", "Name")
 	row := rowsOf(decodeEnvelope(t, g))[0]
 	if row["id"] != 5.0 {
@@ -266,6 +268,32 @@ func TestRowIdLastAndNotOverridable(t *testing.T) {
 	if _, _, err := g.Envelope(context.Background(), testEnv, g.ParseState(nil)); err == nil {
 		t.Error("a row without a key built an envelope")
 	}
+}
+
+func TestIdColumnKeepsRowId(t *testing.T) {
+	// As Laravel's Column::assertKeepsRowId: these would replace the id every action and edit
+	// sends back, so they panic on the column keyed "id".
+	cases := map[string]func(c *Column){
+		"Display":      func(c *Column) { c.Display(func(v any, _ source.Record) any { return "#99" }) },
+		"Label":        func(c *Column) { c.Label("info") },
+		"Image":        func(c *Column) { c.Image(0, 0) },
+		"Downloadable": func(c *Column) { c.Downloadable() },
+		"Table":        func(c *Column) { c.Table(TableColumn{Key: "a", Label: "A"}) },
+	}
+	for name, fn := range cases {
+		func() {
+			defer func() {
+				r := recover()
+				if r == nil || !strings.Contains(fmt.Sprint(r), "row.id") {
+					t.Errorf("%s on the id column: recovered %v", name, r)
+				}
+			}()
+			fn(New("x").Column("id", "ID"))
+		}()
+	}
+	// Other columns, and displays that keep the value, are fine.
+	New("x").Column("no", "No").Display(func(v any, _ source.Record) any { return v })
+	New("x").Column("id", "ID").Copyable()
 }
 
 func TestLabelOptionsAlwaysObject(t *testing.T) {

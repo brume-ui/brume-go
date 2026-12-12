@@ -89,7 +89,7 @@ func (g *Grid) Empty(title, description string) *Grid {
 
 // Column declares a column showing the row field key under the heading label, and returns it
 // for configuration. Keys are unique; "_meta" is reserved. A column keyed "id" shows the row's
-// id, which is written last, so nothing can change it.
+// id: it is written last, and Display, Label, Image, Downloadable and Table panic on it.
 func (g *Grid) Column(key, label string) *Column {
 	if key == "_meta" {
 		panic("brume: a column cannot be keyed \"_meta\": each row sends its links and contents under that key")

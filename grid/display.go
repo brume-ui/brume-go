@@ -184,6 +184,10 @@ func (c *Column) Component(name string, props map[string]any) *Column {
 
 // useDisplay sets the column's one display.
 func (c *Column) useDisplay(node map[string]any) *Column {
+	switch t := node["type"].(string); t {
+	case "label", "image", "downloadable", "table":
+		c.keepsRowID(strings.ToUpper(t[:1]) + t[1:])
+	}
 	if c.display != nil {
 		panic(fmt.Sprintf("brume: column %q already has the %q display; a column has only one", c.key, c.display["type"]))
 	}

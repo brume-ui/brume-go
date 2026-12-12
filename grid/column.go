@@ -56,7 +56,10 @@ func (c *Column) Fixed(side string) *Column {
 // Display transforms the value on the server: fn(value, row) returns a scalar or nil, or a
 // list for the Label, Image, Downloadable and Table displays. A time.Time, []byte or
 // fmt.Stringer result is made JSON-safe like a raw value.
+//
+// The column keyed "id" cannot take one: see keepsRowID.
 func (c *Column) Display(fn func(v any, row source.Record) any) *Column {
+	c.keepsRowID("Display")
 	c.value = fn
 	return c
 }
@@ -90,4 +93,13 @@ func (c *Column) schema() map[string]any {
 		s["fixed"] = c.fixed
 	}
 	return s
+}
+
+// keepsRowID panics on the column keyed "id", whose cell is row.id: the id every action, inline
+// edit, selection and export sends back, so Display, Label, Image, Downloadable and Table may
+// not change it (Laravel's Column::assertKeepsRowId).
+func (c *Column) keepsRowID(method string) {
+	if c.key == "id" {
+		panic(fmt.Sprintf("brume: the column \"id\" shows row.id, which actions, inline edits, selection and export send back to find the row, so %s cannot change it. To show a formatted number, declare another column, e.g. g.Column(\"no\", \"No.\").Display(func(_ any, row source.Record) any { return fmt.Sprintf(\"#%%05d\", row[\"id\"]) })", method))
+	}
 }

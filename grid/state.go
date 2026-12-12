@@ -25,7 +25,7 @@ type State struct {
 	FilterParamSeen bool
 }
 
-// maxPage caps the page so the offset cannot overflow; a page this far is past the end anyway.
+// maxPage is the largest page ParseState reads (9 digits); a page this far is past the end anyway.
 const maxPage = 999_999_999
 
 var (
@@ -58,10 +58,8 @@ func parsePage(s string) int {
 	if !pageParam.MatchString(s) {
 		return 1
 	}
-	if len(s) > 9 {
-		return maxPage
-	}
-	n, _ := strconv.Atoi(s)
+	// The first 9 digits, as Laravel's substr($page, 0, 9): the offset cannot overflow.
+	n, _ := strconv.Atoi(s[:min(len(s), 9)])
 	return n
 }
 
