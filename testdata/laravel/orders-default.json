@@ -1,0 +1,394 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "訂單",
+        "gridId": "brume.parity-orders",
+        "columns": [
+            {
+                "key": "number",
+                "label": "訂單編號",
+                "hideable": false,
+                "primary": true
+            },
+            {
+                "key": "customer",
+                "label": "客戶"
+            },
+            {
+                "key": "status",
+                "label": "狀態",
+                "display": {
+                    "type": "label",
+                    "options": {
+                        "pending": {
+                            "label": "待付款",
+                            "tone": "warning"
+                        },
+                        "paid": {
+                            "label": "已付款",
+                            "tone": "info"
+                        },
+                        "shipped": {
+                            "label": "已出貨",
+                            "tone": "accent"
+                        },
+                        "completed": {
+                            "label": "已完成",
+                            "tone": "success"
+                        },
+                        "cancelled": {
+                            "label": "已取消",
+                            "tone": "danger"
+                        }
+                    }
+                },
+                "editor": {
+                    "type": "select",
+                    "options": [
+                        {
+                            "value": "pending",
+                            "label": "待付款"
+                        },
+                        {
+                            "value": "paid",
+                            "label": "已付款"
+                        },
+                        {
+                            "value": "shipped",
+                            "label": "已出貨"
+                        },
+                        {
+                            "value": "completed",
+                            "label": "已完成"
+                        },
+                        {
+                            "value": "cancelled",
+                            "label": "已取消"
+                        }
+                    ]
+                }
+            },
+            {
+                "key": "category",
+                "label": "分類"
+            },
+            {
+                "key": "amount",
+                "label": "金額（NT$）",
+                "numeric": true,
+                "sortable": true
+            },
+            {
+                "key": "created_at",
+                "label": "建立時間",
+                "sortable": true
+            },
+            {
+                "key": "updated_at",
+                "label": "更新時間",
+                "hiddenByDefault": true
+            }
+        ],
+        "rows": [
+            {
+                "id": 4,
+                "number": "BR-1004",
+                "customer": "Andy",
+                "status": "paid",
+                "category": "服飾",
+                "amount": "99",
+                "created_at": "2026-12-01 09:59",
+                "updated_at": "2026-12-01T09:59:00+00:00",
+                "_meta": {
+                    "actions": [
+                        "ship",
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 3,
+                "number": "BR-1003",
+                "customer": "林美玲",
+                "status": "shipped",
+                "category": "3C 周邊",
+                "amount": "45,800",
+                "created_at": "2026-12-01 08:05",
+                "updated_at": "2026-12-01T09:00:00+00:00",
+                "_meta": {
+                    "actions": [
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 7,
+                "number": "BR-1007",
+                "customer": "王小明",
+                "status": "cancelled",
+                "category": "服飾",
+                "amount": "780",
+                "created_at": "2026-12-01 07:30",
+                "updated_at": "2026-12-01T07:45:00+00:00",
+                "_meta": {
+                    "actions": [
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 6,
+                "number": "BR-1006",
+                "customer": "Amber",
+                "status": "paid",
+                "category": "3C 周邊",
+                "amount": "560",
+                "created_at": "2026-11-28 11:11",
+                "updated_at": "2026-11-28T11:11:00+00:00",
+                "_meta": {
+                    "actions": [
+                        "ship",
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 2,
+                "number": "BR-1002",
+                "customer": "Alice",
+                "status": "paid",
+                "category": "家居",
+                "amount": "350",
+                "created_at": "2026-11-15 14:20",
+                "updated_at": "2026-11-16T08:00:00+00:00",
+                "_meta": {
+                    "actions": [
+                        "ship",
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 1,
+                "number": "BR-1001",
+                "customer": "王小明",
+                "status": "paid",
+                "category": "服飾",
+                "amount": "1,200",
+                "created_at": "2026-11-03 09:00",
+                "updated_at": "2026-11-03T09:30:00+00:00",
+                "_meta": {
+                    "actions": [
+                        "ship",
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 5,
+                "number": "BR-1005",
+                "customer": "陳大文",
+                "status": "completed",
+                "category": "家居",
+                "amount": "1,234,567",
+                "created_at": "2026-10-20 18:45",
+                "updated_at": "2026-10-25T10:00:00+00:00",
+                "_meta": {
+                    "actions": [
+                        "delete"
+                    ]
+                }
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 15,
+            "total": 7,
+            "lastPage": 1
+        },
+        "query": {
+            "perPage": 15,
+            "filters": {}
+        },
+        "perPageOptions": [
+            15,
+            50,
+            100
+        ],
+        "quickSearch": {
+            "placeholder": "搜尋訂單編號或客戶"
+        },
+        "filters": {
+            "columns": 3,
+            "items": [
+                {
+                    "key": "status",
+                    "label": "狀態",
+                    "input": {
+                        "type": "select",
+                        "options": [
+                            {
+                                "value": "pending",
+                                "label": "待付款"
+                            },
+                            {
+                                "value": "paid",
+                                "label": "已付款"
+                            },
+                            {
+                                "value": "shipped",
+                                "label": "已出貨"
+                            },
+                            {
+                                "value": "completed",
+                                "label": "已完成"
+                            },
+                            {
+                                "value": "cancelled",
+                                "label": "已取消"
+                            }
+                        ]
+                    },
+                    "placement": "panel"
+                },
+                {
+                    "key": "category",
+                    "label": "分類",
+                    "input": {
+                        "type": "multipleSelect",
+                        "options": [
+                            {
+                                "value": "服飾",
+                                "label": "服飾"
+                            },
+                            {
+                                "value": "家居",
+                                "label": "家居"
+                            },
+                            {
+                                "value": "3C 周邊",
+                                "label": "3C 周邊"
+                            }
+                        ]
+                    },
+                    "placement": "panel"
+                },
+                {
+                    "key": "customer",
+                    "label": "客戶",
+                    "input": {
+                        "type": "text"
+                    },
+                    "placement": "panel"
+                },
+                {
+                    "key": "amount",
+                    "label": "金額（NT$）",
+                    "input": {
+                        "type": "range",
+                        "of": "number"
+                    },
+                    "placement": "panel"
+                },
+                {
+                    "key": "created_at",
+                    "label": "建立時間",
+                    "input": {
+                        "type": "range",
+                        "of": "date"
+                    },
+                    "placement": "panel"
+                }
+            ]
+        },
+        "selectors": [
+            {
+                "key": "stage",
+                "label": "階段",
+                "multiple": true,
+                "options": [
+                    {
+                        "value": "pending",
+                        "label": "待付款"
+                    },
+                    {
+                        "value": "paid",
+                        "label": "已付款"
+                    },
+                    {
+                        "value": "shipped",
+                        "label": "已出貨"
+                    },
+                    {
+                        "value": "completed",
+                        "label": "已完成"
+                    },
+                    {
+                        "value": "cancelled",
+                        "label": "已取消"
+                    }
+                ]
+            }
+        ],
+        "scopes": [
+            {
+                "key": "this_month",
+                "label": "本月"
+            }
+        ],
+        "appliedFilters": [],
+        "actions": {
+            "row": [
+                {
+                    "key": "ship",
+                    "label": "標記出貨",
+                    "icon": "truck",
+                    "exposed": true
+                },
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除這筆資料？",
+                        "description": "刪除後無法復原。",
+                        "confirmLabel": "刪除"
+                    }
+                }
+            ],
+            "batch": [
+                {
+                    "key": "ship",
+                    "label": "標記出貨",
+                    "icon": "truck",
+                    "confirm": {
+                        "title": "將 {count} 筆訂單標記為已出貨？",
+                        "description": "只有已付款的訂單會改成已出貨。",
+                        "confirmLabel": "出貨"
+                    }
+                },
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除所選的 {count} 筆資料？",
+                        "confirmLabel": "刪除 {count} 筆"
+                    }
+                }
+            ],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-orders/_brume/actions/{action}",
+            "cell": "/admin/parity-orders/_brume/cells/{id}",
+            "options": "/admin/parity-orders/_brume/options/{source}"
+        },
+        "export": {
+            "url": "/admin/parity-orders/_brume/export"
+        }
+    }
+}

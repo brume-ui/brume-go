@@ -1,0 +1,190 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "商品",
+        "gridId": "brume.parity-products",
+        "columns": [
+            {
+                "key": "identifier",
+                "label": "貨號",
+                "hideable": false,
+                "primary": true
+            },
+            {
+                "key": "name",
+                "label": "商品名稱"
+            },
+            {
+                "key": "price",
+                "label": "價格（NT$）",
+                "numeric": true
+            },
+            {
+                "key": "is_published",
+                "label": "上架",
+                "editor": {
+                    "type": "switch"
+                }
+            },
+            {
+                "key": "is_bundle",
+                "label": "組合商品",
+                "display": {
+                    "type": "label",
+                    "options": {
+                        "0": {
+                            "label": "單品",
+                            "tone": "accent"
+                        },
+                        "1": {
+                            "label": "組合",
+                            "tone": "accent"
+                        }
+                    }
+                }
+            }
+        ],
+        "rows": [
+            {
+                "id": 1,
+                "identifier": "P-001",
+                "name": "棉質T恤",
+                "price": "590",
+                "is_published": true,
+                "is_bundle": 0
+            },
+            {
+                "id": 2,
+                "identifier": "P-002",
+                "name": "亞麻抱枕",
+                "price": "1,280",
+                "is_published": false,
+                "is_bundle": 0
+            },
+            {
+                "id": 3,
+                "identifier": "P-003",
+                "name": "居家組合",
+                "price": "2,990",
+                "is_published": true,
+                "is_bundle": 1
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 20,
+            "total": 3,
+            "lastPage": 1
+        },
+        "query": {
+            "perPage": 20,
+            "filters": {}
+        },
+        "perPageOptions": [
+            10,
+            20,
+            50,
+            100
+        ],
+        "quickSearch": {
+            "placeholder": "搜尋貨號或商品名稱"
+        },
+        "filters": {
+            "columns": 3,
+            "items": [
+                {
+                    "key": "is_published",
+                    "label": "上架狀態",
+                    "input": {
+                        "type": "select",
+                        "options": [
+                            {
+                                "value": "1",
+                                "label": "已上架"
+                            },
+                            {
+                                "value": "0",
+                                "label": "未上架"
+                            }
+                        ]
+                    },
+                    "placement": "panel"
+                },
+                {
+                    "key": "category_id",
+                    "label": "分類",
+                    "input": {
+                        "type": "select",
+                        "options": [
+                            {
+                                "value": "1",
+                                "label": "服飾"
+                            },
+                            {
+                                "value": "2",
+                                "label": "家居"
+                            }
+                        ]
+                    },
+                    "placement": "panel"
+                },
+                {
+                    "key": "is_bundle",
+                    "label": "商品類型",
+                    "input": {
+                        "type": "select",
+                        "options": [
+                            {
+                                "value": "0",
+                                "label": "單品"
+                            },
+                            {
+                                "value": "1",
+                                "label": "組合商品"
+                            }
+                        ]
+                    },
+                    "placement": "panel"
+                }
+            ]
+        },
+        "appliedFilters": [],
+        "actions": {
+            "row": [
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除這筆資料？",
+                        "description": "刪除後無法復原。",
+                        "confirmLabel": "刪除"
+                    }
+                }
+            ],
+            "batch": [
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除所選的 {count} 筆資料？",
+                        "confirmLabel": "刪除 {count} 筆"
+                    }
+                }
+            ],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-products/_brume/actions/{action}",
+            "cell": "/admin/parity-products/_brume/cells/{id}",
+            "options": "/admin/parity-products/_brume/options/{source}"
+        },
+        "export": {
+            "url": "/admin/parity-products/_brume/export"
+        }
+    }
+}
