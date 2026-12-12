@@ -21,7 +21,7 @@ func TestSharedPropsMatchSchema(t *testing.T) {
 	app := b["app"].(map[string]any)
 	wantApp := map[string]any{
 		"name": "Brume", "logo": nil, "locale": "zh-TW", "locales": []any{"zh-TW", "en", "zh-CN"},
-		"homeUrl": "/admin", "logoutUrl": "",
+		"homeUrl": "/admin", "logoutUrl": "/admin/logout",
 		"layout": map[string]any{"menuPosition": "side", "accent": "#0e7490", "sidebarCollapsible": true, "breadcrumbs": true},
 	}
 	if !reflect.DeepEqual(app, wantApp) {

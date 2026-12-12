@@ -81,7 +81,7 @@ Brume reads `r.URL.Path` as it arrives. Don't strip the prefix before handing th
 | `Auth` | | `auth.Authenticator` for the built-in login. |
 | `CurrentUser` | | `func(*http.Request) (auth.User, bool)` when your app signs admins in. |
 | `LoginURL` | | Your login page (required with `CurrentUser`). |
-| `LogoutURL` | `""` | Your sign-out address (host-owned mode). |
+| `LogoutURL` | `""` | Host-owned mode: where `<prefix>/logout` sends the browser (with a GET) after clearing Brume's session; `LoginURL` when empty. |
 | `LoginField` | `nil` | Changes the built-in login's first field, e.g. `&brume.LoginField{Type: "email"}`. |
 | `Throttle` | in-memory | `auth.Throttle` for failed logins (built-in mode). |
 | `Authorizer` | `auth.AllowAll` | Decides page and menu permissions. |
@@ -138,8 +138,13 @@ brume.Config{
 }
 ```
 
-Guests are redirected to `LoginURL`. A JSON request from a guest gets `401` instead. Brume shows
-`LogoutURL` as the sign-out link and doesn't sign anyone out itself.
+Guests are redirected to `LoginURL`. A JSON request from a guest gets `401` instead.
+
+Signing out: the UI's 登出 item always posts (an Inertia POST with Brume's CSRF token) to
+`<prefix>/logout`, which Brume serves in both modes. In host-owned mode Brume clears its own
+session there, then sends the browser to `LogoutURL` (or `LoginURL` when `LogoutURL` is empty)
+with a full page load. **That request is a GET**, so `LogoutURL` must end your app's sign-in on a
+GET. A signed-in GET of `<prefix>/logout` just goes back to the admin home page.
 
 ## Authorizer
 

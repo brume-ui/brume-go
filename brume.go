@@ -40,8 +40,10 @@ type Config struct {
 	Auth        auth.Authenticator
 	CurrentUser func(*http.Request) (auth.User, bool)
 	LoginURL    string
-	// LogoutURL is the host's sign-out address, sent as logoutUrl in
-	// host-owned mode ("" when unset). Built-in mode uses <prefix>/logout.
+	// LogoutURL is the host's sign-out address (host-owned mode). The UI
+	// always signs out with a POST to <prefix>/logout; Brume clears its own
+	// session there and then sends the browser to LogoutURL (LoginURL when
+	// unset) with a full-page GET, so LogoutURL must sign out on a GET.
 	LogoutURL string
 
 	// LoginField changes the login page's first field (built-in mode), e.g.

@@ -571,9 +571,13 @@ func TestLogoutInvalidates(t *testing.T) {
 	sess.Put("other", "x")
 	c.setSession(a, sess)
 
-	// GET does not sign out.
-	if w := c.get("/admin/logout", nil); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != "POST" {
-		t.Errorf("GET logout: %d %v", w.Code, w.Header())
+	// GET does not sign out: it goes home.
+	wantRedirect(t, c.get("/admin/logout", nil), http.StatusFound, "/admin")
+	if _, ok := c.session(a).Get("brume.user_id"); !ok {
+		t.Fatal("GET logout signed out")
+	}
+	if w := c.do("DELETE", "/admin/logout", "", nil); w.Code != http.StatusMethodNotAllowed || w.Header().Get("Allow") != "GET, HEAD, POST" {
+		t.Errorf("DELETE logout: %d %v", w.Code, w.Header())
 	}
 	// Without the token: 419, still signed in.
 	r := httptest.NewRequest("POST", "/admin/logout", nil)
@@ -617,23 +621,63 @@ func TestHostOwnedModeRedirectsToLoginURL(t *testing.T) {
 		t.Error("host-owned mode stored brume.intended")
 	}
 
-	// Signed in: the login and logout paths are ordinary unknown pages.
+	// Signed in: the login path is an ordinary unknown page; GET logout goes home.
 	s := newTestAdmin(t, testConfig(admin))
-	for _, target := range []string{"/admin/login", "/admin/logout"} {
-		if w := do(s, "GET", target, nil); w.Code != 404 {
-			t.Errorf("%s: %d", target, w.Code)
+	if w := do(s, "GET", "/admin/login", nil); w.Code != 404 {
+		t.Errorf("/admin/login: %d", w.Code)
+	}
+	wantRedirect(t, do(s, "GET", "/admin/logout", nil), http.StatusFound, "/admin")
+}
+
+func TestHostOwnedLogout(t *testing.T) {
+	for _, tc := range []struct{ logoutURL, want string }{{"", "/login"}, {"/signout?next=/", "/signout?next=/"}} {
+		cfg := testConfig(admin)
+		cfg.LogoutURL = tc.logoutURL
+		a := newTestAdmin(t, cfg)
+
+		// The UI always posts to Brume's own logout route.
+		b := brumeProps(t, pageOf(t, do(a, "GET", "/admin", inertiaHdr)))
+		contract.Assert(t, map[string]any{"brume": b}, "SharedProps")
+		if got := b["app"].(map[string]any)["logoutUrl"]; got != "/admin/logout" {
+			t.Errorf("logoutUrl %q", got)
 		}
-	}
-	b := brumeProps(t, pageOf(t, do(s, "GET", "/admin", inertiaHdr)))
-	contract.Assert(t, map[string]any{"brume": b}, "SharedProps")
-	if got := b["app"].(map[string]any)["logoutUrl"]; got != "" {
-		t.Errorf("logoutUrl without LogoutURL: %q", got)
-	}
-	cfg := testConfig(admin)
-	cfg.LogoutURL = "/signout"
-	s = newTestAdmin(t, cfg)
-	if got := brumeProps(t, pageOf(t, do(s, "GET", "/admin", inertiaHdr)))["app"].(map[string]any)["logoutUrl"]; got != "/signout" {
-		t.Errorf("logoutUrl %q", got)
+
+		c := newClient(t, a)
+		c.get("/admin", nil)
+		// CSRF-checked by Brume.
+		r := httptest.NewRequest("POST", "/admin/logout", nil)
+		for _, ck := range c.jar {
+			r.AddCookie(ck)
+		}
+		r.Header.Set("X-Inertia", "true")
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		if w.Code != 419 || w.Header().Get("X-Inertia-Location") != "" {
+			t.Errorf("logout without token: %d %v", w.Code, w.Header())
+		}
+
+		// An Inertia POST leaves the SPA for the host's sign-out with a full GET.
+		before := c.session(a)
+		before.Put("other", "x")
+		c.setSession(a, before)
+		w = c.do("POST", "/admin/logout", "", inertiaHdr)
+		if w.Code != http.StatusConflict || w.Header().Get("X-Inertia-Location") != tc.want {
+			t.Errorf("inertia logout: %d %v", w.Code, w.Header())
+		}
+		after := c.session(a)
+		if after.ID() == before.ID() || after.CSRFToken() == before.CSRFToken() {
+			t.Error("session id or token not renewed")
+		}
+		if _, ok := after.Get("other"); ok {
+			t.Error("session data kept")
+		}
+
+		// A plain form post is redirected with 303 (the browser follows with a GET).
+		f := newClient(t, a)
+		f.get("/admin", nil)
+		form := url.Values{"_token": {f.jar["XSRF-TOKEN"].Value}}
+		w = f.do("POST", "/admin/logout", form.Encode(), map[string]string{"Content-Type": "application/x-www-form-urlencoded", "X-XSRF-TOKEN": ""})
+		wantRedirect(t, w, http.StatusSeeOther, tc.want)
 	}
 }
 

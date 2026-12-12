@@ -48,35 +48,35 @@ func (a *Admin) loginURL() string {
 	return a.cfg.LoginURL
 }
 
-// logoutURL is shared as app.logoutUrl: "" in host-owned mode without LogoutURL.
-func (a *Admin) logoutURL() string {
-	if a.builtInLogin() {
-		return a.url("/logout")
-	}
-	return a.cfg.LogoutURL
-}
+// logoutURL is shared as app.logoutUrl: <prefix>/logout in both modes. The UI
+// signs out with an Inertia POST there; in host-owned mode Brume then sends
+// the browser on to the host's LogoutURL (or LoginURL).
+func (a *Admin) logoutURL() string { return a.url("/logout") }
 
-// authenticate serves the built-in login and logout routes and keeps guests
-// out of everything else. It reports whether it answered the request.
+// authenticate serves the login (built-in mode) and logout routes and keeps
+// guests out of everything else. It reports whether it answered the request.
 func (a *Admin) authenticate(w http.ResponseWriter, r *http.Request, rest string) bool {
-	st := a.state(r)
-	if a.builtInLogin() {
-		switch {
-		case rest == "/login":
-			a.serveLogin(w, r)
-			return true
-		case rest == "/logout" && r.Method == http.MethodPost:
-			a.logout(w, r)
-			return true
-		}
+	switch {
+	case rest == "/login" && a.builtInLogin():
+		a.serveLogin(w, r)
+		return true
+	case rest == "/logout" && r.Method == http.MethodPost:
+		a.logout(w, r)
+		return true
 	}
-	if st.user == nil {
+	if a.state(r).user == nil {
 		a.unauthenticated(w, r, rest)
 		return true
 	}
-	if a.builtInLogin() && rest == "/logout" {
-		w.Header().Set("Allow", http.MethodPost)
-		writeJSONError(w, http.StatusMethodNotAllowed, http.StatusText(http.StatusMethodNotAllowed))
+	if rest == "/logout" {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead:
+			// Signing out takes a POST; a GET (an old link, a reload) just goes home.
+			inertia.Redirect(w, r, a.homeURL())
+		default:
+			w.Header().Set("Allow", "GET, HEAD, POST")
+			writeJSONError(w, http.StatusMethodNotAllowed, http.StatusText(http.StatusMethodNotAllowed))
+		}
 		return true
 	}
 	return false
@@ -253,10 +253,21 @@ func (a *Admin) loginFailed(w http.ResponseWriter, r *http.Request, errs map[str
 	inertia.Redirect(w, r, a.loginURL())
 }
 
-// logout signs out: a new, empty session (new id and CSRF token), then the login.
+// logout signs out of Brume: a new, empty session (new id and CSRF token).
+// Built-in mode then redirects to the login page. In host-owned mode the
+// browser leaves the SPA with a full GET of the host's LogoutURL (LoginURL
+// when unset), where the host ends its own sign-in.
 func (a *Admin) logout(w http.ResponseWriter, r *http.Request) {
 	a.state(r).sess.Invalidate()
-	inertia.Redirect(w, r, a.loginURL())
+	if a.builtInLogin() {
+		inertia.Redirect(w, r, a.loginURL())
+		return
+	}
+	dest := a.cfg.LogoutURL
+	if dest == "" {
+		dest = a.cfg.LoginURL
+	}
+	inertia.Location(w, r, dest)
 }
 
 // intendedURL returns the stored page to go back to after login when it is a
