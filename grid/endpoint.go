@@ -15,9 +15,15 @@ import (
 )
 
 // Endpoint names one of the grid's `<page>/_brume/...` endpoints.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 type Endpoint string
 
 // The endpoints Admin.Grid dispatches to ServeEndpoint.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 const (
 	EndpointAction Endpoint = "action" // POST <page>/_brume/actions/{action}
 	EndpointCell   Endpoint = "cell"   // PATCH <page>/_brume/cells/{id}
@@ -28,6 +34,9 @@ const (
 // param is the path parameter (the action key or the row id, unescaped once), "" for export.
 // Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
 // the grid declares nothing for is a 404 ErrorResponse, grid.endpoint_unavailable.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 func (g *Grid) ServeEndpoint(ctx context.Context, env Env, w http.ResponseWriter, r *http.Request, ep Endpoint, param string) {
 	switch {
 	case ep == EndpointAction && g.hasActions():
@@ -47,6 +56,9 @@ func (g *Grid) unavailable(env Env, w http.ResponseWriter) {
 
 // WriteError writes the protocol's ErrorResponse, {message, errors?}; errors (field → messages)
 // is left out when empty.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 func WriteError(w http.ResponseWriter, status int, message string, errors map[string][]string) {
 	body := map[string]any{"message": message}
 	if len(errors) > 0 {

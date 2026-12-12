@@ -1,6 +1,12 @@
 // Package grid builds Brume list pages (the "list" PageNode) over a source.DataSource: columns
 // and their displays, sorting, quick search, paging and the URL state behind them. It copies
 // brume-laravel's Grid; package brume serves it with Admin.Grid.
+//
+// Hosts declare a grid inside Admin.Grid's build func with the builder methods (Source, Column,
+// Filters, RowAction, Deletable, Exportable...). Env, State, ParseState, Envelope,
+// ServeEndpoint, the Endpoint constants, WriteError and ErrPastEnd are plumbing used by
+// brume.Admin.Grid; hosts declare grids through the builder methods only. These may change
+// before v0.2.
 package grid
 
 import (
@@ -131,6 +137,9 @@ func (g *Grid) sortableColumn(key string) *Column {
 // Envelope builds the list page (the "list" PageNode) for st, as Admin.Grid renders it, and
 // reports the last page. A page past the end is answered with the last page, or with
 // ErrPastEnd when env.RedirectPastEnd is set.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string]any, lastPage int, err error) {
 	if g.src == nil {
 		return nil, 0, errors.New("brume: the grid has no Source")

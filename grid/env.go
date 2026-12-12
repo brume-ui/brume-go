@@ -8,6 +8,9 @@ import (
 )
 
 // Env is what a grid needs to know about the request it answers.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 type Env struct {
 	Locale  string
 	BaseURL string                    // absolute path of the page, e.g. "/admin/orders" (no trailing slash)
@@ -20,6 +23,9 @@ type Env struct {
 }
 
 // ErrPastEnd is Envelope's answer, with Env.RedirectPastEnd, to a page past the last one.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 var ErrPastEnd = errors.New("brume: the page is past the end of the list")
 
 // can reports whether the user has ability; a nil Can allows everything.

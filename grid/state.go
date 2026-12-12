@@ -12,6 +12,9 @@ import (
 // State is the list a request asks for (page, per_page, sort, q, scope, filter[*]), corrected
 // to what the grid allows. Invalid values never fail the request: they fall back to the
 // defaults (brume-ui packages/schema/docs/url-params.md).
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 type State struct {
 	Page    int
 	PerPage int
@@ -37,6 +40,9 @@ var (
 // when QuickSearch is declared, scope only when declared, and filter[...] per each filter's
 // input, with the defaults only when no filter parameter is present. Anything else falls back to
 // its default silently.
+//
+// Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
+// These may change before v0.2.
 func (g *Grid) ParseState(v url.Values) State {
 	raws, seen := filterParams(v)
 	return State{
