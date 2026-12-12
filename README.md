@@ -1,21 +1,235 @@
 # brume-go
 
-Go connector that serves brume-ui admin pages, the Go counterpart of brume-laravel.
+Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin pages over Inertia,
+the Go counterpart of brume-laravel. The core packages import the standard library only, and the
+brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release scaffold (batch G1). It currently holds the vendored brume-ui JSON schema
-(`0.4.0`, UI `0.1.0-alpha.46`) and the contract test harness; the runtime is still to come.
+Status: pre-release, batch G1 (foundation). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.46`).
+
+## Install
+
+```sh
+go get github.com/brume-ui/brume-go
+```
+
+Go 1.24 or newer.
+
+## Quick start (net/http)
+
+```go
+admin, err := brume.New(brume.Config{
+	Secret: []byte(os.Getenv("BRUME_SECRET")), // at least 32 random bytes
+	Auth:   myAuthenticator{db},               // built-in login at /admin/login
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+mux := http.NewServeMux()
+mux.Handle("/admin", admin)
+mux.Handle("/admin/", admin)
+log.Fatal(http.ListenAndServe(":8080", mux))
+```
+
+`*brume.Admin` is an `http.Handler`. Mount it on both the prefix and everything under it. It
+serves its own frontend assets under `<prefix>/_brume/assets/`. A path such as `/adminx` is
+outside the prefix and gets a plain 404.
+
+### chi
+
+```go
+r := chi.NewRouter()
+r.Handle("/admin", admin)
+r.Handle("/admin/*", admin)
+```
+
+### gin
+
+```go
+r := gin.New()
+r.Any("/admin", gin.WrapH(admin))
+r.Any("/admin/*path", gin.WrapH(admin))
+```
+
+### fiber
+
+```go
+import "github.com/gofiber/fiber/v2/middleware/adaptor"
+
+app := fiber.New()
+app.All("/admin", adaptor.HTTPHandler(admin))
+app.All("/admin/*", adaptor.HTTPHandler(admin))
+```
+
+Brume reads `r.URL.Path` as it arrives. Don't strip the prefix before handing the request over.
+
+## Config reference
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `Prefix` | `"/admin"` | Where the admin lives; `"/"` mounts it at the root. |
+| `AppName` | `"Brume"` | Name in the sidebar and the page title. |
+| `LogoURL` | `""` | Logo image URL. |
+| `Accent` | `"#0e7490"` | Accent colour, `#rrggbb`. |
+| `MenuPosition` | `"side"` | `"side"` or `"top"`. |
+| `SidebarCollapsible` | `true` | Whether the sidebar can collapse (`*bool`). |
+| `Breadcrumbs` | `true` | Whether breadcrumbs are shown (`*bool`). |
+| `Locale` | `"zh_TW"` | Default locale; must be in `Locales`. |
+| `Locales` | `zh_TW, en, zh_CN` | Locales the language menu offers. |
+| `Secret` | required | Session encryption key, at least 32 bytes. |
+| `SecureCookies` | `false` | Always set `Secure` on cookies (it is set anyway for TLS requests). |
+| `Auth` | | `auth.Authenticator` for the built-in login. |
+| `CurrentUser` | | `func(*http.Request) (auth.User, bool)` when your app signs admins in. |
+| `LoginURL` | | Your login page (required with `CurrentUser`). |
+| `LogoutURL` | `""` | Your sign-out address (host-owned mode). |
+| `LoginField` | `nil` | Changes the built-in login's first field, e.g. `&brume.LoginField{Type: "email"}`. |
+| `Throttle` | in-memory | `auth.Throttle` for failed logins (built-in mode). |
+| `Authorizer` | `auth.AllowAll` | Decides page and menu permissions. |
+| `CSPNonce` | `nil` | `func(*http.Request) string` that returns the nonce for Brume's script and style tags. |
+| `Logger` | `slog.Default()` | Where Brume logs. |
+
+`brume.New` validates the config and returns an error for a short secret, a bad accent, an
+unsupported locale, or for setting both or neither of `Auth` and `CurrentUser`.
 
 ## Sign-in
 
-Set exactly one of `Config.Auth` (Brume's built-in login at `<prefix>/login`) and
-`Config.CurrentUser` (your app signs admins in; guests are sent to `Config.LoginURL`, and
-`Config.LogoutURL`, when set, is the sign-out link).
+Set exactly one of `Config.Auth` and `Config.CurrentUser`.
 
-- **Remember me**: the login form's `remember` box is accepted and ignored for now. A sign-in
-  lasts as long as the session (120 minutes idle).
-- **Throttling**: 5 failed attempts per login and client IP, then 60 seconds' wait. The default
-  limiter is in memory, so with several instances supply a shared one through `Config.Throttle`
-  (`auth.Throttle`).
-- **Client IP**: Brume uses the host of `r.RemoteAddr` and never trusts `X-Forwarded-For`. Behind
-  a reverse proxy, set `RemoteAddr` from the proxy's header in your own middleware, or every
-  admin shares the proxy's address (and its throttle).
+### Built-in login
+
+Brume serves `<prefix>/login` and `<prefix>/logout` and keeps the signed-in user's id in its session.
+You supply an `auth.Authenticator`:
+
+```go
+type Authenticator interface {
+	Attempt(ctx context.Context, login, password string) (auth.User, error)
+	Find(ctx context.Context, id string) (auth.User, error)
+}
+```
+
+- `Attempt` returns `auth.ErrInvalidCredentials` for a wrong login or password. Any other error,
+  such as a disabled account, is logged. The admin sees the same "wrong username or password" text,
+  and the attempt counts towards the throttle.
+- `Find` loads the user for each request. If it returns an error, the request is treated as a guest.
+- A guest who opens an admin page is sent to the login page and comes back to that page after
+  signing in. Only paths inside the prefix are honoured.
+- **Throttling**: after 5 failed attempts for the same login and client IP, the admin waits 60
+  seconds.
+
+`cmd/brume-demo/users.go` is a complete SQLite and bcrypt example.
+
+### Host-owned sign-in
+
+If your app already has a login, set `CurrentUser` and `LoginURL`:
+
+```go
+brume.Config{
+	Secret:      secret,
+	CurrentUser: func(r *http.Request) (auth.User, bool) { return userFromMySession(r) },
+	LoginURL:    "/login",
+	LogoutURL:   "/logout",
+}
+```
+
+Guests are redirected to `LoginURL`. A JSON request from a guest gets `401` instead. Brume shows
+`LogoutURL` as the sign-out link and doesn't sign anyone out itself.
+
+## Authorizer
+
+```go
+type Authorizer interface {
+	Can(ctx context.Context, u auth.User, key, ability string) bool
+}
+```
+
+A page registered with `brume.PermissionKey("reports")` needs `Can(ctx, u, "reports", "view")`.
+Without it, the admin gets the 403 page, and menu links to the page are hidden. A `MenuItem`'s
+`Permission` field (`"key.ability"`, or a bare key meaning `key.view`) hides the item itself. A
+group left with no visible children is hidden too.
+
+## Menu and custom pages
+
+```go
+admin.Page("/hello", "Hello", func(r *http.Request) brume.PageNode {
+	return brume.Dashboard("Hello").
+		Card("Hi", "A page registered from Go.").
+		Card("Second card", "Dashboards hold several cards.")
+})
+admin.Page("/reports", "Reports", buildReports, brume.PermissionKey("reports"))
+
+admin.Menu(
+	brume.MenuItem{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"},
+	brume.MenuItem{Title: "Demo", Icon: "sparkles", Children: []brume.MenuItem{
+		{Title: "Hello", Icon: "hand", URL: "/hello"},
+		{Title: "Reports", Icon: "chart-bar", URL: "/reports"},
+	}},
+)
+```
+
+- Page URIs are relative to the prefix and match exactly, without parameters.
+- `admin.Home(build)` replaces the default welcome dashboard.
+- Menu titles may be i18n keys such as `menu.dashboard`. Icons are kebab-case lucide names.
+- Any other path under the prefix shows the 404 page inside the shell.
+- A panic in a page shows the 500 page and is logged.
+- `auth.UserFrom(r.Context())` returns the signed-in user inside a build func.
+
+## Demo
+
+```sh
+cd cmd/brume-demo
+go run . -demo     # http://127.0.0.1:8141/admin  admin / admin-password
+```
+
+The demo is a separate module, so its dependencies (chi, SQLite, bcrypt) stay out of this module.
+`-demo` uses a fixed, public secret. Without it, the demo requires `BRUME_SECRET`. `-db file.db`
+keeps the database; otherwise each run starts fresh in a temporary directory. The disabled account
+`blocked` / `blocked-password` shows the refused-login path.
+
+The Playwright suite in `e2e/` builds and starts the demo itself:
+
+```sh
+pnpm --dir e2e install
+pnpm --dir e2e exec playwright test --grep-invert @visual
+```
+
+Screenshot tests (`@visual`) compare against Linux baselines. Those are generated only by the CI
+workflow's `update-snapshots` dispatch.
+
+## Security notes
+
+- **Secret**: `Config.Secret` must be at least 32 random bytes, e.g. `openssl rand -base64 48`.
+  Keep it out of source control. Changing it signs everyone out.
+- **Cookies**: the session is a stateless AES-256-GCM encrypted cookie (`brume_session`). It is
+  HttpOnly and SameSite=Lax, scoped to the prefix, and Secure on TLS requests or with
+  `SecureCookies`. Behind a TLS-terminating proxy, set `SecureCookies: true`.
+- **Session lifetime is idle-only**: the session lasts 120 minutes from the last request and has
+  no absolute cap. Because it is stateless, logout clears the browser's cookie but can't revoke a
+  copy of the cookie on the server. A copied cookie stays valid until it goes idle, or until you
+  rotate `Secret`.
+- **CSRF**: every non-GET request must send the `XSRF-TOKEN` cookie's value in the `X-XSRF-TOKEN`
+  header. The brume-ui frontend does this. A missing or mismatched token gets `419`.
+- **Client IP**: Brume uses the host part of `r.RemoteAddr` and never trusts `X-Forwarded-For`.
+  Behind a reverse proxy, set `RemoteAddr` from the proxy's header in your own middleware.
+  Otherwise every admin shares the proxy's address, and its throttle.
+- **Throttle scope**: the default limiter is in memory, per process. If you run several instances,
+  supply a shared one (Redis or your database) through `Config.Throttle`, which implements
+  `auth.Throttle`.
+- **Timing**: an `Authenticator` should run a dummy password hash when the login doesn't exist,
+  so unknown logins take as long as wrong passwords. Brume adds no padding.
+- **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in
+  lasts as long as the session.
+
+## Not in G1 yet
+
+G1 is the foundation: shell, menu, sign-in, permissions, dashboards with cards, and error pages.
+These are still to come:
+
+- Data grids (lists, filters, sorting, pagination, row actions) and the `sqlsource` data layer,
+  in G2.
+- Forms (create and edit, validation, fields), in G2/G3.
+- File and image uploads, in G3.
+- Remember-me logins.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
