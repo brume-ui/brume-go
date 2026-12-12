@@ -269,6 +269,10 @@ admin.Grid("/orders", "Orders", func(r *http.Request, g *grid.Grid) error {
   `orders.update` (or the ability `Permission(...)` names, e.g. `orders.refund`), the built-in
   delete `orders.delete`, inline edits `orders.update` and the export `orders.export`. Anything
   the user may not do is left off the page, not shown disabled.
+- Without `PermissionKey` the page and its endpoints need no `view` check, but the other
+  abilities are still asked of your `Authorizer`, with an empty key: `Can(ctx, u, "", "delete")`,
+  `Can(ctx, u, "", "export")`, `Can(ctx, u, "", "update")` or the action's own ability. The
+  default `auth.AllowAll` allows them all; an `Authorizer` that refuses unknown keys hides them.
 - Actions, inline edits and deletes look rows up in the source itself, without the page's search,
   filters or paging. `sqlsource.Scope` is the security boundary: its WHERE fragments are added to
   every query, lookup, update and delete.

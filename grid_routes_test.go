@@ -600,3 +600,67 @@ func TestExportNeedsExportAbility(t *testing.T) {
 		t.Errorf("allowed %d", w.Code)
 	}
 }
+
+// A grid without PermissionKey asks the Authorizer about every ability but view with an empty
+// key (ruling F-1): a host Authorizer can refuse delete/export/update; AllowAll allows them.
+func TestGridWithoutKeyAsksAuthorizer(t *testing.T) {
+	build := func(r *http.Request, g *grid.Grid) error {
+		g.Source(newFakeSource(3)).Exportable("").Deletable()
+		g.Column("number", "Number").Editable(grid.TextEditor(0))
+		g.RowAction("close", "Close").Handle(func(context.Context, *grid.ActionCall) (*grid.Feedback, error) { return nil, nil })
+		return nil
+	}
+	cfg := testConfig(admin)
+	cfg.Authorizer = denyKeys{".delete": true, ".export": true, ".update": true}
+	a := newTestAdmin(t, cfg)
+	a.Grid("orders", "Orders", build)
+
+	env := a.gridEnv(httptest.NewRequest("GET", "/admin/orders", nil), a.routes["/orders"])
+	if !env.Can("view") || env.Can("delete") || env.Can("export") || env.Can("update") {
+		t.Errorf("unkeyed Can: view %v delete %v export %v update %v", env.Can("view"), env.Can("delete"), env.Can("export"), env.Can("update"))
+	}
+	w := do(a, "GET", "/admin/orders", inertiaHdr)
+	if w.Code != 200 {
+		t.Fatalf("page %d", w.Code)
+	}
+	pg := envelopePage(t, pageOf(t, w))
+	if _, ok := pg["export"]; ok {
+		t.Errorf("export offered: %v", pg["export"])
+	}
+	if acts, ok := pg["actions"].(map[string]any); ok {
+		for _, target := range []string{"row", "batch"} {
+			list, _ := acts[target].([]any)
+			for _, x := range list {
+				if k := x.(map[string]any)["key"]; k == "delete" || k == "close" {
+					t.Errorf("%s action %v offered", target, k)
+				}
+			}
+		}
+	}
+	if col := pg["columns"].([]any)[0].(map[string]any); col["editor"] != nil {
+		t.Errorf("editor offered: %v", col)
+	}
+	for _, c := range []struct{ method, target, body string }{
+		{"POST", "/admin/orders/_brume/actions/delete", `{"target":"row","ids":[1]}`},
+		{"POST", "/admin/orders/_brume/actions/close", `{"target":"row","ids":[1]}`},
+		{"PATCH", "/admin/orders/_brume/cells/1", `{"column":"number","value":"x"}`},
+		{"GET", "/admin/orders/_brume/export", ""},
+	} {
+		if w := withTokenBody(a, c.method, c.target, c.body, nil); w.Code != 403 {
+			t.Errorf("%s %s: %d %s", c.method, c.target, w.Code, w.Body)
+		}
+	}
+
+	open := newTestAdmin(t, testConfig(admin)) // AllowAll
+	open.Grid("orders", "Orders", build)
+	pg = envelopePage(t, pageOf(t, do(open, "GET", "/admin/orders", inertiaHdr)))
+	if pg["export"] == nil {
+		t.Error("AllowAll: export not offered")
+	}
+	if w := do(open, "GET", "/admin/orders/_brume/export", nil); w.Code != 200 {
+		t.Errorf("AllowAll export %d", w.Code)
+	}
+	if w := withTokenBody(open, "POST", "/admin/orders/_brume/actions/close", `{"target":"row","ids":[1]}`, nil); w.Code != 200 {
+		t.Errorf("AllowAll close %d %s", w.Code, w.Body)
+	}
+}

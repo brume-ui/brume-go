@@ -18,6 +18,9 @@ import (
 // the page path without the leading slash ("admin/orders"). build's errors map as Admin.Page's:
 // ErrNotFound, ErrForbidden, anything else a logged 500. With PermissionKey(key) the page and
 // its endpoints need <key>.view, and the grid's abilities are checked as <key>.<ability>.
+// Without a key the page and endpoints need no view check, but every other ability (delete,
+// export, update, an action's Permission...) is still asked of the Authorizer, with an empty
+// key: Can(ctx, user, "", ability). The default AllowAll allows them all.
 func (a *Admin) Grid(uri, title string, build func(r *http.Request, g *grid.Grid) error, opts ...RouteOption) {
 	if build == nil {
 		panic("brume: Grid " + uri + " has a nil build func")
@@ -39,10 +42,13 @@ func (a *Admin) gridPath(rt *route) string {
 // gridEnv is what the grid of rt needs to know about r.
 func (a *Admin) gridEnv(r *http.Request, rt *route) grid.Env {
 	st := a.state(r)
-	can := func(string) bool { return true }
-	if key := rt.permission; key != "" {
-		ctx, u := r.Context(), st.user
-		can = func(ability string) bool { return u != nil && a.authorizer.Can(ctx, u, key, ability) }
+	ctx, u, key := r.Context(), st.user, rt.permission
+	can := func(ability string) bool {
+		if key == "" && ability == "view" {
+			// A page without a key needs no view check (Admin.Page's rule).
+			return true
+		}
+		return u != nil && a.authorizer.Can(ctx, u, key, ability)
 	}
 	return grid.Env{Locale: st.locale, BaseURL: a.url(rt.uri), Can: can, User: st.user, Logger: a.logger}
 }

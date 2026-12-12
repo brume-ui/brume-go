@@ -94,7 +94,9 @@ type route struct {
 type RouteOption func(*route)
 
 // PermissionKey makes the page need "<key>.view": the user must pass the
-// Authorizer to open it, and menu links to it are hidden otherwise.
+// Authorizer to open it, and menu links to it are hidden otherwise. On a grid
+// (Admin.Grid) its other abilities are checked as "<key>.<ability>"; a grid
+// without a key still asks the Authorizer about them, with an empty key.
 func PermissionKey(key string) RouteOption {
 	return func(rt *route) { rt.permission = key }
 }
