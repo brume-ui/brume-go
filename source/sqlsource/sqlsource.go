@@ -17,7 +17,9 @@
 // values are unchanged (unless the DSN sets clientFoundRows=true). Any MySQL DSN works.
 //
 // With a string key, Find and Query{Keys} compare the keys read back with the requested ones
-// exactly, so MySQL's case-insensitive collations do not turn "ABC" into the row "abc".
+// exactly, so MySQL's case-insensitive collations do not turn "ABC" into the row "abc". Delete
+// does not: on MySQL it matches by the column's collation, so Delete("ABC") also removes "abc".
+// Look the keys up first (as a grid does) when that matters.
 package sqlsource
 
 import (
@@ -220,7 +222,8 @@ func (s *Source) Update(ctx context.Context, key string, values source.Record) (
 }
 
 // Delete removes the rows with keys inside the scope, in one transaction, and returns how many
-// were removed. Keys that cannot be keys of this source are ignored.
+// were removed. Keys that cannot be keys of this source are ignored. With a string key on MySQL
+// the keys match by the column's collation (see the package doc).
 func (s *Source) Delete(ctx context.Context, keys []string) (n int, err error) {
 	if len(s.keyArgs(keys)) == 0 {
 		return 0, nil

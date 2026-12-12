@@ -77,12 +77,17 @@ func endpoints(base string) map[string]any {
 	if base == "" {
 		return nil
 	}
+	base = endpointBase(base)
 	return map[string]any{
 		"action":  base + "/_brume/actions/{action}",
 		"cell":    base + "/_brume/cells/{id}",
 		"options": base + "/_brume/options/{source}",
 	}
 }
+
+// endpointBase is the path the _brume endpoints hang under: base without a trailing slash, so a
+// page at the root ("/") has them at "/_brume/...", not "//_brume/...".
+func endpointBase(base string) string { return strings.TrimSuffix(base, "/") }
 
 // writeJSON writes a 200 JSON body.
 func writeJSON(w http.ResponseWriter, body any) {

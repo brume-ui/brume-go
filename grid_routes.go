@@ -15,7 +15,8 @@ import (
 // Grid registers a list page at uri (relative to the prefix, as Admin.Page) and its endpoints
 // under <uri>/_brume: POST actions/{action}, PATCH cells/{id} and GET export. For every request,
 // page or endpoint, build declares the grid on a fresh grid.New(title); its gridId defaults to
-// the page path without the leading slash ("admin/orders"). build's errors map as Admin.Page's:
+// the page path without the leading and trailing slashes ("admin/orders"; "admin" for a grid at
+// "/"), or "home" when that is empty (a grid at "/" with Prefix "/"). build's errors map as Admin.Page's:
 // ErrNotFound, ErrForbidden, anything else a logged 500. With PermissionKey(key) the page and
 // its endpoints need <key>.view, and the grid's abilities are checked as <key>.<ability>.
 // Without a key the page and endpoints need no view check, but every other ability (delete,
@@ -53,10 +54,19 @@ func (a *Admin) gridEnv(r *http.Request, rt *route) grid.Env {
 	return grid.Env{Locale: st.locale, BaseURL: a.url(rt.uri), Can: can, User: st.user, Logger: a.logger}
 }
 
+// defaultGridID is a grid's default gridId: its page path without the leading and trailing
+// slashes ("admin/orders"), or "home" for a page at the root of a root-mounted admin.
+func defaultGridID(path string) string {
+	if id := strings.Trim(path, "/"); id != "" {
+		return id
+	}
+	return "home"
+}
+
 // buildGrid runs rt's build func on a fresh grid. A failed build is answered (as a page, or as
 // an ErrorResponse when asJSON) and returns nil.
 func (a *Admin) buildGrid(w http.ResponseWriter, r *http.Request, rt *route, asJSON bool) *grid.Grid {
-	g := grid.New(rt.title).ID(strings.TrimPrefix(a.url(rt.uri), "/"))
+	g := grid.New(rt.title).ID(defaultGridID(a.url(rt.uri)))
 	err := rt.grid(r, g)
 	if err == nil {
 		return g

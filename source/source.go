@@ -95,6 +95,10 @@ type DataSource interface {
 	Delete(ctx context.Context, keys []string) (int, error)      // rows removed, in one transaction
 }
 
+// Delete may match keys the way the database compares them: sqlsource on MySQL with a string key
+// deletes by the column's collation, so "ABC" also removes "abc". A grid looks each key up
+// exactly before it deletes; a direct caller should do the same.
+
 // ErrNotFound reports a key that is absent or outside the source's scope.
 var ErrNotFound = errors.New("brume: record not found")
 

@@ -664,3 +664,40 @@ func TestGridWithoutKeyAsksAuthorizer(t *testing.T) {
 		t.Errorf("AllowAll close %d %s", w.Code, w.Body)
 	}
 }
+
+// A grid at "/" with Prefix "/" serves its endpoints at /_brume/... (not //_brume) and gets the
+// gridId "home"; under a prefix the home grid's gridId is the prefix ("admin").
+func TestGridAtRoot(t *testing.T) {
+	root := newTestAdmin(t, func() Config { c := testConfig(admin); c.Prefix = "/"; return c }())
+	build := func(r *http.Request, g *grid.Grid) error {
+		g.Source(newFakeSource(3)).Exportable("")
+		g.Column("number", "Number")
+		g.RowAction("close", "Close").Handle(func(context.Context, *grid.ActionCall) (*grid.Feedback, error) { return nil, nil })
+		return nil
+	}
+	root.Grid("/", "Home", build)
+	pg := envelopePage(t, pageOf(t, do(root, "GET", "/", inertiaHdr)))
+	if pg["gridId"] != "home" {
+		t.Errorf("gridId %v", pg["gridId"])
+	}
+	want := map[string]any{"action": "/_brume/actions/{action}", "cell": "/_brume/cells/{id}", "options": "/_brume/options/{source}"}
+	if !reflect.DeepEqual(pg["endpoints"], want) {
+		t.Errorf("endpoints %v", pg["endpoints"])
+	}
+	if !reflect.DeepEqual(pg["export"], map[string]any{"url": "/_brume/export"}) {
+		t.Errorf("export %v", pg["export"])
+	}
+	if w := do(root, "GET", "/_brume/export", nil); w.Code != 200 {
+		t.Errorf("export endpoint %d", w.Code)
+	}
+	if w := withTokenBody(root, "POST", "/_brume/actions/close", `{"target":"row","ids":[1]}`, nil); w.Code != 200 {
+		t.Errorf("action endpoint %d %s", w.Code, w.Body)
+	}
+
+	a := newTestAdmin(t, testConfig(admin))
+	a.Grid("/", "Home", build)
+	pg = envelopePage(t, pageOf(t, do(a, "GET", "/admin", inertiaHdr)))
+	if pg["gridId"] != "admin" || pg["endpoints"].(map[string]any)["action"] != "/admin/_brume/actions/{action}" {
+		t.Errorf("prefixed home: gridId %v endpoints %v", pg["gridId"], pg["endpoints"])
+	}
+}

@@ -281,7 +281,10 @@ admin.Grid("/orders", "Orders", func(r *http.Request, g *grid.Grid) error {
   as a placeholder. The key (`Key`, `StringKey`) and `Columns` take bare column names only (rows
   are read back keyed by column name); `table.name` is for conditions, search and sort fields.
 - Hidden columns are remembered in the browser per `gridId`, which defaults to the page path
-  (`admin/orders`). Set `g.ID(...)` to keep it if you move the page.
+  without its slashes, prefix included (`admin/orders`; `admin` for a grid at `/`, and `home` for
+  a grid at `/` with `Prefix: "/"`). Moving the page or changing `Prefix` changes it and resets
+  everyone's hidden columns; set `g.ID(...)` to keep it.
+- A grid at `/` serves its endpoints at `<prefix>/_brume/...` (`/_brume/...` with `Prefix: "/"`).
 
 Behaviour worth knowing:
 
@@ -290,6 +293,9 @@ Behaviour worth knowing:
   numbers stay numbers. There is no CSV export.
 - **`DataSource.Delete(ctx, keys)` returns `(int, error)`**: how many rows went. The page's
   "deleted n rows" toast reports that number.
+- **QuickSearch fields must be text columns on PostgreSQL.** The search is
+  `lower(field) LIKE lower(?)`, and PostgreSQL has no `lower(integer)`, so a numeric or date
+  field there fails the query (brume-laravel has the same caveat). SQLite and MySQL convert.
 - **Remote filter options and action forms come in G3.** A filter's options are fixed when the
   grid is declared (read them from your database in `build`, as the demo's 商品 分類 filter
   does), and an action runs without asking for input beyond its confirmation.
@@ -301,7 +307,10 @@ Behaviour worth knowing:
 `sqlsource.New(db, dialect, table, opts...)` takes a `*sql.DB` you opened with the driver of your
 choice (`sqlsource.SQLite`, `sqlsource.Postgres` or `sqlsource.MySQL`); the library imports no
 driver. MySQL needs nothing special: any DSN works, `clientFoundRows` included or not, and string
-keys compare exactly even under case-insensitive collations. Options: `Key("field")` (integer
+keys compare exactly even under case-insensitive collations (for `Find` and `Query`). `Delete`
+with string keys on MySQL matches by the column's collation, so `Delete(ctx, []string{"ABC"})`
+also removes the row `abc`. Grids are safe, since they look every key up exactly before deleting;
+code that calls `Delete` directly should do the same. Options: `Key("field")` (integer
 key, default `id`), `StringKey("field")`, `Columns(...)` and `Scope(func(*sqlsource.Select))`.
 
 The database tests live in the nested module `dbtest/`, so the drivers stay out of this module's
@@ -334,7 +343,9 @@ keeps the database; otherwise each run starts fresh in a temporary directory. Th
 The 資料 menu group has two grids on the demo's SQLite, with the rows brume-laravel's workbench
 seeds: 訂單 (`orders.go`: 60 orders, filters, a scope and a selector, inline status edits,
 標記出貨 / 退款 actions that update the rows, delete and Excel export) and 商品 (`products.go`:
-30 products, a 上架 switch, the 分類 filter read from `product_categories`, and batch actions).
+30 of the workbench's 64 products, DEMO-030 being the bundle, a 上架 switch, the 分類 filter
+read from `product_categories`, and batch actions). The 本月 scope means the month of the
+newest order, so the seeded data never leaves it empty.
 
 The Playwright suite in `e2e/` builds and starts the demo itself:
 

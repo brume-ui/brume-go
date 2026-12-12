@@ -13,7 +13,7 @@ import (
 // These may change before v0.2.
 type Env struct {
 	Locale  string
-	BaseURL string                    // absolute path of the page, e.g. "/admin/orders" (no trailing slash)
+	BaseURL string                    // absolute path of the page, e.g. "/admin/orders" (no trailing slash; "/" at the root)
 	Can     func(ability string) bool // already bound to the page's permission key; nil = allow all
 	User    auth.User                 // may be nil
 	Logger  *slog.Logger

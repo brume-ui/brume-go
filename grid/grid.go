@@ -83,6 +83,7 @@ func (g *Grid) DefaultSort(field string, desc bool) *Grid {
 }
 
 // QuickSearch searches fields with ?q=: a case-insensitive "contains" on each, joined with OR.
+// With sqlsource on PostgreSQL the fields must be text columns (it has no lower(integer)).
 // placeholder "" leaves the search box's hint to the page.
 func (g *Grid) QuickSearch(placeholder string, fields ...string) *Grid {
 	if len(fields) == 0 {
@@ -211,7 +212,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	if ep != nil {
 		page["endpoints"] = ep
 		if g.exportable && env.can("export") {
-			page["export"] = map[string]any{"url": env.BaseURL + "/_brume/export"}
+			page["export"] = map[string]any{"url": endpointBase(env.BaseURL) + "/_brume/export"}
 		}
 	}
 	if g.empty != nil {
