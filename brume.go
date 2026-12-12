@@ -6,10 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"mime"
 	"net/http"
 	"regexp"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -255,6 +253,9 @@ type reqState struct {
 	sess   *session.Session
 	user   auth.User
 	locale string
+	// degraded is set while rendering the 500 page after a panic: no host
+	// callback (Authorizer, CSPNonce, user methods) is called again.
+	degraded bool
 }
 
 type stateKey struct{}
@@ -330,11 +331,13 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
+	st := a.state(r)
 	if inertia.VersionMismatch(r, assets.Version()) {
+		// The client reloads the page: keep the flash for that request.
+		st.sess.Reflash()
 		inertia.Location(w, r, r.URL.RequestURI())
 		return
 	}
-	st := a.state(r)
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 	default:
@@ -345,9 +348,7 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 		}
 	}
 
-	if rest == "" {
-		rest = "/"
-	}
+	rest = normalizeURI(rest)
 	a.mu.RLock()
 	rt := a.routes[rest]
 	a.mu.RUnlock()
@@ -367,44 +368,6 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	a.Render(w, r, rt.build(r), http.StatusOK)
 }
 
-// fail answers an error page: the page inside the shell (or as an Inertia
-// visit), or an ErrorResponse whose message is the page title for a JSON
-// request that is not an Inertia visit.
-func (a *Admin) fail(w http.ResponseWriter, r *http.Request, page PageNode) {
-	status := page["status"].(int)
-	if wantsJSON(r) && !isInertia(r) {
-		writeJSONError(w, status, page["title"].(string))
-		return
-	}
-	a.Render(w, r, page, status)
-}
-
-// expired answers a failed CSRF check with 419.
-func (a *Admin) expired(w http.ResponseWriter, r *http.Request) {
-	loc := a.locale(r)
-	msg := i18n.T(loc, "error.expired", nil)
-	if wantsJSON(r) || isInertia(r) {
-		writeJSONError(w, 419, msg)
-		return
-	}
-	a.Render(w, r, ErrorPage(419, msg, "", i18n.T(loc, "error.not_found.action", nil), a.homeURL()), 419)
-}
-
-func (a *Admin) recoverPanic(w *sessionWriter, r *http.Request) {
-	rec := recover()
-	if rec == nil {
-		return
-	}
-	if rec == http.ErrAbortHandler {
-		panic(rec)
-	}
-	a.logger.Error("brume: panic serving request", "panic", fmt.Sprint(rec), "path", r.URL.Path, "stack", string(debug.Stack()))
-	if w.wroteHeader {
-		return
-	}
-	a.fail(w, r, a.ServerErrorPage(r))
-}
-
 // Render answers node as the brume/page Inertia component with the shared
 // props. A page that cannot be JSON-encoded is logged and replaced by the 500 page.
 func (a *Admin) Render(w http.ResponseWriter, r *http.Request, node PageNode, status int) {
@@ -418,10 +381,10 @@ func (a *Admin) Render(w http.ResponseWriter, r *http.Request, node PageNode, st
 	props := map[string]any{
 		"envelope": envelope,
 		"brume":    func() any { return a.sharedProps(r, st) },
-		"errors":   validationErrors(st.sess),
+		"errors":   inertia.Always{Value: validationErrors(st.sess)},
 	}
 	var nonce string
-	if a.cfg.CSPNonce != nil {
+	if a.cfg.CSPNonce != nil && !st.degraded {
 		nonce = a.cfg.CSPNonce(r)
 	}
 	tags, err := assets.Tags(a.prefix+assetsPath, nonce)
@@ -433,69 +396,3 @@ func (a *Admin) Render(w http.ResponseWriter, r *http.Request, node PageNode, st
 		inertia.Shell{Lang: toFrontend(st.locale), Accent: a.cfg.Accent, Title: a.cfg.AppName, AssetTags: tags, Nonce: nonce},
 		status)
 }
-
-func isInertia(r *http.Request) bool { return r.Header.Get("X-Inertia") != "" }
-
-// wantsJSON mirrors Laravel's expectsJson: an XHR accepting anything, or an
-// Accept header whose first type is JSON.
-func wantsJSON(r *http.Request) bool {
-	accept := r.Header.Get("Accept")
-	first, _, _ := strings.Cut(accept, ",")
-	mt, _, _ := mime.ParseMediaType(strings.TrimSpace(first))
-	if strings.Contains(mt, "/json") || strings.Contains(mt, "+json") {
-		return true
-	}
-	xhr := r.Header.Get("X-Requested-With") == "XMLHttpRequest"
-	return xhr && (accept == "" || strings.Contains(accept, "*/*"))
-}
-
-// writeJSONError writes the protocol's ErrorResponse, {message}.
-func writeJSONError(w http.ResponseWriter, status int, message string) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"message": message})
-}
-
-// sessionWriter saves the session exactly once, just before the first
-// WriteHeader or Write (cookies set after the header are lost), or at the end
-// of the request when nothing was written.
-type sessionWriter struct {
-	http.ResponseWriter
-	save        func()
-	saved       bool
-	wroteHeader bool
-}
-
-func (w *sessionWriter) commit() {
-	if !w.saved {
-		w.saved = true
-		w.save()
-	}
-}
-
-func (w *sessionWriter) WriteHeader(code int) {
-	if !w.wroteHeader {
-		w.commit()
-		w.wroteHeader = true
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *sessionWriter) Write(b []byte) (int, error) {
-	if !w.wroteHeader {
-		w.WriteHeader(http.StatusOK)
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-func (w *sessionWriter) Flush() {
-	if !w.wroteHeader {
-		w.WriteHeader(http.StatusOK)
-	}
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-// Unwrap lets http.ResponseController reach the underlying writer.
-func (w *sessionWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

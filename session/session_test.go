@@ -265,3 +265,22 @@ func TestSecureWhenTLS(t *testing.T) {
 		t.Fatal("Secure set for plain request")
 	}
 }
+
+func TestReflashKeepsFlashOneMoreRequest(t *testing.T) {
+	s := newStore(t, Options{})
+	r := httptest.NewRequest("GET", "/", nil)
+	s1 := s.Load(r)
+	s1.Flash("msg", "hi")
+	s1.Flash("other", "old")
+	r2 := reqWith(save(t, s, r, s1))
+	s2 := s.Load(r2)
+	s2.Flash("other", "new") // a value flashed now wins over the reflashed one
+	s2.Reflash()
+	s3 := s.Load(reqWith(save(t, s, r2, s2)))
+	if v, _ := s3.Flashed("msg"); v != "hi" {
+		t.Fatalf("msg after reflash: %v", v)
+	}
+	if v, _ := s3.Flashed("other"); v != "new" {
+		t.Fatalf("other after reflash: %v", v)
+	}
+}

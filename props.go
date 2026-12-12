@@ -16,7 +16,11 @@ func toFrontend(locale string) string { return strings.ReplaceAll(locale, "_", "
 // sharedProps is the SharedProps shape of brume-laravel's
 // HandleBrumeRequests::sharedProps, shared as the "brume" prop.
 func (a *Admin) sharedProps(r *http.Request, st *reqState) map[string]any {
-	menu := a.menuFor(r.Context(), st.user, st.locale)
+	user := st.user
+	if st.degraded {
+		user = nil
+	}
+	menu := a.menuFor(r.Context(), user, st.locale)
 	locales := make([]string, len(a.locales))
 	for i, l := range a.locales {
 		locales[i] = toFrontend(l)
@@ -41,7 +45,7 @@ func (a *Admin) sharedProps(r *http.Request, st *reqState) map[string]any {
 				"breadcrumbs":        *a.cfg.Breadcrumbs,
 			},
 		},
-		"auth":        map[string]any{"user": userProps(st.user)},
+		"auth":        map[string]any{"user": userProps(user)},
 		"menu":        menu,
 		"breadcrumbs": a.breadcrumbs(menu, r.URL.Path, st.locale),
 		"flash":       flashProps(st.sess),

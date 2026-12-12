@@ -33,7 +33,9 @@ func TestMenuFiltersByAuthorizer(t *testing.T) {
 	a.Menu(
 		MenuItem{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"},
 		MenuItem{Title: "People", Icon: "users", Children: []MenuItem{
-			MenuItem{Title: "Users", URL: "/users"}, // page key denied
+			MenuItem{Title: "Users", URL: "/users"},             // page key denied
+			MenuItem{Title: "Users tab", URL: "/users?tab=1"},   // same page with a query: denied
+			MenuItem{Title: "Users anchor", URL: "/users/#top"}, // same page with a fragment: denied
 		}},
 		MenuItem{Title: "Content", Children: []MenuItem{
 			MenuItem{Title: "Posts", URL: "/posts"},                                 // allowed key

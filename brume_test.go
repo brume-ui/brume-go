@@ -308,8 +308,8 @@ func TestCSRFRejectsPostWithoutToken(t *testing.T) {
 	r.Header.Set("X-XSRF-TOKEN", token)
 	w = httptest.NewRecorder()
 	a.ServeHTTP(w, r)
-	if w.Code == 419 {
-		t.Errorf("valid token refused")
+	if w.Code != 405 {
+		t.Errorf("valid token: %d, want 405 (past CSRF, GET-only page)", w.Code)
 	}
 }
 
@@ -399,5 +399,123 @@ func TestPermissionKeyGuardsPage(t *testing.T) {
 	guest.Page("/open", "Open", func(*http.Request) PageNode { return Dashboard("O") }, PermissionKey("open"))
 	if w := do(guest, "GET", "/admin/open", nil); w.Code != 403 {
 		t.Errorf("guest on a keyed page: %d", w.Code)
+	}
+}
+
+type panicAuthorizer struct{}
+
+func (panicAuthorizer) Can(context.Context, auth.User, string, string) bool { panic("authorizer boom") }
+
+func TestPanickingAuthorizerAnswers500(t *testing.T) {
+	cfg := testConfig(admin)
+	cfg.Authorizer = panicAuthorizer{}
+	a := newTestAdmin(t, cfg)
+	a.Menu(MenuItem{Title: "Secret", URL: "/secret", Permission: "secret.view"})
+	for _, hdr := range []map[string]string{nil, inertiaHdr} {
+		w := do(a, "GET", "/admin", hdr)
+		if w.Code != 500 || w.Body.Len() == 0 {
+			t.Fatalf("%v: %d %q", hdr, w.Code, w.Body)
+		}
+		p := pageOf(t, w)
+		if envelopePage(t, p)["status"] != 500.0 {
+			t.Errorf("not the 500 page")
+		}
+		b := brumeProps(t, p)
+		if len(b["menu"].([]any)) != 0 || b["auth"].(map[string]any)["user"] != nil {
+			t.Errorf("degraded props should have no menu and no user: %v", b)
+		}
+	}
+}
+
+func TestPanickingNonceAnswers500(t *testing.T) {
+	cfg := testConfig(admin)
+	cfg.CSPNonce = func(*http.Request) string { panic("nonce boom") }
+	a := newTestAdmin(t, cfg)
+	w := do(a, "GET", "/admin", nil)
+	if w.Code != 500 || w.Body.Len() == 0 {
+		t.Fatalf("%d %q", w.Code, w.Body)
+	}
+	if envelopePage(t, pageOf(t, w))["status"] != 500.0 {
+		t.Errorf("not the 500 page")
+	}
+}
+
+func TestPanicInErrorRenderFallsBackToPlain500(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	// A nil request state makes the degraded render itself panic: the fallback is a plain 500.
+	w := httptest.NewRecorder()
+	sw := &sessionWriter{ResponseWriter: w, save: func() {}}
+	r := httptest.NewRequest("GET", "/admin/boom", nil)
+	a.renderServerError(sw, r.WithContext(context.WithValue(r.Context(), stateKey{}, (*reqState)(nil))))
+	if w.Code != 500 || w.Body.Len() == 0 {
+		t.Errorf("%d %q", w.Code, w.Body)
+	}
+}
+
+func TestPanicAfterHeaderAborts(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	defer func() {
+		if rec := recover(); rec != http.ErrAbortHandler {
+			t.Errorf("recovered %v, want http.ErrAbortHandler", rec)
+		}
+	}()
+	w := httptest.NewRecorder()
+	r := httptest.NewRequest("GET", "/admin/late", nil)
+	sw := &sessionWriter{ResponseWriter: w, save: func() {}}
+	sw.WriteHeader(200)
+	st := &reqState{sess: a.store.Load(r), locale: "zh_TW"}
+	r = r.WithContext(context.WithValue(r.Context(), stateKey{}, st))
+	func() {
+		defer a.recoverPanic(sw, r)
+		panic("late")
+	}()
+}
+
+func TestTrailingSlashFindsPage(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	a.Page("/users", "Users", func(*http.Request) PageNode { return Dashboard("U") })
+	if w := do(a, "GET", "/admin/users/", nil); w.Code != 200 {
+		t.Errorf("/admin/users/: %d", w.Code)
+	}
+}
+
+func TestVersionMismatchReflashes(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	a.Page("/save", "Save", func(r *http.Request) PageNode {
+		sessionFrom(r).Flash("brume.flash", map[string]any{"type": "success", "message": "ok"})
+		return Dashboard("s")
+	})
+	withCookies := func(prev *httptest.ResponseRecorder, hdr map[string]string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest("GET", "/admin", nil)
+		for _, c := range prev.Result().Cookies() {
+			r.AddCookie(c)
+		}
+		for k, v := range hdr {
+			r.Header.Set(k, v)
+		}
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, r)
+		return w
+	}
+	first := do(a, "GET", "/admin/save", nil)
+	mismatch := withCookies(first, map[string]string{"X-Inertia": "true", "X-Inertia-Version": "stale"})
+	if mismatch.Code != 409 {
+		t.Fatalf("mismatch %d", mismatch.Code)
+	}
+	b := brumeProps(t, pageOf(t, withCookies(mismatch, nil)))
+	if f, _ := b["flash"].(map[string]any); f["message"] != "ok" {
+		t.Errorf("flash lost across the version redirect: %v", b["flash"])
+	}
+}
+
+func TestPartialReloadKeepsErrors(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	w := do(a, "GET", "/admin", map[string]string{"X-Inertia": "true", "X-Inertia-Partial-Component": "brume/page", "X-Inertia-Partial-Data": "envelope"})
+	p := pageOf(t, w)
+	if _, ok := p.Props["errors"]; !ok {
+		t.Errorf("errors dropped: %v", p.Props)
+	}
+	if _, ok := p.Props["brume"]; ok {
+		t.Errorf("brume should be skipped by the partial reload")
 	}
 }

@@ -221,6 +221,16 @@ func (sess *Session) Pull(key string) (any, bool) {
 // Flash stores a value readable (via Flashed) on the next request only.
 func (sess *Session) Flash(key string, v any) { sess.flashNew[key] = v }
 
+// Reflash keeps the values flashed by the previous request for one more
+// request. A value flashed during this request under the same key wins.
+func (sess *Session) Reflash() {
+	for k, v := range sess.flashOld {
+		if _, ok := sess.flashNew[k]; !ok {
+			sess.flashNew[k] = v
+		}
+	}
+}
+
 // Flashed returns a value flashed by the previous request.
 func (sess *Session) Flashed(key string) (any, bool) { v, ok := sess.flashOld[key]; return v, ok }
 

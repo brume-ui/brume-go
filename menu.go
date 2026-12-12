@@ -57,7 +57,7 @@ func (a *Admin) visibleItems(ctx context.Context, u auth.User, locale string, it
 			if absoluteURL.MatchString(it.URL) {
 				node["url"] = it.URL
 			} else {
-				if rt := a.routes[normalizeURI(it.URL)]; rt != nil && rt.permission != "" && !a.authorizer.Can(ctx, u, rt.permission, "view") {
+				if rt := a.routes[routeKey(it.URL)]; rt != nil && rt.permission != "" && !a.authorizer.Can(ctx, u, rt.permission, "view") {
 					continue
 				}
 				node["url"] = a.url(it.URL)
@@ -147,4 +147,12 @@ func longerTrail(cur, cand []map[string]any) []map[string]any {
 		return cand
 	}
 	return cur
+}
+
+// routeKey is the route a relative menu url leads to, without query or fragment.
+func routeKey(u string) string {
+	if i := strings.IndexAny(u, "?#"); i >= 0 {
+		u = u[:i]
+	}
+	return normalizeURI(u)
 }

@@ -52,13 +52,22 @@ func Render(w http.ResponseWriter, r *http.Request, p Page, shell Shell, status 
 	_, _ = w.Write(shell.render(string(data)))
 }
 
+// Always wraps a prop that is sent on every response, partial reloads
+// included, whatever X-Inertia-Partial-Data and -Except say (inertia-laravel's
+// Inertia::always). Value may itself be a lazy func() any.
+type Always struct{ Value any }
+
 func resolveProps(r *http.Request, p Page) map[string]any {
 	out := make(map[string]any, len(p.Props))
 	only := splitList(r.Header.Get("X-Inertia-Partial-Data"))
 	except := splitList(r.Header.Get("X-Inertia-Partial-Except"))
 	partial := r.Header.Get("X-Inertia") != "" && r.Header.Get("X-Inertia-Partial-Component") == p.Component
 	for k, v := range p.Props {
-		if partial {
+		always, isAlways := v.(Always)
+		if isAlways {
+			v = always.Value
+		}
+		if partial && !isAlways {
 			if len(only) > 0 && !only[k] {
 				continue
 			}

@@ -210,3 +210,23 @@ func TestDataPageEscaping(t *testing.T) {
 		t.Errorf("title not escaped: %s", body)
 	}
 }
+
+func TestAlwaysPropSurvivesPartialReload(t *testing.T) {
+	props := map[string]any{"a": "a", "b": "b", "errors": Always{Value: map[string]any{"x": "y"}}, "lazy": Always{Value: func() any { return 1.0 }}}
+	for _, hdr := range []map[string]string{
+		{"X-Inertia-Partial-Component": "Users", "X-Inertia-Partial-Data": "a"},
+		{"X-Inertia-Partial-Component": "Users", "X-Inertia-Partial-Data": "a,b", "X-Inertia-Partial-Except": "errors,lazy"},
+	} {
+		w := httptest.NewRecorder()
+		Render(w, inertiaReq("GET", hdr), Page{Component: "Users", Props: props}, testShell, 200)
+		got := decodeProps(t, w)
+		if !reflect.DeepEqual(got["errors"], map[string]any{"x": "y"}) || got["lazy"] != 1.0 {
+			t.Errorf("%v: props %v", hdr, got)
+		}
+	}
+	w := httptest.NewRecorder()
+	Render(w, inertiaReq("GET", nil), Page{Component: "Users", Props: props}, testShell, 200)
+	if got := decodeProps(t, w); len(got) != 4 || got["lazy"] != 1.0 {
+		t.Errorf("full: %v", got)
+	}
+}
