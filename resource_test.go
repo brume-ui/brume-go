@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 
 	"github.com/brume-ui/brume-go/auth"
@@ -27,7 +26,6 @@ import (
 // (ruling P2): InTx works on a copy of the rows and keeps it only when fn succeeds. Every call is
 // written to log, with "(tx)" when it ran inside InTx.
 type memSource struct {
-	mu   sync.Mutex
 	rows map[int64]source.Record
 	next int64
 	log  []string
