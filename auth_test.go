@@ -2,6 +2,8 @@ package brume
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net"
@@ -289,7 +291,12 @@ func throttleSeconds(t *testing.T, msg any) string {
 }
 
 func TestThrottleAfterFiveFailures(t *testing.T) {
-	a := newTestAdmin(t, builtInConfig())
+	cfg := builtInConfig()
+	th := auth.NewMemoryThrottle(5, time.Minute)
+	frozen := time.Unix(1_700_000_000, 0)
+	th.SetClock(func() time.Time { return frozen })
+	cfg.Throttle = th
+	a := newTestAdmin(t, cfg)
 	c := newClient(t, a)
 	failed := "帳號或密碼不正確，請再試一次。"
 	// Validation failures do not count.
@@ -303,7 +310,7 @@ func TestThrottleAfterFiveFailures(t *testing.T) {
 	}
 	// The 6th is refused before checking, even with the right password; the login is case-insensitive.
 	errs := c.loginErrors(c.login("ADMIN", "secret"))
-	if s := throttleSeconds(t, errs["username"]); s != "60" && s != "59" {
+	if s := throttleSeconds(t, errs["username"]); s != "60" {
 		t.Errorf("seconds %s", s)
 	}
 	if _, ok := c.session(a).Get("brume.user_id"); ok {
@@ -343,6 +350,9 @@ func (r *recThrottle) Hit(key string) (int, time.Duration) {
 func (r *recThrottle) Clear(key string) { r.clears = append(r.clears, key) }
 
 func TestCustomThrottleKeyAndSeconds(t *testing.T) {
+	// The login part is sha256(lower(trimmed login)), so every key has a fixed size.
+	sum := sha256.Sum256([]byte("admin"))
+	adminHash := hex.EncodeToString(sum[:])
 	th := &recThrottle{}
 	cfg := builtInConfig()
 	cfg.Throttle = th
@@ -351,8 +361,8 @@ func TestCustomThrottleKeyAndSeconds(t *testing.T) {
 	wantRedirect(t, c.login("admin", "secret"), http.StatusSeeOther, "/admin")
 	c = newClient(t, a)
 	c.ip = "2001:db8::1"
-	c.loginErrors(c.login("Admin", "wrong"))
-	if !reflect.DeepEqual(th.clears, []string{"brume-login:admin|192.0.2.1"}) || !reflect.DeepEqual(th.hits, []string{"brume-login:admin|2001:db8::1"}) {
+	c.loginErrors(c.login(" Admin ", "wrong"))
+	if !reflect.DeepEqual(th.clears, []string{"brume-login:" + adminHash + "|192.0.2.1"}) || !reflect.DeepEqual(th.hits, []string{"brume-login:" + adminHash + "|2001:db8::1"}) {
 		t.Errorf("clears %v hits %v", th.clears, th.hits)
 	}
 	// ceil(1.5s) = 2.
@@ -387,6 +397,13 @@ func TestIntendedURLOnlyInsidePrefix(t *testing.T) {
 		"/adminx":                         "/admin",
 		"/admin/../x":                     "/admin",
 		"/admin/%2e%2e/x":                 "/admin",
+		"/admin@evil":                     "/admin",
+		"/admin/a%2Fb?q=1":                "/admin/a%2Fb?q=1",
+		"/admin/x%2Fy/../../z":            "/admin",
+		"/admin/./orders":                 "/admin",
+		"/admin/login":                    "/admin",
+		"/admin/logout?x=1":               "/admin",
+		"/admin/%5Cevil":                  "/admin",
 		"admin/orders":                    "/admin",
 		"":                                "/admin",
 		"/admin/orders\r\nX: y":           "/admin",
@@ -400,6 +417,13 @@ func TestIntendedURLOnlyInsidePrefix(t *testing.T) {
 		if w := c.login("admin", "secret"); w.Header().Get("Location") != want {
 			t.Errorf("stored %q: Location %q, want %q", stored, w.Header().Get("Location"), want)
 		}
+	}
+
+	// The logout page is never remembered.
+	c = newClient(t, a)
+	wantRedirect(t, c.get("/admin/logout", nil), http.StatusFound, "/admin/login")
+	if v, ok := c.session(a).Get("brume.intended"); ok {
+		t.Errorf("GET logout stored intended %v", v)
 	}
 
 	// Only GET pages are remembered.
@@ -419,6 +443,62 @@ func TestIntendedURLOnlyInsidePrefix(t *testing.T) {
 	body, _ := json.Marshal(map[string]any{"username": "admin", "password": "secret"})
 	w := r.do("POST", "/login", string(body), map[string]string{"X-Inertia": "true", "Content-Type": "application/json"})
 	wantRedirect(t, w, http.StatusSeeOther, "/reports?y=2")
+	for stored, want := range map[string]string{
+		"/%5Cevil.com":    "/",
+		"/%2F%2Fevil.com": "/",
+		"/a%2Fb":          "/a%2Fb",
+		"/login":          "/",
+		"/logout":         "/",
+	} {
+		r := newClient(t, root)
+		r.get("/login", nil)
+		sess := r.session(root)
+		sess.Put("brume.intended", stored)
+		r.setSession(root, sess)
+		w := r.do("POST", "/login", string(body), map[string]string{"X-Inertia": "true", "Content-Type": "application/json"})
+		if got := w.Header().Get("Location"); got != want {
+			t.Errorf("root, stored %q: Location %q, want %q", stored, got, want)
+		}
+	}
+}
+
+// countingAuth counts Attempt calls.
+type countingAuth struct {
+	pwAuth
+	attempts *int
+}
+
+func (c countingAuth) Attempt(ctx context.Context, login, password string) (auth.User, error) {
+	*c.attempts++
+	return c.pwAuth.Attempt(ctx, login, password)
+}
+
+func TestOversizedCredentialsFailWithoutThrottleOrAttempt(t *testing.T) {
+	th := &recThrottle{}
+	var attempts int
+	cfg := builtInConfig()
+	cfg.Auth = countingAuth{pwAuth: newPwAuth(), attempts: &attempts}
+	cfg.Throttle = th
+	a := newTestAdmin(t, cfg)
+	c := newClient(t, a)
+	failed := "帳號或密碼不正確，請再試一次。"
+	for _, tc := range []struct{ login, password string }{
+		{strings.Repeat("a", 256), "secret"},
+		{strings.Repeat("a", 4<<20), "secret"},
+		{"admin", strings.Repeat("p", 1025)},
+	} {
+		if errs := c.loginErrors(c.login(tc.login, tc.password)); !reflect.DeepEqual(errs, map[string]any{"username": failed}) {
+			t.Errorf("len %d/%d: %v", len(tc.login), len(tc.password), errs)
+		}
+	}
+	if attempts != 0 || len(th.hits)+len(th.checks)+len(th.clears) != 0 {
+		t.Errorf("attempts %d, throttle hits %v checks %v clears %v", attempts, th.hits, th.checks, th.clears)
+	}
+	// The limits themselves are allowed.
+	c.loginErrors(c.login(strings.Repeat("a", 255), strings.Repeat("p", 1024)))
+	if attempts != 1 || len(th.hits) != 1 || len(th.hits[0]) != len("brume-login:")+64+len("|192.0.2.1") {
+		t.Errorf("at the limits: attempts %d hits %v", attempts, th.hits)
+	}
 }
 
 func TestGuestJSONGets401(t *testing.T) {

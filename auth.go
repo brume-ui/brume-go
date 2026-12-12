@@ -1,6 +1,8 @@
 package brume
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"math"
@@ -9,7 +11,6 @@ import (
 	"net/http"
 	"net/mail"
 	"net/url"
-	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +34,8 @@ const (
 	throttleNS       = "brume-login:" // never shares a counter with the host's own limiter
 	loginMaxAttempts = 5
 	loginDecay       = 60 * time.Second
+	maxLoginBytes    = 255
+	maxPasswordBytes = 1024
 )
 
 func (a *Admin) builtInLogin() bool { return a.cfg.Auth != nil }
@@ -68,7 +71,7 @@ func (a *Admin) authenticate(w http.ResponseWriter, r *http.Request, rest string
 		}
 	}
 	if st.user == nil {
-		a.unauthenticated(w, r)
+		a.unauthenticated(w, r, rest)
 		return true
 	}
 	if a.builtInLogin() && rest == "/logout" {
@@ -82,7 +85,7 @@ func (a *Admin) authenticate(w http.ResponseWriter, r *http.Request, rest string
 // unauthenticated answers a guest: a JSON (non-Inertia) request gets a 401
 // ErrorResponse; a page is redirected to the login, remembering a GET so the
 // login can return to it (built-in mode only).
-func (a *Admin) unauthenticated(w http.ResponseWriter, r *http.Request) {
+func (a *Admin) unauthenticated(w http.ResponseWriter, r *http.Request, rest string) {
 	if wantsJSON(r) && !isInertia(r) {
 		writeJSONError(w, http.StatusUnauthorized, i18n.T(a.locale(r), "auth.unauthenticated", nil))
 		return
@@ -96,7 +99,7 @@ func (a *Admin) unauthenticated(w http.ResponseWriter, r *http.Request) {
 		inertia.Redirect(w, r, a.cfg.LoginURL)
 		return
 	}
-	if r.Method == http.MethodGet {
+	if r.Method == http.MethodGet && a.rememberable(rest) {
 		a.state(r).sess.Put(intendedKey, r.URL.RequestURI())
 	}
 	inertia.Redirect(w, r, a.loginURL())
@@ -164,7 +167,7 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 		errs["username"] = i18n.T(loc, "auth.email_required", nil)
 	case login == "":
 		errs["username"] = i18n.T(loc, "auth.username_required", nil)
-	case email && !validEmail(login):
+	case email && len(login) <= maxLoginBytes && !validEmail(login):
 		errs["username"] = i18n.T(loc, "auth.email_invalid", nil)
 	}
 	if strings.TrimSpace(password) == "" {
@@ -174,8 +177,14 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 		a.loginFailed(w, r, errs)
 		return
 	}
+	// Oversized credentials fail like a wrong password, before the throttle
+	// (no entry is created) and before Attempt.
+	if len(login) > maxLoginBytes || len(password) > maxPasswordBytes {
+		a.loginFailed(w, r, map[string]string{"username": i18n.T(loc, "auth.failed", nil)})
+		return
+	}
 
-	key := throttleNS + strings.ToLower(login) + "|" + clientIP(r)
+	key := throttleKey(login, clientIP(r))
 	if too, retry := a.throttle.TooMany(key); too {
 		secs := max(int(math.Ceil(retry.Seconds())), 1)
 		a.loginFailed(w, r, map[string]string{"username": i18n.T(loc, "auth.throttle", map[string]string{"seconds": strconv.Itoa(secs)})})
@@ -184,7 +193,7 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 
 	u, err := a.cfg.Auth.Attempt(r.Context(), login, password)
 	if err == nil && (u == nil || u.ID() == "") {
-		err = errors.New("Attempt returned no user")
+		err = errors.New("brume: Attempt returned no user")
 	}
 	if err != nil {
 		if !errors.Is(err, auth.ErrInvalidCredentials) {
@@ -241,11 +250,45 @@ func (a *Admin) intendedURL(v any) string {
 	if err != nil || u.Scheme != "" || u.Host != "" || u.User != nil || u.Opaque != "" {
 		return home
 	}
-	p := path.Clean(u.Path)
-	if _, inside := a.within(p); !inside || strings.HasPrefix(p, "//") {
+	// Checked on the decoded path: no "//" or "\" (an encoded %2F%2F or %5C
+	// included) and no dot segments (a browser resolves %2e too), so the path
+	// the browser follows is the one checked here.
+	p := u.Path
+	if strings.HasPrefix(p, "//") || strings.Contains(p, `\`) {
 		return home
 	}
-	return (&url.URL{Path: p, RawQuery: u.RawQuery}).RequestURI()
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "." || seg == ".." {
+			return home
+		}
+	}
+	rest, inside := a.within(p)
+	if !inside || !a.rememberable(rest) {
+		return home
+	}
+	out := u.EscapedPath()
+	if u.RawQuery != "" {
+		out += "?" + u.RawQuery
+	}
+	return out
+}
+
+// rememberable reports whether the admin path rest (after the prefix) may be
+// the page to return to after login: never the login or logout page.
+func (a *Admin) rememberable(rest string) bool {
+	switch normalizeURI(rest) {
+	case "/login", "/logout":
+		return false
+	}
+	return true
+}
+
+// throttleKey is "brume-login:" + sha256 hex of the lowercased login + "|" +
+// ip: a fixed-size key whatever the login's length. Only lowercasing is
+// applied (no other normalisation).
+func throttleKey(login, ip string) string {
+	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(login))))
+	return throttleNS + hex.EncodeToString(sum[:]) + "|" + ip
 }
 
 // loginInput reads username and password from a JSON or form body. A value

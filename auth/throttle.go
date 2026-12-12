@@ -12,12 +12,18 @@ import (
 // The default, NewMemoryThrottle, keeps the counters in the process: a
 // deployment with several instances should supply one backed by shared
 // storage (Redis, the database) so the limit holds across instances.
+//
+// Keys are "brume-login:" + sha256 hex of the lowercased login + "|" + client
+// IP, so every key has a fixed size. Lowercasing is the only normalisation:
+// logins differing in other ways (Unicode forms, say) count separately.
 type Throttle interface {
 	// TooMany reports whether key has used up its attempts, and how long
 	// until it may try again.
 	TooMany(key string) (bool, time.Duration)
 	// Hit counts one failure for key and returns the count in the current
-	// window and the time until the window ends.
+	// window and the time until the window ends. Brume itself ignores the
+	// return values (it asks TooMany before each attempt); they are there for
+	// custom limiters and their callers.
 	Hit(key string) (count int, retryAfter time.Duration)
 	// Clear forgets key.
 	Clear(key string)
@@ -94,4 +100,12 @@ func (t *MemoryThrottle) sweep(now time.Time) {
 			delete(t.entries, k)
 		}
 	}
+}
+
+// SetClock replaces the clock (time.Now by default); for tests. Call it
+// before the throttle is in use.
+func (t *MemoryThrottle) SetClock(now func() time.Time) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.now = now
 }
