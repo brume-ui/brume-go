@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"io"
 	"math"
 	"reflect"
@@ -246,5 +247,39 @@ func TestWriteErrorsSurface(t *testing.T) {
 	}
 	if got == nil {
 		t.Error("a failing writer never surfaced an error")
+	}
+}
+
+type status string
+type flag bool
+
+func TestNamedStringAndBoolTypes(t *testing.T) {
+	_, rows := readBack(t, write(t, nil, []any{status("x"), flag(true), status("")}))
+	if want := []cell{{"A1", "inlineStr", "", "x", false}, {"B1", "b", "", "1", false}}; !reflect.DeepEqual(rows[0], want) {
+		t.Errorf("row %v", rows[0])
+	}
+}
+
+// A refused value is ErrCell and leaves the writer usable; only write failures stick.
+func TestRefusedCellIsErrCellAndNotSticky(t *testing.T) {
+	var buf bytes.Buffer
+	x, err := NewWriter(&buf, "Sheet1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, v := range []any{struct{}{}, math.Inf(1)} {
+		if err := x.Row([]any{"a", v}); !errors.Is(err, ErrCell) {
+			t.Errorf("%v: %v", v, err)
+		}
+	}
+	if err := x.Row([]any{"after"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := x.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, rows := readBack(t, buf.Bytes())
+	if len(rows) != 1 || rows[0][0].Value != "after" || rows[0][0].Ref != "A1" {
+		t.Errorf("rows %v", rows)
 	}
 }

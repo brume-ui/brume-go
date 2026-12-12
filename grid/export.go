@@ -166,40 +166,54 @@ func (g *Grid) serveExport(ctx context.Context, env Env, w http.ResponseWriter, 
 		return
 	}
 
-	fail := func(what string, err error) {
-		env.logger().Error("brume: grid export "+what, "err", err, "path", r.URL.Path)
-	}
 	x, err := xlsx.NewWriter(w, "Sheet1")
 	if err != nil {
-		fail("write", err)
+		env.logger().Error("brume: grid export write", "err", err, "path", r.URL.Path)
 		return
+	}
+	g.writeSheet(ctx, env, r.URL.Path, x, cols, read, batch, first)
+}
+
+// sheetWriter is the part of *xlsx.Writer the export writes through.
+type sheetWriter interface {
+	Header(cells []string) error
+	Row(cells []any) error
+	Close() error
+}
+
+// writeSheet writes the headings and the rows (batch, whose first row's cells are first, then
+// every batch read returns) and closes the workbook. A row that cannot be read, converted or
+// held by a cell ends the file with a grid.export.interrupted_generic row; the error is logged.
+// A write failure (most likely the client went away) is only logged: no one is left to tell.
+func (g *Grid) writeSheet(ctx context.Context, env Env, path string, x sheetWriter, cols []*Column, read rowReader, batch []source.Record, first []any) {
+	fail := func(what string, err error) {
+		env.logger().Error("brume: grid export "+what, "err", err, "path", path)
 	}
 	headings := make([]string, len(cols))
 	for i, c := range cols {
 		headings[i] = c.label
 	}
-	if err := x.Header(headings); err != nil {
-		fail("write", err)
-		return
-	}
-	rowErr, writeErr := writeRows(ctx, env.Locale, x, cols, read, batch, first)
-	if rowErr != nil {
-		fail("interrupted", rowErr)
-		writeErr = x.Row([]any{i18n.T(env.Locale, "grid.export.interrupted_generic", nil)})
+	writeErr := x.Header(headings)
+	if writeErr == nil {
+		var rowErr error
+		rowErr, writeErr = writeRows(ctx, env.Locale, x, cols, read, batch, first)
+		if rowErr != nil {
+			fail("interrupted", rowErr)
+			writeErr = x.Row([]any{i18n.T(env.Locale, "grid.export.interrupted_generic", nil)})
+		}
 	}
 	if writeErr == nil {
 		writeErr = x.Close()
 	}
 	if writeErr != nil {
-		// Most likely the client went away; there is no one left to tell.
 		fail("write", writeErr)
 	}
 }
 
 // writeRows writes batch, whose first row's cells are first, then every batch read returns. It
-// stops at the first error reading or converting rows (rowErr: the file can still say so) or
-// writing them (writeErr).
-func writeRows(ctx context.Context, locale string, x *xlsx.Writer, cols []*Column, read rowReader, batch []source.Record, first []any) (rowErr, writeErr error) {
+// stops at the first error reading or converting rows or that a cell refuses (rowErr: the file
+// can still say so), or writing them (writeErr).
+func writeRows(ctx context.Context, locale string, x sheetWriter, cols []*Column, read rowReader, batch []source.Record, first []any) (rowErr, writeErr error) {
 	for i := 0; len(batch) > 0; i++ {
 		for j, row := range batch {
 			cells := first
@@ -208,8 +222,10 @@ func writeRows(ctx context.Context, locale string, x *xlsx.Writer, cols []*Colum
 					return rowErr, nil
 				}
 			}
-			if writeErr = x.Row(cells); writeErr != nil {
-				return nil, writeErr
+			if err := x.Row(cells); errors.Is(err, xlsx.ErrCell) {
+				return err, nil
+			} else if err != nil {
+				return nil, err
 			}
 		}
 		if batch, rowErr = read(ctx); rowErr != nil {

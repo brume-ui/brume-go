@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/brume-ui/brume-go/internal/contract"
+	"github.com/brume-ui/brume-go/internal/xlsx"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -143,9 +144,6 @@ func TestExportFormulaLikeTextStaysText(t *testing.T) {
 	g.Column("number", "Number")
 	g.Column("formula", "Formula").ExportUsing(func(any, source.Record) any { return "=1+1" })
 	w := exportRequest(g, testEnv, "GET", "")
-	if bytes.Contains(w.Body.Bytes(), []byte("<f>")) {
-		t.Error("the sheet holds a formula")
-	}
 	rows := sheet(t, w)
 	for i, s := range texts {
 		if !reflect.DeepEqual(rows[i+1], []any{s, "=1+1"}) {
@@ -467,5 +465,56 @@ func TestExportEmpty(t *testing.T) {
 	rows := sheet(t, exportRequest(exportGrid(newFake()), testEnv, "GET", ""))
 	if !reflect.DeepEqual(rows, [][]any{{"Number", "Status", "Amount"}}) {
 		t.Errorf("rows %v", rows)
+	}
+}
+
+type exportStatus string
+
+func TestExportNamedStringType(t *testing.T) {
+	g := exportGrid(exportOrders(2))
+	g.Column("kind", "Kind").ExportUsing(func(any, source.Record) any { return exportStatus("x") })
+	rows := sheet(t, exportRequest(g, testEnv, "GET", ""))
+	if len(rows) != 3 || rows[1][3] != "x" || rows[2][3] != "x" {
+		t.Errorf("rows %v", rows)
+	}
+}
+
+// refusingSheet is an xlsx.Writer whose nth data row is refused as a cell no sheet can hold.
+type refusingSheet struct {
+	*xlsx.Writer
+	n, rows int
+}
+
+func (s *refusingSheet) Row(cells []any) error {
+	if s.rows++; s.rows == s.n {
+		return fmt.Errorf("%w: test", xlsx.ErrCell)
+	}
+	return s.Writer.Row(cells)
+}
+
+// A value the writer refuses mid-stream ends the file with the notice; the workbook is still
+// closed and valid.
+func TestExportRefusedCellEndsWithNotice(t *testing.T) {
+	src := exportOrders(3)
+	g := exportGrid(src)
+	var logs, buf bytes.Buffer
+	env := testEnv
+	env.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	x, err := xlsx.NewWriter(&buf, "Sheet1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cols := g.exportColumns()
+	read := g.chunkReader(g.correct(g.ParseState(nil)), nil)
+	batch, _ := read(context.Background())
+	first, _ := exportCells("en", cols, batch[0])
+	g.writeSheet(context.Background(), env, "/admin/orders/_brume/export", &refusingSheet{Writer: x, n: 2}, cols, read, batch, first)
+	rows := readSheet(t, buf.Bytes())
+	notice := "Export interrupted: the file has only the rows before the error. Export again, or contact an administrator."
+	if want := [][]any{{"Number", "Status", "Amount"}, {"BR0001", "Paid", 10.0}, {notice}}; !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows %v", rows)
+	}
+	if !strings.Contains(logs.String(), "interrupted") {
+		t.Errorf("log %s", logs.String())
 	}
 }

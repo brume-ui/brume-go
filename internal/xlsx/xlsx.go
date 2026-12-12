@@ -17,6 +17,10 @@ import (
 	"unicode/utf8"
 )
 
+// ErrCell is wrapped by the error Row returns for a value no cell can hold. Such a row is not
+// written and the workbook stays usable; any other error is a write failure, which sticks.
+var ErrCell = errors.New("xlsx: a cell cannot hold this value")
+
 // Writer writes one workbook to an io.Writer. It is not safe for concurrent use.
 type Writer struct {
 	zw     *zip.Writer
@@ -90,8 +94,8 @@ func (x *Writer) Header(cells []string) error {
 
 // Row writes the next row. A string is an inline string (characters XML 1.0 cannot hold are
 // dropped); an integer or a finite float a number; a json.Number a number when it reads as one,
-// else text; a bool a boolean; nil or "" no cell at all. Any other value is an error, and
-// nothing of the row is written.
+// else text; a bool a boolean (named string and bool types alike); nil or "" no cell at all.
+// Any other value is an error wrapping ErrCell, and nothing of the row is written.
 func (x *Writer) Row(cells []any) error {
 	if err := x.usable(); err != nil {
 		return err
@@ -112,7 +116,7 @@ func (x *Writer) row(cells []any, bold bool) error {
 	fmt.Fprintf(&b, `<row r="%d">`, n)
 	for i, v := range cells {
 		if err := writeCell(&b, column(i)+strconv.Itoa(n), v, bold); err != nil {
-			return fmt.Errorf("xlsx: row %d, column %s: %w", n, column(i), err)
+			return fmt.Errorf("%w: row %d, column %s: %w", ErrCell, n, column(i), err)
 		}
 	}
 	b.WriteString("</row>")
@@ -154,6 +158,12 @@ func writeCell(b *strings.Builder, ref string, v any, bold bool) error {
 		return writeCell(b, ref, string(x), bold)
 	}
 	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.String, reflect.Bool:
+		// A named string or bool type (type Status string) is written as its underlying value.
+		if rv.Kind() == reflect.String {
+			return writeCell(b, ref, rv.String(), bold)
+		}
+		return writeCell(b, ref, rv.Bool(), bold)
 	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
 		number(strconv.FormatInt(rv.Int(), 10))
 		return nil
