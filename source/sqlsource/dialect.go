@@ -37,6 +37,15 @@ func checkIdent(name string) {
 	}
 }
 
+// checkColumn panics unless name is a bare column name (no table qualifier): the key and the
+// SELECT list name the fields of the records read back, which are keyed by bare column name.
+func checkColumn(name string) {
+	checkIdent(name)
+	if strings.Contains(name, ".") {
+		panic(`sqlsource: invalid identifier "` + name + `" (a key or column is a bare column name)`)
+	}
+}
+
 // quote validates name and quotes each dotted part for the dialect.
 func (d Dialect) quote(name string) string {
 	checkIdent(name)

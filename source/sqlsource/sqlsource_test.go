@@ -67,9 +67,24 @@ func TestIdentifierValidation(t *testing.T) {
 }
 
 func TestAcceptedIdentifiers(t *testing.T) {
-	s := sqlsource.New(nil, sqlsource.Postgres, "orders", sqlsource.Columns("o.amount", "amount", "_x9"))
+	s := sqlsource.New(nil, sqlsource.Postgres, "orders", sqlsource.Columns("amount", "_x9"))
 	sql, _ := s.Build(source.Query{})
-	check(t, sql, nil, `SELECT "o"."amount", "amount", "_x9", "id" FROM "orders"`)
+	check(t, sql, nil, `SELECT "amount", "_x9", "id" FROM "orders"`)
+}
+
+// Records are keyed by bare column name, so the key and the SELECT list refuse dotted names;
+// conditions, search and sort fields (SQL only) still take table.name.
+func TestKeyAndColumnsRefuseDottedNames(t *testing.T) {
+	const why = ` (a key or column is a bare column name)`
+	mustPanic(t, `sqlsource: invalid identifier "o.id"`+why, func() {
+		sqlsource.New(nil, sqlsource.Postgres, "orders", sqlsource.Key("o.id"))
+	})
+	mustPanic(t, `sqlsource: invalid identifier "o.code"`+why, func() {
+		sqlsource.New(nil, sqlsource.Postgres, "orders", sqlsource.StringKey("o.code"))
+	})
+	mustPanic(t, `sqlsource: invalid identifier "o.amount"`+why, func() {
+		sqlsource.New(nil, sqlsource.Postgres, "orders", sqlsource.Columns("amount", "o.amount"))
+	})
 }
 
 func TestPlaceholdersPerDialect(t *testing.T) {
@@ -102,11 +117,11 @@ func TestQuotingPerDialect(t *testing.T) {
 		Offset:     20, Limit: 10,
 	}
 	for d, want := range map[sqlsource.Dialect]string{
-		sqlsource.Postgres: `SELECT "o"."id", "o"."amount", "name" FROM "orders" WHERE "o"."amount" >= $1 ORDER BY "name" DESC, "id" ASC LIMIT 10 OFFSET 20`,
-		sqlsource.MySQL:    "SELECT `o`.`id`, `o`.`amount`, `name` FROM `orders` WHERE `o`.`amount` >= ? ORDER BY `name` DESC, `id` ASC LIMIT 10 OFFSET 20",
-		sqlsource.SQLite:   `SELECT "o"."id", "o"."amount", "name" FROM "orders" WHERE "o"."amount" >= ? ORDER BY "name" DESC, "id" ASC LIMIT 10 OFFSET 20`,
+		sqlsource.Postgres: `SELECT "oid", "amount", "name" FROM "orders" WHERE "o"."amount" >= $1 ORDER BY "name" DESC, "id" ASC LIMIT 10 OFFSET 20`,
+		sqlsource.MySQL:    "SELECT `oid`, `amount`, `name` FROM `orders` WHERE `o`.`amount` >= ? ORDER BY `name` DESC, `id` ASC LIMIT 10 OFFSET 20",
+		sqlsource.SQLite:   `SELECT "oid", "amount", "name" FROM "orders" WHERE "o"."amount" >= ? ORDER BY "name" DESC, "id" ASC LIMIT 10 OFFSET 20`,
 	} {
-		s := sqlsource.New(nil, d, "orders", sqlsource.Key("o.id"), sqlsource.Columns("o.id", "o.amount", "name"))
+		s := sqlsource.New(nil, d, "orders", sqlsource.Key("oid"), sqlsource.Columns("oid", "amount", "name"))
 		sql, args := s.Build(q)
 		check(t, sql, args, want, 5)
 	}

@@ -15,7 +15,8 @@ import (
 // Record is one row, keyed by column name.
 type Record = map[string]any
 
-// Key names the field that identifies a row. Integer keys are non-negative int64 values.
+// Key names the field that identifies a row. Field is the record field name (the key's
+// entry in each Record), not a qualified column. Integer keys are non-negative int64 values.
 type Key struct {
 	Field   string
 	Integer bool

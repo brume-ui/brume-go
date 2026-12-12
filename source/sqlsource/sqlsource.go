@@ -4,7 +4,9 @@
 // Table, key, column, sort, search and condition field names are identifiers written by the
 // application, never taken from a request. Each must match
 // ^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$ or New, or the call that uses it, panics.
-// Every value is bound as a placeholder.
+// The key (Key, StringKey) and the Columns list must be bare column names, without a table
+// qualifier, since rows are read back keyed by bare column name. Every value is bound as a
+// placeholder.
 //
 // The Scope option is the security boundary: its WHERE fragments are ANDed into every Query,
 // Find, Update and Delete, so a row outside the scope does not exist for this source. Create is
@@ -43,12 +45,13 @@ var _ source.DataSource = (*Source)(nil)
 // Option configures a Source.
 type Option func(*Source)
 
-// Key makes field the integer key (the default is Key("id")).
+// Key makes field, a bare column name, the integer key (the default is Key("id")). New panics
+// on a dotted name.
 func Key(field string) Option {
 	return func(s *Source) { s.key = source.Key{Field: field, Integer: true} }
 }
 
-// StringKey makes field a string key.
+// StringKey makes field, a bare column name, a string key. New panics on a dotted name.
 func StringKey(field string) Option {
 	return func(s *Source) { s.key = source.Key{Field: field} }
 }
@@ -59,7 +62,8 @@ func Scope(fn func(s *Select)) Option {
 	return func(s *Source) { s.scope = fn }
 }
 
-// Columns sets the SELECT list (the default is "*"). The key column is added when missing.
+// Columns sets the SELECT list (the default is "*"), bare column names only: New panics on a
+// dotted name. The key column is added when missing.
 func Columns(cols ...string) Option {
 	return func(s *Source) { s.columns = append([]string(nil), cols...) }
 }
@@ -71,7 +75,10 @@ func New(db *sql.DB, d Dialect, table string, opts ...Option) *Source {
 		o(s)
 	}
 	s.table = d.quote(table)
-	checkIdent(s.key.Field)
+	checkColumn(s.key.Field)
+	for _, c := range s.columns {
+		checkColumn(c)
+	}
 	s.selectList = "*"
 	if s.columns != nil {
 		cols := s.columns
@@ -276,9 +283,6 @@ func (s *Source) scan(ctx context.Context, db queryer, query string, args []any)
 // keep returns the rows whose key, read back with source.NormalizeKey, passes ok.
 func (s *Source) keep(rows []source.Record, ok func(string) bool) []source.Record {
 	col := s.key.Field
-	if i := strings.LastIndexByte(col, '.'); i >= 0 {
-		col = col[i+1:]
-	}
 	kept := rows[:0]
 	for _, r := range rows {
 		if k, valid := source.NormalizeKey(s.key, r[col]); valid && ok(k) {

@@ -278,7 +278,8 @@ admin.Grid("/orders", "Orders", func(r *http.Request, g *grid.Grid) error {
   every query, lookup, update and delete.
 - The column, sort, search and filter field names are Go strings you write; none comes from the
   request. `sqlsource` panics on a name that isn't `name` or `table.name`, and binds every value
-  as a placeholder.
+  as a placeholder. The key (`Key`, `StringKey`) and `Columns` take bare column names only (rows
+  are read back keyed by column name); `table.name` is for conditions, search and sort fields.
 - Hidden columns are remembered in the browser per `gridId`, which defaults to the page path
   (`admin/orders`). Set `g.ID(...)` to keep it if you move the page.
 
