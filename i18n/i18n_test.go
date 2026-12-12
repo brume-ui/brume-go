@@ -101,9 +101,41 @@ func TestGridTexts(t *testing.T) {
 			t.Errorf("%s %s: %q, want %q", c.locale, c.key, got, c.want)
 		}
 	}
-	for _, k := range []string{"grid.quick_create", "grid.tree.add_child", "grid.reorder.conflict"} {
+	for _, k := range []string{"grid.tree.add_child", "grid.reorder.conflict"} {
 		if _, ok := catalogs["en"][k]; ok {
 			t.Errorf("%s is out of scope for G2", k)
+		}
+	}
+}
+
+// Every text G3's forms, validation and uploads read is in all three catalogs.
+func TestG3KeysAllLocales(t *testing.T) {
+	keys := []string{
+		"validation.email", "validation.url", "validation.array", "validation.string",
+		"validation.after_or_equal", "validation.unique", "validation.min.string",
+		"validation.min.array", "validation.max.array", "validation.list", "validation.distinct",
+		"form.create_title", "form.edit_title", "form.created", "form.updated", "form.save",
+		"form.password_keep", "form.foreign_upload", "form.upload_failed",
+		"form.upload_too_large", "form.upload_type", "form.upload_max",
+		"grid.quick_create", "error.not_found.message",
+	}
+	for loc, cat := range catalogs {
+		for _, k := range keys {
+			if v, ok := cat[k]; !ok || v == "" {
+				t.Errorf("%s lacks %s", loc, k)
+			}
+		}
+	}
+	for _, c := range []struct{ locale, key, want string }{
+		{"zh_CN", "validation.min.string", ":attribute 至少 :min 個字元。"},
+		{"zh_TW", "form.create_title", "新增:name"},
+		{"zh_CN", "form.edit_title", "编辑:name"},
+		{"en", "form.created", ":name created"},
+		{"zh_CN", "form.updated", "已保存更改"},
+		{"zh_TW", "grid.quick_create", "快速新增"},
+	} {
+		if got := T(c.locale, c.key, nil); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.locale, c.key, got, c.want)
 		}
 	}
 }

@@ -1,6 +1,6 @@
 package i18n
 
-// Copied from brume-laravel lang/zh_TW/{auth,dashboard,error,grid,menu}.php (grid without tree.*, quick_create and reorder.*).
+// Copied from brume-laravel lang/zh_TW/{auth,dashboard,error,grid,menu}.php (grid without tree.* and reorder.*; G3 keys are added below).
 // error.server_error.* and error.expired* are Go additions (brume-laravel has none).
 var zhTW = map[string]string{
 	"auth.failed":            "帳號或密碼不正確，請再試一次。",
@@ -79,4 +79,32 @@ var zhTW = map[string]string{
 	"validation.boolean":     ":attribute 必須是布林值。",
 	"validation.date_format": ":attribute 必須符合 :format 格式。",
 	"validation.regex":       ":attribute 格式不正確。",
+
+	// G3: copied from brume-laravel lang/zh_TW/{validation,form}.php. list and distinct have no
+	// Brume line (Laravel falls back to English); these two are Go's own, in Brume's style.
+	"validation.email":          ":attribute 必須是有效的電子郵件地址。",
+	"validation.url":            ":attribute 必須是有效的網址。",
+	"validation.array":          ":attribute 必須是陣列。",
+	"validation.string":         ":attribute 必須是字串。",
+	"validation.after_or_equal": ":attribute 必須晚於或等於 :date。",
+	"validation.unique":         ":attribute 已經存在。",
+	"validation.min.string":     ":attribute 至少 :min 個字元。",
+	"validation.min.array":      ":attribute 至少 :min 個項目。",
+	"validation.max.array":      ":attribute 不得超過 :max 個項目。",
+	"validation.list":           ":attribute 必須是清單。",
+	"validation.distinct":       ":attribute 含有重複的值。",
+
+	"form.create_title":     "新增:name",
+	"form.edit_title":       "編輯:name",
+	"form.created":          "已新增:name",
+	"form.updated":          "已儲存變更",
+	"form.save":             "儲存",
+	"form.password_keep":    "留空表示不修改",
+	"form.foreign_upload":   "這個檔案不屬於這筆資料，請重新上傳。",
+	"form.upload_failed":    "上傳失敗，請再試一次。",
+	"form.upload_too_large": "檔案超過 :max，請換一個較小的檔案。",
+	"form.upload_type":      "不支援這種檔案格式，請上傳 :types。",
+	"form.upload_max":       "最多 :max 個檔案。",
+
+	"grid.quick_create": "快速新增",
 }

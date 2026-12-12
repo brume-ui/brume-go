@@ -106,16 +106,17 @@ func (s *Source) Key() source.Key { return s.key }
 // Query returns the rows matching q and, unless q.NoCount, their total.
 func (s *Source) Query(ctx context.Context, q source.Query) (source.Result, error) {
 	var res source.Result
+	db, _ := s.runner(ctx)
 	if !q.NoCount {
 		query, args := s.buildCount(q)
 		var total int64
-		if err := s.db.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
+		if err := db.QueryRowContext(ctx, query, args...).Scan(&total); err != nil {
 			return res, err
 		}
 		res.Total = int(total)
 	}
 	query, args := s.build(q)
-	rows, err := s.scan(ctx, s.db, query, args)
+	rows, err := s.scan(ctx, db, query, args)
 	if err != nil {
 		return res, err
 	}
@@ -133,22 +134,24 @@ func (s *Source) Query(ctx context.Context, q source.Query) (source.Result, erro
 	return res, nil
 }
 
-// Find returns the row with key, or source.ErrNotFound.
+// Find returns the row with key, or source.ErrNotFound. Inside InTx it joins the transaction and,
+// on PostgreSQL and MySQL, locks the row (FOR UPDATE) until the transaction ends.
 func (s *Source) Find(ctx context.Context, key string) (source.Record, error) {
-	return s.find(ctx, s.db, key)
+	db, inTx := s.runner(ctx)
+	return s.find(ctx, db, key, inTx)
 }
 
 type queryer interface {
 	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
 }
 
-func (s *Source) find(ctx context.Context, db queryer, key string) (source.Record, error) {
+func (s *Source) find(ctx context.Context, db queryer, key string, lock bool) (source.Record, error) {
 	want, ok := source.NormalizeKey(s.key, key)
 	if !ok {
 		return nil, source.ErrNotFound
 	}
 	query, args := s.buildFind(want)
-	return s.findBuilt(ctx, db, want, query, args)
+	return s.findBuilt(ctx, db, want, s.lock(query, lock), args)
 }
 
 // findBuilt runs the built lookup of the normalized key want.
@@ -168,12 +171,13 @@ func (s *Source) findBuilt(ctx context.Context, db queryer, want, query string, 
 // PostgreSQL and SQLite, from LastInsertId on MySQL (or values[key] when given). On MySQL a
 // string key must be in values: Create returns an error, inserting nothing, without it.
 func (s *Source) Create(ctx context.Context, values source.Record) (string, error) {
+	db, _ := s.runner(ctx)
 	if s.dialect == MySQL {
 		if _, ok := values[s.key.Field]; !ok && !s.key.Integer {
 			return "", fmt.Errorf("sqlsource: Create on MySQL needs the string key %q in values", s.key.Field)
 		}
 		query, args := s.buildInsert(values, false)
-		res, err := s.db.ExecContext(ctx, query, args...)
+		res, err := db.ExecContext(ctx, query, args...)
 		if err != nil {
 			return "", err
 		}
@@ -188,7 +192,7 @@ func (s *Source) Create(ctx context.Context, values source.Record) (string, erro
 	}
 	query, args := s.buildInsert(values, true)
 	var v any
-	if err := s.db.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
+	if err := db.QueryRowContext(ctx, query, args...).Scan(&v); err != nil {
 		return "", err
 	}
 	return s.keyString(bytesToString(v))
@@ -203,7 +207,8 @@ func (s *Source) keyString(v any) (string, error) {
 }
 
 // Update sets values on the row with key, or returns source.ErrNotFound when it is absent or
-// out of scope. The lookup and the update run in one transaction.
+// out of scope. The lookup (which locks the row where the database can) and the update run in one
+// transaction: the one in ctx when called inside InTx, else their own.
 func (s *Source) Update(ctx context.Context, key string, values source.Record) (err error) {
 	want, ok := source.NormalizeKey(s.key, key)
 	if !ok {
@@ -217,55 +222,42 @@ func (s *Source) Update(ctx context.Context, key string, values source.Record) (
 	if len(values) > 0 {
 		query, args = s.buildUpdate(want, values)
 	}
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			_ = tx.Rollback()
-		}
-	}()
-	if _, err = s.findBuilt(ctx, tx, want, findQuery, findArgs); err != nil {
-		return err
-	}
-	if query != "" {
-		if _, err = tx.ExecContext(ctx, query, args...); err != nil {
+	run := func(ctx context.Context) error {
+		tx := txFor(ctx, s.db)
+		if _, err := s.findBuilt(ctx, tx, want, s.lock(findQuery, true), findArgs); err != nil {
 			return err
 		}
+		if query != "" {
+			if _, err := tx.ExecContext(ctx, query, args...); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
-	return tx.Commit()
+	return s.InTx(ctx, run)
 }
 
-// Delete removes the rows with keys inside the scope, in one transaction, and returns how many
-// were removed. Keys that cannot be keys of this source are ignored. With a string key on MySQL
+// Delete removes the rows with keys inside the scope, in one transaction (the one in ctx when
+// called inside InTx), and returns how many were removed. Keys that cannot be keys of this source are ignored. With a string key on MySQL
 // the keys match by the column's collation (see the package doc).
 func (s *Source) Delete(ctx context.Context, keys []string) (n int, err error) {
 	if len(s.keyArgs(keys)) == 0 {
 		return 0, nil
 	}
 	query, args := s.buildDelete(keys) // built before the transaction, as Update's
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return 0, err
-	}
-	defer func() {
+	err = s.InTx(ctx, func(ctx context.Context) error {
+		res, err := txFor(ctx, s.db).ExecContext(ctx, query, args...)
 		if err != nil {
-			_ = tx.Rollback()
+			return err
 		}
-	}()
-	res, err := tx.ExecContext(ctx, query, args...)
+		affected, err := res.RowsAffected()
+		n = int(affected)
+		return err
+	})
 	if err != nil {
 		return 0, err
 	}
-	affected, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	if err = tx.Commit(); err != nil {
-		return 0, err
-	}
-	return int(affected), nil
+	return n, nil
 }
 
 // scan runs query and reads every row into a Record keyed by column name; []byte values

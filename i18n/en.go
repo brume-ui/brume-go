@@ -1,6 +1,6 @@
 package i18n
 
-// Copied from brume-laravel lang/en/{auth,dashboard,error,grid,menu}.php (grid without tree.*, quick_create and reorder.*).
+// Copied from brume-laravel lang/en/{auth,dashboard,error,grid,menu}.php (grid without tree.* and reorder.*; G3 keys are added below).
 // error.server_error.* and error.expired* are Go additions (brume-laravel has none).
 var en = map[string]string{
 	"auth.failed":            "The username or password is incorrect. Check them and try again.",
@@ -79,4 +79,32 @@ var en = map[string]string{
 	"validation.boolean":     "The :attribute field must be true or false.",
 	"validation.date_format": "The :attribute field must match the format :format.",
 	"validation.regex":       "The :attribute field format is invalid.",
+
+	// G3: Laravel's stock English validation lines (brume-laravel lang/en has none) and
+	// brume-laravel lang/en/form.php.
+	"validation.email":          "The :attribute field must be a valid email address.",
+	"validation.url":            "The :attribute field must be a valid URL.",
+	"validation.array":          "The :attribute field must be an array.",
+	"validation.string":         "The :attribute field must be a string.",
+	"validation.after_or_equal": "The :attribute field must be a date after or equal to :date.",
+	"validation.unique":         "The :attribute has already been taken.",
+	"validation.min.string":     "The :attribute field must be at least :min characters.",
+	"validation.min.array":      "The :attribute field must have at least :min items.",
+	"validation.max.array":      "The :attribute field must not have more than :max items.",
+	"validation.list":           "The :attribute field must be a list.",
+	"validation.distinct":       "The :attribute field has a duplicate value.",
+
+	"form.create_title":     "Create :name",
+	"form.edit_title":       "Edit :name",
+	"form.created":          ":name created",
+	"form.updated":          "Changes saved",
+	"form.save":             "Save",
+	"form.password_keep":    "Leave blank to keep unchanged",
+	"form.foreign_upload":   "This file does not belong to this record. Please upload it again.",
+	"form.upload_failed":    "Upload failed. Please try again.",
+	"form.upload_too_large": "The file exceeds :max. Please choose a smaller file.",
+	"form.upload_type":      "Unsupported file type. Please upload :types.",
+	"form.upload_max":       "At most :max files.",
+
+	"grid.quick_create": "Quick create",
 }
