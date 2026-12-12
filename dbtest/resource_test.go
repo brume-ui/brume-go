@@ -208,3 +208,62 @@ func TestSaveRollsBackOnHookError(t *testing.T) {
 		}
 	})
 }
+
+// actionItems is itemsResource whose list has a row action "rename" with a one-field form: the
+// handler writes the new name, then answers what result returns.
+type actionItems struct {
+	*itemsResource
+	result func() (*page.Feedback, error)
+}
+
+func (a *actionItems) Grid(r *http.Request, g *grid.Grid) error {
+	g.RowAction("rename", "Rename").
+		Form(func(f *form.Form) { f.Text("name", "Name").Required() }, "", "").
+		Handle(func(ctx context.Context, c *grid.ActionCall) (*page.Feedback, error) {
+			if err := a.src.Update(ctx, c.Keys[0], source.Record{"name": c.Input["name"]}); err != nil {
+				return nil, err
+			}
+			return a.result()
+		})
+	return a.itemsResource.Grid(r, g)
+}
+
+// A handler's ValidationError (or any error) after it wrote rolls the write back; its Feedback
+// commits it (B§5.1).
+func TestHandlerValidationErrorRollsBack(t *testing.T) {
+	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
+		seed(t, db, d, item{name: "alpha", code: "A-1", amount: 1, tenant: 1})
+		res := &actionItems{itemsResource: &itemsResource{src: sqlsource.New(db, d, "items")}}
+		c := newResourceClient(t, res)
+		rename := `{"target":"row","ids":[1],"input":{"name":"bravo"}}`
+
+		res.result = func() (*page.Feedback, error) { return nil, page.Invalid("name", "庫存不足") }
+		w := c.send("POST", "/admin/items/_brume/actions/rename", rename)
+		body := decodeNumbers(t, w.Body.Bytes())
+		contract.Assert(t, body, "ErrorResponse")
+		if w.Code != 422 || body.(map[string]any)["message"] != "庫存不足" {
+			t.Fatalf("422: %d %s", w.Code, w.Body)
+		}
+		if name, _, _, _, _ := itemRow(t, db, d, 1); name != "alpha" {
+			t.Errorf("after a refusal the name is %q", name)
+		}
+
+		res.result = func() (*page.Feedback, error) { return nil, errors.New("boom") }
+		if w := c.send("POST", "/admin/items/_brume/actions/rename", rename); w.Code != 500 {
+			t.Fatalf("500: %d %s", w.Code, w.Body)
+		}
+		if name, _, _, _, _ := itemRow(t, db, d, 1); name != "alpha" {
+			t.Errorf("after an error the name is %q", name)
+		}
+
+		res.result = func() (*page.Feedback, error) { return page.Toast("success", "已改名"), nil }
+		w = c.send("POST", "/admin/items/_brume/actions/rename", rename)
+		if w.Code != 200 {
+			t.Fatalf("200: %d %s", w.Code, w.Body)
+		}
+		contract.Assert(t, decodeNumbers(t, w.Body.Bytes()), "ActionResponse")
+		if name, _, _, _, _ := itemRow(t, db, d, 1); name != "bravo" {
+			t.Errorf("after a Feedback the name is %q", name)
+		}
+	})
+}

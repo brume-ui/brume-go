@@ -2,28 +2,25 @@ package brume
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 
+	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/i18n"
 	bpage "github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
 
-// errDeleteRefused rolls back a delete a Deleting hook answered with a Feedback.
-var errDeleteRefused = errors.New("brume: a Deleting hook refused the delete")
-
 // resourceDeleter is how rt's grid deletes rows (brume-laravel's ResourceDeletion): in one
-// transaction, for each row, its form is declared, Deleting runs (a Feedback rolls every row back
-// and is the answer; an error rolls back and is answered as a handler's), the row is deleted
+// transaction (the grid action's, which it joins), for each row, its form is declared, Deleting
+// runs (a Feedback rolls every row back, as a *grid.Rollback, and is the answer; an error rolls
+// back and is answered as a handler's), the row is deleted
 // (a row the Source did not delete is kept and not counted) and Deleted runs. Then the counts
 // are answered as for a plain grid.
 func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSource) func(ctx context.Context, rows []source.Record) (*bpage.Feedback, error) {
 	return func(ctx context.Context, rows []source.Record) (*bpage.Feedback, error) {
 		k := src.Key()
-		var refusal *bpage.Feedback
 		deleted := 0
 		err := inTx(ctx, src, func(ctx context.Context) error {
 			r := r.WithContext(ctx)
@@ -39,8 +36,7 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 					return err
 				}
 				if fb != nil {
-					refusal = fb
-					return errDeleteRefused
+					return &grid.Rollback{Feedback: fb}
 				}
 				id, ok := source.NormalizeKey(k, row[k.Field])
 				if !ok {
@@ -60,10 +56,7 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 			}
 			return nil
 		})
-		switch {
-		case errors.Is(err, errDeleteRefused):
-			return refusal, nil
-		case err != nil:
+		if err != nil {
 			return nil, err
 		}
 		return deleteFeedback(a.locale(r), deleted, len(rows)), nil

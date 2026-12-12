@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/internal/phpval"
 	"github.com/brume-ui/brume-go/page"
@@ -30,11 +31,13 @@ const (
 	EndpointCell    Endpoint = "cell"    // PATCH <page>/_brume/cells/{id}
 	EndpointExport  Endpoint = "export"  // GET <page>/_brume/export
 	EndpointOptions Endpoint = "options" // GET <page>/_brume/options/{source}
+	// EndpointQuickCreate is POST <page>/_brume/quick-create.
+	EndpointQuickCreate Endpoint = "quick-create"
 )
 
 // ServeEndpoint answers the endpoint ep of the grid, as brume-laravel's GridEndpointController:
 // param is the path parameter (the action key, the row id or the filter key, unescaped once), ""
-// for export. Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
+// for export and quick-create. Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
 // the grid declares nothing for is a 404 ErrorResponse, grid.endpoint_unavailable.
 //
 // Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
@@ -49,6 +52,8 @@ func (g *Grid) ServeEndpoint(ctx context.Context, env Env, w http.ResponseWriter
 		g.serveExport(ctx, env, w, r)
 	case ep == EndpointOptions && g.filters.remote(param) != nil:
 		g.serveOptions(ctx, env, w, r, g.filters.remote(param))
+	case ep == EndpointQuickCreate:
+		g.serveQuickCreate(env, w, r)
 	default:
 		g.unavailable(env, w)
 	}
@@ -127,8 +132,10 @@ func blank(v any) bool { return phpval.Blank(v) }
 // serveAction answers POST <page>/_brume/actions/{key}, as brume-laravel's ActionRunner, in its
 // order: an unknown key 404; no action under the key the user may run 403, before the body is
 // read; an invalid ActionRequest 422; no such action for the target 404; that action refused
-// 403; an id outside the Source 404; a row its Visible refuses 403; then the action runs and
-// its Feedback is answered.
+// 403; an id outside the Source 404; a row its Visible refuses 403; the input of an action with
+// Form 422 (validateInput); then the action runs in a transaction of the Source (when it is a
+// source.Transactor) and its Feedback is answered after the commit. A handler error rolls back:
+// a *page.ValidationError is its 422, a *Rollback its Feedback, anything else a 500.
 func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, r *http.Request, key string) {
 	g.checkActions()
 	var found []*Action
@@ -150,7 +157,7 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		return
 	}
 
-	target, keys, errs, tooLarge := g.readActionRequest(env.Locale, r)
+	req, errs, tooLarge := g.readActionRequest(env.Locale, r)
 	if tooLarge {
 		bodyTooLarge(w)
 		return
@@ -159,7 +166,7 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		errs.write(w)
 		return
 	}
-	action := g.findAction(env.Locale, target, key)
+	action := g.findAction(env.Locale, req.target, key)
 	if action == nil {
 		g.unavailable(env, w)
 		return
@@ -168,7 +175,7 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		forbidden(env, w)
 		return
 	}
-	rows, err := g.lookupRows(ctx, keys)
+	rows, err := g.lookupRows(ctx, req.keys)
 	if err != nil {
 		serverError(env, w, r, "grid action lookup", err)
 		return
@@ -181,20 +188,36 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		WriteError(w, http.StatusForbidden, i18n.T(env.Locale, "grid.action.forbidden", nil), nil)
 		return
 	}
-
-	call := &ActionCall{Target: target, Keys: keys, Rows: rows, User: env.User}
-	var fb *Feedback
-	if action.deletes {
-		fb, err = g.deleteRows(ctx, env.Locale, call)
-	} else {
-		fb, err = action.handler(ctx, call)
-	}
+	input, err := g.validateInput(ctx, env, action, req)
 	var refusal *page.ValidationError
 	if errors.As(err, &refusal) {
 		refusal.Write(w)
 		return
 	}
 	if err != nil {
+		serverError(env, w, r, "grid action input "+key, err)
+		return
+	}
+
+	call := &ActionCall{Target: req.target, Keys: req.keys, Rows: rows, User: env.User, Input: input}
+	var fb *Feedback
+	err = g.inTx(ctx, func(ctx context.Context) error {
+		var err error
+		if action.deletes {
+			fb, err = g.deleteRows(ctx, env.Locale, call)
+		} else {
+			fb, err = action.handler(ctx, call)
+		}
+		return err
+	})
+	var rollback *Rollback
+	switch {
+	case errors.As(err, &refusal):
+		refusal.Write(w)
+		return
+	case errors.As(err, &rollback):
+		fb = rollback.Feedback
+	case err != nil:
 		serverError(env, w, r, "grid action "+key, err)
 		return
 	}
@@ -204,6 +227,40 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 	writeJSON(w, map[string]any{"feedback": fb})
 }
 
+// Rollback is the error an action's handler (or DeleteUsing's func) returns to roll the action's
+// transaction back and still answer Feedback, with a 200.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare grids through the builder methods only.
+// These may change before v0.2.
+type Rollback struct{ Feedback *Feedback }
+
+func (*Rollback) Error() string { return "brume: the action was rolled back" }
+
+// inTx runs fn in one transaction of the grid's Source when it is a source.Transactor, else as
+// it is.
+func (g *Grid) inTx(ctx context.Context, fn func(ctx context.Context) error) error {
+	if t, ok := g.src.(source.Transactor); ok {
+		return t.InTx(ctx, fn)
+	}
+	return fn(ctx)
+}
+
+// validateInput is Action::validateInput: an action without Form takes no input (an empty map,
+// whatever was sent); with one, input must be a JSON object (absent, null or a list is a 422 on
+// "input"), validated against the form's fields as a save is (form.Validate) with the grid's
+// Source for Unique. A refusal is a *page.ValidationError keyed by field name, without an
+// "input." prefix.
+func (g *Grid) validateInput(ctx context.Context, env Env, a *Action, req actionRequest) (map[string]any, error) {
+	if a.formFields == nil {
+		return map[string]any{}, nil
+	}
+	input, ok := req.input.(map[string]any)
+	if !ok {
+		return nil, page.Invalid("input", "Input must be an object.")
+	}
+	return a.inputForm().Validate(ctx, form.Env{Locale: env.Locale, Can: env.Can, User: env.User, Source: g.src}, input)
+}
+
 func all[T any](items []T, ok func(T) bool) bool {
 	return !slices.ContainsFunc(items, func(v T) bool { return !ok(v) })
 }
@@ -211,17 +268,17 @@ func all[T any](items []T, ok func(T) bool) bool {
 // readActionRequest reads and validates the ActionRequest body as ActionRunner::validated: target
 // one of row, batch and tool; ids a list of one id for a row, 1 to the largest per-page option
 // for a batch and none for a tool, each a valid key of the Source. It returns the ids normalized
-// (source.NormalizeKey) and each once, in their first order. input is accepted and ignored (G2
-// has no action forms). A body that is not a JSON object reads as an empty one; tooLarge
+// (source.NormalizeKey) and each once, in their first order, and input as sent (nil when absent;
+// validateInput judges it). A body that is not a JSON object reads as an empty one; tooLarge
 // reports a body over the server's limit. Past the batch cap the ids are not checked one by
 // one: the 422 names only the cap.
 //
 // The rule messages besides grid.* are Laravel's stock English ones, which are what a Laravel app
 // answers whatever its locale unless it ships its own validation translations.
-func (g *Grid) readActionRequest(locale string, r *http.Request) (target string, keys []string, _ *validationErrors, tooLarge bool) {
+func (g *Grid) readActionRequest(locale string, r *http.Request) (_ actionRequest, _ *validationErrors, tooLarge bool) {
 	body, tooLarge := readJSONBody(r)
 	if tooLarge {
-		return "", nil, nil, true
+		return actionRequest{}, nil, true
 	}
 	errs := &validationErrors{}
 
@@ -269,7 +326,7 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (target string,
 		list = nil
 	}
 	k := g.src.Key()
-	keys = []string{}
+	keys := []string{}
 	seen := map[string]struct{}{}
 	for i, v := range list {
 		id, ok := normalizeID(k, v)
@@ -285,9 +342,16 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (target string,
 		}
 	}
 	if len(errs.Errors) > 0 {
-		return "", nil, errs, false
+		return actionRequest{}, errs, false
 	}
-	return target, keys, nil, false
+	return actionRequest{target: target, keys: keys, input: body["input"]}, nil, false
+}
+
+// actionRequest is a valid ActionRequest: its target, normalized ids and input as sent.
+type actionRequest struct {
+	target string
+	keys   []string
+	input  any
 }
 
 // normalizeID is source.NormalizeKey for a JSON id: a number must be a whole number within

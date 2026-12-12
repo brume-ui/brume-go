@@ -28,12 +28,30 @@ func inTx(ctx context.Context, src source.DataSource, fn func(ctx context.Contex
 	return fn(ctx)
 }
 
-// saveResource answers a save (POST <uri>, or PUT <uri>/{id} for the record id, already found):
-// brume-laravel's Resource::persist and FormSaver::save, minus captcha and the operation log.
-// The form is declared, values must be a JSON object (422), then persist runs in one
-// transaction. A 200 FormSubmitResponse is written after the commit.
-func (a *Admin) saveResource(w *sessionWriter, r *http.Request, rt *route, src source.DataSource, id string, rec source.Record) {
-	if _, err := a.buildForm(r, rt, rec); err != nil {
+// formBuilder declares the form a save runs for the record rec (nil on create).
+type formBuilder func(r *http.Request, rec source.Record) (*form.Form, error)
+
+// resourceForm is rt's own form (Resource.Form).
+func (a *Admin) resourceForm(rt *route) formBuilder {
+	return func(r *http.Request, rec source.Record) (*form.Form, error) { return a.buildForm(r, rt, rec) }
+}
+
+// quickForm is the form of rt's quick create: fields on a form named as rt's records.
+func quickForm(rt *route, fields func(f *form.Form)) formBuilder {
+	return func(_ *http.Request, rec source.Record) (*form.Form, error) {
+		f := form.New(rt.res.name).ForRecord(rec)
+		fields(f)
+		return f, nil
+	}
+}
+
+// saveResource answers a save (POST <uri>, or PUT <uri>/{id} for the record id, already found)
+// of the form build declares: brume-laravel's Resource::persist and FormSaver::save, minus
+// captcha and the operation log. The form is declared, values must be a JSON object (422), then
+// persist runs in one transaction. A 200 FormSubmitResponse is written after the commit. Quick
+// create runs it too, with build its quickForm.
+func (a *Admin) saveResource(w http.ResponseWriter, r *http.Request, rt *route, src source.DataSource, id string, rec source.Record, build formBuilder) {
+	if _, err := build(r, rec); err != nil {
 		a.answerSaveError(w, r, err)
 		return
 	}
@@ -50,7 +68,7 @@ func (a *Admin) saveResource(w *sessionWriter, r *http.Request, rt *route, src s
 	var result map[string]any
 	err := inTx(r.Context(), src, func(ctx context.Context) error {
 		var err error
-		result, err = a.persist(ctx, r, rt, src, id, values)
+		result, err = a.persist(ctx, r, rt, src, id, values, build)
 		return err
 	})
 	if err != nil {
@@ -80,7 +98,7 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 // persist is the transaction's part of a save (FormSaver::save), in order:
 //
 //  1. on edit, Find re-reads the record with ctx (inside the transaction, so it is locked);
-//  2. Form runs again on that fresh record;
+//  2. the form is declared again for that fresh record;
 //  3. Submitted gets the normalized raw values (a Feedback cancels);
 //  4. Validate (a refusal is the 422), then the remote selects' eligibility (CheckEligibility);
 //  5. Saving gets the record (a new, empty one on create) and the clean values, and may change
@@ -91,7 +109,7 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 //     that changes nothing writes nothing);
 //  9. Saved gets the written record (its Feedback is the base of the answer's);
 //  10. the answer, id, feedback and urls, is made before the commit.
-func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src source.DataSource, id string, values map[string]any) (map[string]any, error) {
+func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src source.DataSource, id string, values map[string]any, build formBuilder) (map[string]any, error) {
 	r = r.WithContext(ctx)
 	k := src.Key()
 	var rec source.Record
@@ -101,7 +119,7 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 			return nil, err
 		}
 	}
-	f, err := a.buildForm(r, rt, rec)
+	f, err := build(r, rec)
 	if err != nil {
 		return nil, err
 	}

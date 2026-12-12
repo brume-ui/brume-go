@@ -13,9 +13,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 
+	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/source"
 )
@@ -43,6 +45,8 @@ type Grid struct {
 	deleteUsing        func(ctx context.Context, rows []source.Record) (*Feedback, error)
 	exportable         bool
 	exportFilename     string // "" for "<title>-2006-01-02-150405"
+	quickFields        func(f *form.Form)
+	quickSave          func(w http.ResponseWriter, r *http.Request, fields func(f *form.Form))
 }
 
 // New starts a grid titled title, 20 rows a page out of [10, 20, 50, 100].
@@ -218,6 +222,9 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	}
 	if g.empty != nil {
 		page["empty"] = g.empty
+	}
+	if qc := g.quickCreateSchema(env); qc != nil {
+		page["quickCreate"] = qc
 	}
 	if env.Resource != nil {
 		page["resource"] = env.Resource.schema()

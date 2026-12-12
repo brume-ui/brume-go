@@ -102,8 +102,8 @@ func (a *Admin) Resource(uri, name string, res Resource, opts ...RouteOption) {
 	a.routes[rt.uri] = rt
 }
 
-// resourceGrid declares rt's list: the Resource's Source and Grid, and its delete through the
-// form hooks.
+// resourceGrid declares rt's list: the Resource's Source and Grid, its delete through the form
+// hooks, and, when the Resource is creatable, its quick create through the create save.
 func (a *Admin) resourceGrid(r *http.Request, rt *route, g *grid.Grid) error {
 	src := rt.res.res.Source(r)
 	if src == nil {
@@ -114,6 +114,11 @@ func (a *Admin) resourceGrid(r *http.Request, rt *route, g *grid.Grid) error {
 		return err
 	}
 	g.DeleteUsing(a.resourceDeleter(r, rt, src))
+	if rt.res.creatable(r) {
+		g.QuickCreateUsing(func(w http.ResponseWriter, r *http.Request, fields func(f *form.Form)) {
+			a.saveResource(w, r, rt, src, "", nil, quickForm(rt, fields))
+		})
+	}
 	return nil
 }
 

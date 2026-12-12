@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/brume-ui/brume-go/auth"
+	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -39,6 +40,9 @@ type Action struct {
 	ability    string
 	visible    func(row source.Record) bool
 	handler    func(ctx context.Context, c *ActionCall) (*Feedback, error)
+	// form is Form's: the fields func, and the dialog's title and submit label.
+	formFields            func(f *form.Form)
+	formTitle, formSubmit string
 	// deletes marks Deletable's built-in delete, which runs deleteRows instead of a handler.
 	deletes bool
 }
@@ -46,12 +50,15 @@ type Action struct {
 // ActionCall is what an action runs on: the target ("row", "batch" or "tool"), the normalized
 // keys the request named, each once, and their rows from the grid's Source (one for a row
 // action, the selection for a batch action, none for a tool). Rows[i] is the row of Keys[i].
-// User is the signed-in user, or nil.
+// User is the signed-in user, or nil. Input is the action's Form input as validated: the
+// declared, editable and active fields that were sent, trimmed and blank-to-null, each as sent
+// (a decimal stays the string it was); empty for an action without Form.
 type ActionCall struct {
 	Target string
 	Keys   []string
 	Rows   []source.Record
 	User   auth.User
+	Input  map[string]any
 }
 
 // RowAction declares an action in each row's menu, keyed key (unique among row actions), and
@@ -138,8 +145,33 @@ func (a *Action) Visible(fn func(row source.Record) bool) *Action {
 	return a
 }
 
-// Handle sets the work. fn runs once the request passed every check; a nil Feedback answers a
-// success toast "Done" and a refresh, and an error is logged and answered with a 500.
+// Form asks for input before the action runs: fields declares a flat form (no layout, upload,
+// dotted name or remote options; anything else panics here), shown in a dialog titled title (""
+// for the action's label) with the submit button submitLabel ("" for the page's default). The
+// request's input is validated as a form save is (422 with the field names as keys), after
+// every other check and before the handler, which gets it as ActionCall.Input. Unique on one
+// of its fields looks in the grid's Source.
+func (a *Action) Form(fields func(f *form.Form), title, submitLabel string) *Action {
+	if fields == nil {
+		panic(fmt.Sprintf("brume: Form of action %q needs a func", a.key))
+	}
+	a.formFields, a.formTitle, a.formSubmit = fields, title, submitLabel
+	a.inputForm().PlainFields(form.Env{}) // panics on a field an action form cannot take
+	return a
+}
+
+// inputForm is a fresh declaration of Form's fields.
+func (a *Action) inputForm() *form.Form {
+	f := form.New("")
+	a.formFields(f)
+	return f
+}
+
+// Handle sets the work. fn runs once the request passed every check, inside a transaction of the
+// grid's Source when it is a source.Transactor (ctx carries it; without one, fn runs without a
+// transaction). A Feedback commits; a nil Feedback answers a success toast "Done" and a refresh.
+// An error rolls back: a *page.ValidationError (wrapped or not) is answered as a 422 (or its
+// Status) with its own keys, anything else is logged and answered with a 500.
 func (a *Action) Handle(fn func(ctx context.Context, c *ActionCall) (*Feedback, error)) *Action {
 	if fn == nil {
 		panic(fmt.Sprintf("brume: Handle of action %q needs a func", a.key))
@@ -169,21 +201,34 @@ type confirmDef struct {
 	ConfirmLabel string `json:"confirmLabel"`
 }
 
-// actionDef is the protocol's ActionDef, in brume-laravel's key order (G2 has no form).
+// actionDef is the protocol's ActionDef, in brume-laravel's key order.
 type actionDef struct {
-	Key      string      `json:"key"`
-	Label    string      `json:"label"`
-	Icon     string      `json:"icon,omitempty"`
-	Tone     string      `json:"tone,omitempty"`
-	Confirm  *confirmDef `json:"confirm,omitempty"`
-	Shortcut string      `json:"shortcut,omitempty"`
-	Exposed  bool        `json:"exposed,omitempty"`
+	Key      string         `json:"key"`
+	Label    string         `json:"label"`
+	Form     *actionFormDef `json:"form,omitempty"`
+	Icon     string         `json:"icon,omitempty"`
+	Tone     string         `json:"tone,omitempty"`
+	Confirm  *confirmDef    `json:"confirm,omitempty"`
+	Shortcut string         `json:"shortcut,omitempty"`
+	Exposed  bool           `json:"exposed,omitempty"`
 }
 
-func (a *Action) schema() actionDef {
+// actionFormDef is ActionDef.form (Action::toSchema): the fields as for a new record, then the
+// title and submit label when set. brume-laravel never sends description.
+type actionFormDef struct {
+	Fields      []map[string]any `json:"fields"`
+	Title       string           `json:"title,omitempty"`
+	SubmitLabel string           `json:"submitLabel,omitempty"`
+}
+
+func (a *Action) schema(env Env) actionDef {
 	def := actionDef{Key: a.key, Label: a.label, Icon: a.icon, Confirm: a.confirm, Shortcut: a.shortcut, Exposed: a.exposed}
 	if a.danger {
 		def.Tone = "danger"
+	}
+	if a.formFields != nil {
+		fields := a.inputForm().PlainFields(form.Env{Locale: env.Locale, Can: env.Can, User: env.User})
+		def.Form = &actionFormDef{Fields: fields, Title: a.formTitle, SubmitLabel: a.formSubmit}
 	}
 	return def
 }
@@ -234,7 +279,7 @@ func (g *Grid) actionsSchema(env Env, withEndpoint bool) map[string]any {
 		defs := []actionDef{}
 		if withEndpoint {
 			for _, a := range g.allowedActions(env, target) {
-				defs = append(defs, a.schema())
+				defs = append(defs, a.schema(env))
 			}
 		}
 		name := target

@@ -170,7 +170,7 @@ func (a *Admin) serveResource(w *sessionWriter, r *http.Request, rt *route, acti
 	case resCreate, resEdit:
 		a.serveForm(w, r, rt, src, id, rec)
 	default:
-		a.saveResource(w, r, rt, src, id, rec)
+		a.saveResource(w, r, rt, src, id, rec, a.resourceForm(rt))
 	}
 }
 
