@@ -30,11 +30,12 @@ type Grid struct {
 	searchPlaceholder  string
 	empty              map[string]any
 	columns            []*Column
+	filters            *Filters
 }
 
 // New starts a grid titled title, 20 rows a page out of [10, 20, 50, 100].
 func New(title string) *Grid {
-	return &Grid{title: title, perPage: 20, perPageOptions: defaultPerPageOptions}
+	return &Grid{title: title, perPage: 20, perPageOptions: defaultPerPageOptions, filters: newFilters()}
 }
 
 // ID sets the gridId, the key the page remembers per-grid choices (hidden columns) under, so it
@@ -129,6 +130,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	if g.src == nil {
 		return nil, 0, errors.New("brume: the grid has no Source")
 	}
+	g.filters.check()
 	st = g.correct(st)
 	q := g.query(st)
 	res, err := g.src.Query(ctx, q)
@@ -180,6 +182,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		}
 		page["quickSearch"] = qs
 	}
+	g.filters.addSchema(page, env.Locale)
 	if g.empty != nil {
 		page["empty"] = g.empty
 	}
@@ -198,9 +201,8 @@ func (g *Grid) correct(st State) State {
 	if !g.searchable() {
 		st.Q = ""
 	}
-	if st.Filters == nil {
-		st.Filters = map[string]any{}
-	}
+	st.Scope = g.filters.scopeKey(st.Scope)
+	st.Filters = g.filters.corrected(st.Filters)
 	return st
 }
 
@@ -208,7 +210,7 @@ func (g *Grid) correct(st State) State {
 // no sort and no DefaultSort the key ascending orders the rows.
 func (g *Grid) query(st State) source.Query {
 	key := g.src.Key().Field
-	q := source.Query{Offset: (st.Page - 1) * st.PerPage, Limit: st.PerPage}
+	q := source.Query{Conditions: g.filters.conditions(st), Offset: (st.Page - 1) * st.PerPage, Limit: st.PerPage}
 	if st.Q != "" {
 		q.Search = &source.Search{Term: st.Q, Fields: slices.Clone(g.searchFields)}
 	}
@@ -246,13 +248,14 @@ func stateQuery(st State) map[string]any {
 	return out
 }
 
-// appliedFilters are the chips over the list: the quick-search term first.
+// appliedFilters are the chips over the list: the quick-search term first, then the scope and
+// each filter value.
 func (g *Grid) appliedFilters(env Env, st State) []map[string]any {
 	chips := []map[string]any{}
 	if st.Q != "" {
 		chips = append(chips, map[string]any{"key": "q", "label": i18n.T(env.Locale, "grid.search", nil), "display": st.Q})
 	}
-	return chips
+	return append(chips, g.filters.chips(env.Locale, st)...)
 }
 
 // row is one Row: each column's value, _meta with only its non-empty sub-maps, and the id,

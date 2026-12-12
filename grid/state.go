@@ -5,7 +5,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"unicode"
 
 	"github.com/brume-ui/brume-go/source"
 )
@@ -34,15 +33,20 @@ var (
 )
 
 // ParseState reads the list state from a request's query: page and per_page as positive
-// integers (per_page one of the options), sort as key or -key of a Sortable column, and q only
-// when QuickSearch is declared. Anything else falls back to its default silently.
+// integers (per_page one of the options), sort as key or -key of a Sortable column, q only
+// when QuickSearch is declared, scope only when declared, and filter[...] per each filter's
+// input, with the defaults only when no filter parameter is present. Anything else falls back to
+// its default silently.
 func (g *Grid) ParseState(v url.Values) State {
+	raws, seen := filterParams(v)
 	return State{
-		Page:    parsePage(lastValue(v, "page")),
-		PerPage: g.parsePerPage(lastValue(v, "per_page")),
-		Sort:    g.parseSort(lastValue(v, "sort")),
-		Q:       g.parseSearch(v),
-		Filters: map[string]any{},
+		Page:            parsePage(lastValue(v, "page")),
+		PerPage:         g.parsePerPage(lastValue(v, "per_page")),
+		Sort:            g.parseSort(lastValue(v, "sort")),
+		Q:               g.parseSearch(v),
+		Scope:           g.filters.scopeKey(lastValue(v, "scope")),
+		Filters:         g.filters.values(raws, seen),
+		FilterParamSeen: seen,
 	}
 }
 
@@ -88,6 +92,5 @@ func (g *Grid) parseSearch(v url.Values) string {
 	if !g.searchable() {
 		return ""
 	}
-	// unicode.IsSpace covers the full-width space a CJK keyboard types, as Laravel's Str::trim does.
-	return strings.TrimFunc(lastValue(v, "q"), unicode.IsSpace)
+	return trimSpace(lastValue(v, "q"))
 }
