@@ -11,7 +11,8 @@ import (
 
 // Fill is the column → value map to write for clean, the values Validate returned (Field::fill
 // per type, A§4.2, and ruling G3-R7). A field whose path is absent from clean is not written, nor
-// is a display, read-only or disabled field, nor an upload (written when its files are archived).
+// is a display, read-only or disabled field, nor an upload whose files Archive has not stored
+// (an upload is written as Archive left it: a path or null, or a JSON array string of paths).
 //
 //   - Decimal and currency values are canonical strings with the declared fraction digits,
 //     rounded half up on the digits.
@@ -29,10 +30,20 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 	r := f.root()
 	out := source.Record{}
 	for _, fld := range r.fields {
-		if !fld.isEditable(r.record) || fld.typ == "upload" || !present(clean, fld.path()) {
+		if !fld.isEditable(r.record) || !present(clean, fld.path()) {
 			continue
 		}
 		v, _ := lookup(clean, fld.path())
+		if fld.typ == "upload" {
+			a, ok := v.(archived)
+			if !ok {
+				continue
+			}
+			if err := writeColumn(out, fld.columnName(), a.value); err != nil {
+				return nil, fmt.Errorf("%w (field %s)", err, fld.path())
+			}
+			continue
+		}
 		if err := fld.fill(out, v); err != nil {
 			return nil, fmt.Errorf("%w (field %s)", err, fld.path())
 		}

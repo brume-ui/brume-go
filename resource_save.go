@@ -11,6 +11,7 @@ import (
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/internal/phpval"
+	"github.com/brume-ui/brume-go/internal/txhook"
 	bpage "github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
@@ -20,12 +21,11 @@ type cancelled struct{ feedback *bpage.Feedback }
 
 func (*cancelled) Error() string { return "brume: the save was cancelled by a form hook" }
 
-// inTx runs fn in one transaction of src when src is a source.Transactor, else as it is.
+// inTx runs fn in one transaction of src when src is a source.Transactor, else as it is. The
+// outermost call runs the callbacks registered with internal/txhook (the upload clean-up) once
+// the transaction has committed or rolled back.
 func inTx(ctx context.Context, src source.DataSource, fn func(ctx context.Context) error) error {
-	if t, ok := src.(source.Transactor); ok {
-		return t.InTx(ctx, fn)
-	}
-	return fn(ctx)
+	return txhook.InTx(ctx, src, fn)
 }
 
 // formBuilder declares the form a save runs for the record rec (nil on create).
@@ -104,7 +104,8 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 //  5. Saving gets the record (a new, empty one on create) and the clean values, and may change
 //     both (a Feedback cancels; changing the record's key is a 422);
 //  6. Validate and CheckEligibility again, on the values Saving left;
-//  7. the uploads are archived (archiveUploads);
+//  7. the uploads are archived (form.Archive: tokens claimed, files stored; the clean-up runs
+//     after the commit or the rollback);
 //  8. Create or Update writes Fill's columns over what Saving changed on the record (an update
 //     that changes nothing writes nothing);
 //  9. Saved gets the written record (its Feedback is the base of the answer's);
@@ -152,7 +153,7 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 	if err := f.CheckEligibility(ctx, env, clean); err != nil {
 		return nil, err
 	}
-	if err := a.archiveUploads(ctx, f, target, clean); err != nil {
+	if err := f.Archive(ctx, env, clean); err != nil {
 		return nil, err
 	}
 	columns, err := f.Fill(clean)
@@ -224,11 +225,4 @@ func feedbackObject(fb *bpage.Feedback) map[string]any {
 		panic(err) // a Feedback is strings and bools: unreachable
 	}
 	return out
-}
-
-// archiveUploads moves the form's uploaded files to their storage before the record is written,
-// inside the save's transaction. Uploads come in a later version; until then there is nothing to
-// archive.
-func (a *Admin) archiveUploads(ctx context.Context, f *form.Form, rec source.Record, clean map[string]any) error {
-	return nil
 }

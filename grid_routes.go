@@ -202,9 +202,12 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 	}
 	e, known := parseEndpoint(sub)
 	formOptions := rt.res != nil && sub == "/form-options"
+	uploads := rt.res != nil && sub == "/upload"
 	switch {
 	case formOptions:
 		e, known = gridEndpoint{allow: "GET, HEAD"}, true
+	case uploads:
+		e, known = gridEndpoint{allow: http.MethodPost}, true
 	case id != "":
 		// Under a record only the form endpoints are served.
 		known = false
@@ -225,6 +228,10 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 	}
 	if formOptions {
 		a.serveFormOptions(w, r, rt, id)
+		return true
+	}
+	if uploads {
+		a.serveUpload(w, r, rt, id)
 		return true
 	}
 	g := a.buildGrid(w, r, rt, true)

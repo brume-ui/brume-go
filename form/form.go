@@ -13,6 +13,7 @@ import (
 	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
+	"github.com/brume-ui/brume-go/upload"
 )
 
 // Form is a form declaration. New makes one; the field constructors, layout methods and settings
@@ -61,6 +62,8 @@ type Env struct {
 	OptionsURL   string                    // the remote-options endpoint
 	FormID       string                    // a stable id, e.g. "brume.orders" (formId)
 	Creatable    bool                      // whether new records may be created (the after-save "create")
+	RecordKey    string                    // the edited record's normalized key; "" on create (upload tokens)
+	Uploads      *upload.Uploads           // storage, temp files and tokens; nil without uploads
 }
 
 func (env Env) can(ability string) bool { return env.Can == nil || env.Can(ability) }

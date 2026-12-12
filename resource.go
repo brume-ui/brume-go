@@ -75,6 +75,11 @@ var resourceMethods = map[string][]string{
 //	GET  <uri>/{id}/edit  the edit form
 //	PUT  <uri>/{id}       save the record
 //	GET  <uri>[/{id}]/_brume/form-options  a remote field's choices (view only)
+//	POST <uri>[/{id}]/_brume/upload        a file for an image or file field (create / update)
+//
+// Uploaded files wait in Config.UploadTemp until the save that uses their token stores them on
+// Config.Storage (see Admin.CleanUploads); a temp image is previewed at
+// <prefix>/_brume/uploads/{token}. Deleting a row deletes its stored files after the commit.
 //
 // A form opens as a page, or as JSON {schemaVersion, page} for the X-Brume-Form header (the
 // dialog). A save answers JSON: 200 FormSubmitResponse, or a 422 ErrorResponse. There is no

@@ -231,6 +231,8 @@ func (a *Admin) formEnv(r *http.Request, rt *route, src source.DataSource, id st
 		OptionsURL: u.endpoint(id, "form-options"),
 		FormID:     formID(rt.uri),
 		Creatable:  rt.res.creatable(r),
+		RecordKey:  id,
+		Uploads:    a.uploads,
 	}
 }
 

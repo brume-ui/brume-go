@@ -1,0 +1,406 @@
+package brume
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/brume-ui/brume-go/form"
+	"github.com/brume-ui/brume-go/i18n"
+	bpage "github.com/brume-ui/brume-go/page"
+	"github.com/brume-ui/brume-go/source"
+	"github.com/brume-ui/brume-go/upload"
+)
+
+// previewPath is where a temp image is previewed: <prefix>/_brume/uploads/{token}.
+const previewPath = "/_brume/uploads/"
+
+const (
+	maxContextBytes = 65536   // rowContext and ancestorSources (UploadController::json)
+	multipartSlack  = 1 << 20 // what an upload body may add to the largest maxSize (ruling G3-R9)
+	sweepInterval   = time.Hour
+	maxNameBytes    = 255
+)
+
+// uploadInput is what an upload request's multipart body carried.
+type uploadInput struct {
+	field, rowContext, ancestors *string
+	tooLong                      map[string]bool // a context part over maxContextBytes
+	part                         string          // the received file in Temp, "" for none
+	size                         int64
+	name                         string
+}
+
+// serveUpload answers POST <uri>[/{id}]/_brume/upload of a Resource (view already checked), in
+// brume-laravel's order (C§2.3): the route's ability (create, or update for a record; 403), the
+// throttle (60 a minute per user and route; 429), a create upload of a Resource that is not
+// Creatable and a record that is not found (404), the form is declared for the record, then the
+// body is read under its own limit (the largest maxSize + 1 MiB; 413) and judged:
+//
+//  1. rowContext and ancestorSources, when sent, must be JSON lists of at most 64 KiB
+//     (422 "Invalid upload context.");
+//  2. field must name a declared upload field (422 field "Invalid upload field.");
+//  3. no repeaters in this version, so both contexts must be empty
+//     (422 "Invalid options context.");
+//  4. the field must be editable for the record (422 field "Invalid upload field.");
+//  5. a file is required (422 file);
+//  6. Config.Storage must be set (500);
+//  7. the file must fit maxSize (422 file);
+//  8. its sniffed type must be safe and accepted (422 file "Unsupported file type.").
+//
+// The file then waits in Config.UploadTemp under a random name, and the answer is an
+// UploadTempResponse whose token binds the user, form, field and record.
+func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id string) {
+	st := a.state(r)
+	ctx := r.Context()
+	ability := "create"
+	if id != "" {
+		ability = "update"
+	}
+	if !a.gridEnv(r, rt).Can(ability) {
+		failJSON(w, r, a.ForbiddenPage(r))
+		return
+	}
+	serverError := func(what string, err error) {
+		a.logger.Error(what, "err", err, "path", r.URL.Path)
+		failJSON(w, r, a.ServerErrorPage(r))
+	}
+	key := "brume-upload:" + rt.uri + "|" + ability + "|" + st.user.ID()
+	too, retry, err := a.uploadThrottle.TooMany(ctx, key)
+	if err != nil {
+		serverError("brume: upload throttle", err)
+		return
+	}
+	if too {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retry.Seconds()))))
+		writeJSONError(w, http.StatusTooManyRequests, "Too Many Attempts.")
+		return
+	}
+	if _, _, err := a.uploadThrottle.Hit(ctx, key); err != nil {
+		serverError("brume: upload throttle", err)
+		return
+	}
+	a.sweepUploads()
+
+	notFound := func() {
+		writeJSONError(w, http.StatusNotFound, i18n.T(st.locale, "error.not_found.message", nil))
+	}
+	if id == "" && !rt.res.creatable(r) {
+		notFound()
+		return
+	}
+	src := rt.res.res.Source(r)
+	if src == nil {
+		serverError("brume: resource", errNoSource)
+		return
+	}
+	var rec source.Record
+	if id != "" {
+		var ok bool
+		if id, ok = source.NormalizeKey(src.Key(), id); !ok {
+			notFound()
+			return
+		}
+		if rec, err = src.Find(ctx, id); errors.Is(err, source.ErrNotFound) {
+			notFound()
+			return
+		} else if err != nil {
+			serverError("brume: resource record", err)
+			return
+		}
+	}
+	f, err := a.buildForm(r, rt, rec)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		notFound()
+		return
+	case errors.Is(err, ErrForbidden):
+		failJSON(w, r, a.ForbiddenPage(r))
+		return
+	case err != nil:
+		serverError("brume: build resource form", err)
+		return
+	}
+
+	limit := f.MaxUploadSize() + multipartSlack
+	if r.ContentLength > limit {
+		bodyTooLarge(w)
+		return
+	}
+	body := st.rawBody
+	if body == nil {
+		body = r.Body
+	}
+	r.Body = http.MaxBytesReader(w.ResponseWriter, body, limit)
+	in, err := a.readUpload(r)
+	defer func() {
+		if in.part != "" {
+			_ = a.uploads.Temp.Discard(in.part)
+		}
+	}()
+	var tooLarge *http.MaxBytesError
+	switch {
+	case errors.As(err, &tooLarge):
+		bodyTooLarge(w)
+		return
+	case err != nil:
+		serverError("brume: read upload", err)
+		return
+	}
+	slot, refusal := a.judgeUpload(f, in, st.locale)
+	if refusal != nil {
+		refusal.Write(w)
+		return
+	}
+	if a.uploads.Storage == nil {
+		serverError("brume: upload", errors.New("brume: upload fields need Config.Storage"))
+		return
+	}
+	resp, refusal, err := a.keepUpload(st, rt, slot, id, rec != nil, &in)
+	switch {
+	case err != nil:
+		serverError("brume: store upload", err)
+	case refusal != nil:
+		refusal.Write(w)
+	default:
+		writeJSONValue(w, http.StatusOK, resp)
+	}
+}
+
+func bodyTooLarge(w http.ResponseWriter) {
+	writeJSONError(w, http.StatusRequestEntityTooLarge, http.StatusText(http.StatusRequestEntityTooLarge))
+}
+
+// readUpload reads the multipart body: the first "file" part with a file name goes to a new temp
+// file, the field and context parts are kept (the last of each), anything else is drained. A body
+// that is not multipart carries nothing. An error is the size limit's or the disk's.
+func (a *Admin) readUpload(r *http.Request) (uploadInput, error) {
+	in := uploadInput{tooLong: map[string]bool{}}
+	mr, err := r.MultipartReader()
+	if err != nil {
+		return in, nil
+	}
+	for {
+		p, err := mr.NextPart()
+		if errors.Is(err, io.EOF) {
+			return in, nil
+		}
+		if err != nil {
+			var tooLarge *http.MaxBytesError
+			if errors.As(err, &tooLarge) {
+				return in, err
+			}
+			return in, nil // a malformed body: judged with what arrived
+		}
+		switch name := p.FormName(); {
+		case name == "file" && in.part == "" && p.FileName() != "":
+			in.name = clientName(p.FileName())
+			if in.part, in.size, err = a.uploads.Temp.Receive(p); err != nil {
+				return in, err
+			}
+		case name == "field" || name == "rowContext" || name == "ancestorSources":
+			b, err := io.ReadAll(io.LimitReader(p, maxContextBytes+1))
+			if err != nil {
+				return in, err
+			}
+			s := string(b)
+			in.tooLong[name] = len(b) > maxContextBytes
+			switch name {
+			case "field":
+				in.field = &s
+			case "rowContext":
+				in.rowContext = &s
+			default:
+				in.ancestors = &s
+			}
+		default:
+			if _, err := io.Copy(io.Discard, p); err != nil {
+				return in, err
+			}
+		}
+	}
+}
+
+// clientName is the base name of the client's file name (display only, never a path): after the
+// last slash or backslash, without control characters, at most 255 bytes.
+func clientName(s string) string {
+	s = s[strings.LastIndexAny(s, `/\`)+1:]
+	s = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f || r == utf8.RuneError {
+			return -1
+		}
+		return r
+	}, s)
+	for len(s) > maxNameBytes {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+	}
+	if s == "" || s == "." || s == ".." {
+		return "file"
+	}
+	return s
+}
+
+// judgeUpload runs checks 1 to 5 of serveUpload.
+func (a *Admin) judgeUpload(f *form.Form, in uploadInput, locale string) (form.UploadSlot, *bpage.ValidationError) {
+	var rowContext, ancestors []any
+	for _, c := range []struct {
+		key  string
+		raw  *string
+		list *[]any
+	}{{"rowContext", in.rowContext, &rowContext}, {"ancestorSources", in.ancestors, &ancestors}} {
+		if c.raw == nil {
+			continue
+		}
+		var v any
+		if in.tooLong[c.key] || json.Unmarshal([]byte(*c.raw), &v) != nil {
+			return form.UploadSlot{}, bpage.Invalid(c.key, "Invalid upload context.")
+		}
+		list, ok := v.([]any)
+		if !ok {
+			// PHP decodes a JSON object to stdClass, which is_array refuses (UploadController::store).
+			return form.UploadSlot{}, bpage.Invalid("rowContext", "Invalid upload context.")
+		}
+		*c.list = list
+	}
+	invalidField := bpage.Invalid("field", "Invalid upload field.")
+	if in.field == nil || in.tooLong["field"] {
+		return form.UploadSlot{}, invalidField
+	}
+	slot, ok := f.UploadSlot(*in.field)
+	switch {
+	case !ok:
+		return slot, invalidField
+	case len(rowContext) > 0:
+		return slot, bpage.Invalid("rowContext", "Invalid options context.")
+	case len(ancestors) > 0:
+		return slot, bpage.Invalid("ancestorSources", "Invalid options context.")
+	case !slot.Editable:
+		return slot, invalidField
+	case in.part == "":
+		return slot, bpage.Invalid("file", i18n.T(locale, "validation.required", map[string]string{"attribute": "file"}))
+	}
+	return slot, nil
+}
+
+// keepUpload runs checks 7 and 8 of serveUpload on the received file, then keeps it under its
+// temp name and answers its UploadTempResponse. The token binds the user, the form, the field,
+// and the record (create when edit is false).
+func (a *Admin) keepUpload(st *reqState, rt *route, slot form.UploadSlot, id string, edit bool, in *uploadInput) (map[string]any, *bpage.ValidationError, error) {
+	if in.size > slot.MaxSize {
+		msg := i18n.T(st.locale, "form.upload_too_large", map[string]string{"max": humanSize(slot.MaxSize)})
+		return nil, bpage.Invalid("file", msg), nil
+	}
+	file, err := a.uploads.Temp.OpenPart(in.part)
+	if err != nil {
+		return nil, nil, err
+	}
+	mime, ext := upload.Sniff(file, in.size)
+	file.Close()
+	if ext == "" || len(slot.Accept) > 0 && !contains(slot.Accept, mime) {
+		return nil, bpage.Invalid("file", "Unsupported file type."), nil
+	}
+	name, err := a.uploads.Temp.Commit(in.part, ext)
+	if err != nil {
+		return nil, nil, err
+	}
+	in.part = name // discarded if sealing fails
+	c := upload.Claims{
+		User: st.user.ID(), Form: formID(rt.uri), Field: slot.Path, Temp: name,
+		Mime: mime, Size: in.size, Name: in.name, Expires: a.uploads.Clock().Add(a.uploads.TTL).UTC().Truncate(time.Second),
+	}
+	if edit {
+		c.Record = &id
+	}
+	token, err := a.uploads.Tokens.Seal(c)
+	if err != nil {
+		return nil, nil, err
+	}
+	in.part = "" // kept
+	resp := map[string]any{"token": token, "name": c.Name, "size": c.Size, "mime": mime, "expiresAt": c.Expires.Format(time.RFC3339)}
+	if upload.Raster(mime) {
+		resp["previewUrl"] = a.url(previewPath + token)
+	}
+	return resp, nil, nil
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// humanSize is a maxSize for the too-large message: whole megabytes as "10 MB", else kilobytes.
+func humanSize(bytes int64) string {
+	kb := bytes / 1024
+	if kb >= 1024 && kb%1024 == 0 {
+		return strconv.FormatInt(kb/1024, 10) + " MB"
+	}
+	return strconv.FormatInt(kb, 10) + " KB"
+}
+
+// servePreview answers GET <prefix>/_brume/uploads/{token} for a signed-in user (brume.auth
+// only, no permission): the temp file of a token of this user that has not expired, when it is
+// a raster image, with headers that keep the browser from running it. Anything else is a 404.
+func (a *Admin) servePreview(w *sessionWriter, r *http.Request, token string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		methodNotAllowed(w, []string{http.MethodGet, http.MethodHead})
+		return
+	}
+	st := a.state(r)
+	c, err := a.uploads.Tokens.Open(token, a.uploads.Clock())
+	if err != nil || c.User != st.user.ID() || !upload.Raster(c.Mime) {
+		a.fail(w, r, a.NotFoundPage(r))
+		return
+	}
+	f, err := a.uploads.Temp.Open(c.Temp)
+	if err != nil {
+		a.fail(w, r, a.NotFoundPage(r))
+		return
+	}
+	defer f.Close()
+	h := w.Header()
+	h.Set("Content-Type", c.Mime)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'")
+	h.Set("Content-Disposition", "inline")
+	if fi, err := f.Stat(); err == nil {
+		h.Set("Content-Length", strconv.FormatInt(fi.Size(), 10))
+	}
+	w.WriteHeader(http.StatusOK)
+	if r.Method == http.MethodGet {
+		_, _ = io.Copy(w, f)
+	}
+}
+
+// CleanUploads deletes the temp files of uploads older than Config.UploadTTL (whose tokens have
+// expired) from Config.UploadTemp; files whose names Brume did not make are never touched. Run
+// it from a scheduler (hourly, say). Upload requests also sweep at most once an hour.
+func (a *Admin) CleanUploads(_ context.Context) error {
+	return a.uploads.Temp.Clean(a.uploads.Clock(), a.uploads.TTL)
+}
+
+// sweepUploads runs CleanUploads at most once per sweepInterval; errors are logged.
+func (a *Admin) sweepUploads() {
+	now := a.uploads.Clock()
+	a.sweepMu.Lock()
+	if !a.lastSweep.IsZero() && now.Sub(a.lastSweep) < sweepInterval {
+		a.sweepMu.Unlock()
+		return
+	}
+	a.lastSweep = now
+	a.sweepMu.Unlock()
+	if err := a.uploads.Temp.Clean(now, a.uploads.TTL); err != nil {
+		a.logger.Error("brume: clean uploads", "err", err)
+	}
+}

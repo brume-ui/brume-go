@@ -199,7 +199,7 @@ func TestValuesHydration(t *testing.T) {
 	f.Display("computed", "").Value(func(r source.Record) any { return r["id"].(int64) * 2 })
 	f.Image("cover", "")
 	f.MultipleFile("files", "")
-	got, err := f.values(rec)
+	got, err := f.values(rec, Env{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -225,7 +225,7 @@ func TestValuesHydration(t *testing.T) {
 	g.Tags("t", "").Default([]string{"a"})
 	g.Switch("s", "").Default(true)
 	g.DateRange("r", "R", "a", "b").Default(map[string]any{"start": "2026-01-01 00:00:00"})
-	got, err = g.values(nil)
+	got, err = g.values(nil, Env{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,7 +235,7 @@ func TestValuesHydration(t *testing.T) {
 	for name, v := range map[string]any{"list from a non-JSON string": "a,b", "list from a number": int64(1)} {
 		h := New("x").ForRecord(source.Record{"l": v})
 		h.Tags("l", "")
-		if _, err := h.values(h.Record()); err == nil {
+		if _, err := h.values(h.Record(), Env{}); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}

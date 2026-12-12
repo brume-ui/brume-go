@@ -12,6 +12,7 @@ import (
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/internal/phpval"
+	"github.com/brume-ui/brume-go/internal/txhook"
 	"github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
@@ -237,12 +238,9 @@ type Rollback struct{ Feedback *Feedback }
 func (*Rollback) Error() string { return "brume: the action was rolled back" }
 
 // inTx runs fn in one transaction of the grid's Source when it is a source.Transactor, else as
-// it is.
+// it is; callbacks registered with internal/txhook run once it has ended.
 func (g *Grid) inTx(ctx context.Context, fn func(ctx context.Context) error) error {
-	if t, ok := g.src.(source.Transactor); ok {
-		return t.InTx(ctx, fn)
-	}
-	return fn(ctx)
+	return txhook.InTx(ctx, g.src, fn)
 }
 
 // validateInput is Action::validateInput: an action without Form takes no input (an empty map,

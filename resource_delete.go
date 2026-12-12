@@ -8,6 +8,7 @@ import (
 
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/txhook"
 	bpage "github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
@@ -16,8 +17,10 @@ import (
 // transaction (the grid action's, which it joins), for each row, its form is declared, Deleting
 // runs (a Feedback rolls every row back, as a *grid.Rollback, and is the answer; an error rolls
 // back and is answered as a handler's), the row is deleted
-// (a row the Source did not delete is kept and not counted) and Deleted runs. Then the counts
-// are answered as for a plain grid.
+// (a row the Source did not delete is kept and not counted) and Deleted runs. The files the
+// row's upload fields stored (form.StoredFiles, every upload field) are deleted from the Storage
+// only after the transaction commits; a delete error is logged. Then the counts are answered as
+// for a plain grid.
 func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSource) func(ctx context.Context, rows []source.Record) (*bpage.Feedback, error) {
 	return func(ctx context.Context, rows []source.Record) (*bpage.Feedback, error) {
 		k := src.Key()
@@ -29,8 +32,6 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 				if err != nil {
 					return err
 				}
-				// The row's stored uploads are collected here, to delete after the commit, once
-				// uploads exist.
 				fb, err := f.FireDeleting(ctx, row)
 				if err != nil {
 					return err
@@ -51,6 +52,9 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 				}
 				if err := f.FireDeleted(ctx, row); err != nil {
 					return err
+				}
+				if files := f.StoredFiles(row); len(files) > 0 && a.uploads.Storage != nil {
+					txhook.AfterCommit(ctx, func() { a.uploads.DeleteStored(context.WithoutCancel(ctx), files) })
 				}
 				deleted++
 			}

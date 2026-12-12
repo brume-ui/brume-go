@@ -38,7 +38,7 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	values, err := r.values(rec)
+	values, err := r.values(rec, env)
 	if err != nil {
 		return nil, err
 	}
@@ -110,11 +110,15 @@ func recordKey(env Env, rec source.Record) any {
 	return rec[field]
 }
 
-// values is FormPage.values: every field's value at its path (FormSnapshot::values).
-func (f *Form) values(rec source.Record) (map[string]any, error) {
+// values is FormPage.values: every field's value at its path (FormSnapshot::values). An upload
+// field of a record is its stored files as {path, url} (uploadValue).
+func (f *Form) values(rec source.Record, env Env) (map[string]any, error) {
 	out := map[string]any{}
 	for _, fld := range f.root().fields {
 		v, err := fld.valueFor(rec)
+		if err == nil && fld.typ == "upload" && rec != nil {
+			v, err = fld.uploadValue(rec, env)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%w (field %s)", err, fld.path())
 		}

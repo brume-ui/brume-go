@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/grid"
@@ -18,6 +20,7 @@ import (
 	"github.com/brume-ui/brume-go/inertia"
 	"github.com/brume-ui/brume-go/internal/assets"
 	"github.com/brume-ui/brume-go/internal/session"
+	"github.com/brume-ui/brume-go/upload"
 )
 
 // Config configures an Admin. Zero values take the documented defaults.
@@ -55,6 +58,16 @@ type Config struct {
 	// running several instances.
 	Throttle auth.Throttle
 
+	// Storage keeps the files of image and file fields (upload.Local, say). Without it a
+	// form with an upload field answers 500 when a file is uploaded or shown.
+	Storage upload.Storage
+	// UploadTemp is the private directory uploads wait in until their form is saved; default
+	// <os.TempDir>/brume-uploads-<hash of Secret>. It is created 0700.
+	UploadTemp string
+	// UploadTTL is how long an uploaded file waits for its form's save (its token's lifetime);
+	// default 24h. Admin.CleanUploads deletes older temp files.
+	UploadTTL time.Duration
+
 	Authorizer auth.Authorizer // default auth.AllowAll
 	CSPNonce   func(*http.Request) string
 	Logger     *slog.Logger // default slog.Default()
@@ -72,6 +85,11 @@ type Admin struct {
 	logger     *slog.Logger
 	store      *session.Store
 	assets     http.Handler
+	uploads    *upload.Uploads
+	// uploadThrottle limits uploads to 60 a minute per user and route.
+	uploadThrottle auth.Throttle
+	sweepMu        sync.Mutex
+	lastSweep      time.Time // the last opportunistic temp-file sweep
 
 	mu     sync.RWMutex
 	routes map[string]*route
@@ -103,11 +121,13 @@ func PermissionKey(key string) RouteOption {
 }
 
 const (
-	assetsPath    = "/_brume/assets"
-	localeCookie  = "brume_locale"
-	userIDKey     = "brume.user_id"
-	maxBodyBytes  = 8 << 20
-	componentName = "brume/page"
+	assetsPath         = "/_brume/assets"
+	localeCookie       = "brume_locale"
+	userIDKey          = "brume.user_id"
+	maxBodyBytes       = 8 << 20
+	defaultUploadTTL   = 24 * time.Hour
+	uploadMaxPerMinute = 60
+	componentName      = "brume/page"
 )
 
 var accentRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -171,6 +191,19 @@ func New(cfg Config) (*Admin, error) {
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
+	switch {
+	case cfg.UploadTTL < 0:
+		return nil, errors.New("brume: UploadTTL must not be negative")
+	case cfg.UploadTTL == 0:
+		cfg.UploadTTL = defaultUploadTTL
+	}
+	if cfg.UploadTemp == "" {
+		cfg.UploadTemp = upload.DefaultTempDir(cfg.Secret)
+	}
+	tokens, err := upload.NewTokens(cfg.Secret)
+	if err != nil {
+		return nil, err
+	}
 
 	prefix := cfg.Prefix
 	if prefix == "" {
@@ -200,6 +233,12 @@ func New(cfg Config) (*Admin, error) {
 		menu:       []MenuItem{{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"}},
 
 		serveEndpoint: (*grid.Grid).ServeEndpoint,
+
+		uploads: &upload.Uploads{
+			Storage: cfg.Storage, Temp: upload.Temp{Dir: cfg.UploadTemp}, Tokens: tokens,
+			TTL: cfg.UploadTTL, Logger: cfg.Logger,
+		},
+		uploadThrottle: auth.NewMemoryThrottle(uploadMaxPerMinute, time.Minute),
 	}
 	if a.authorizer == nil {
 		a.authorizer = auth.AllowAll
@@ -297,6 +336,9 @@ type reqState struct {
 	// degraded is set while rendering the 500 page after a panic: no host
 	// callback (Authorizer, CSPNonce, user methods) is called again.
 	degraded bool
+	// rawBody is the request body before the global size limit: the upload endpoint applies
+	// its own limit to it instead (ruling G3-R9).
+	rawBody io.ReadCloser
 }
 
 type stateKey struct{}
@@ -402,6 +444,7 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
 	default:
+		st.rawBody = r.Body
 		r.Body = http.MaxBytesReader(w.ResponseWriter, r.Body, maxBodyBytes)
 		if !a.store.VerifyCSRF(r, st.sess) {
 			a.expired(w, r)
@@ -416,6 +459,10 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 		w.Header().Add("Vary", formHeader)
 	}
 	if a.authenticate(w, r, rest) {
+		return
+	}
+	if token, ok := strings.CutPrefix(rest, previewPath); ok {
+		a.servePreview(w, r, token)
 		return
 	}
 	a.mu.RLock()

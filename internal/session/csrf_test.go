@@ -75,3 +75,17 @@ func TestCSRFWrongHeaderCorrectFormRejected(t *testing.T) {
 		t.Fatal("wrong header with correct _token passed")
 	}
 }
+
+func TestCSRFMultipartTokenNotRead(t *testing.T) {
+	s := newStore(t, Options{})
+	sess := s.Load(httptest.NewRequest("GET", "/", nil))
+	body := "--b\r\nContent-Disposition: form-data; name=\"_token\"\r\n\r\n" + sess.CSRFToken() + "\r\n--b--\r\n"
+	r := httptest.NewRequest("POST", "/", strings.NewReader(body))
+	r.Header.Set("Content-Type", "multipart/form-data; boundary=b")
+	if s.VerifyCSRF(r, sess) {
+		t.Fatal("multipart _token passed")
+	}
+	if r.MultipartForm != nil || r.PostForm != nil {
+		t.Error("the multipart body was parsed")
+	}
+}

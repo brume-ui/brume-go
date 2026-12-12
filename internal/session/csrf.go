@@ -8,7 +8,9 @@ import (
 
 // VerifyCSRF reports whether r is allowed to mutate state. GET, HEAD and
 // OPTIONS always pass; other methods need the session token in the
-// X-XSRF-TOKEN header or, for form posts, the _token field.
+// X-XSRF-TOKEN header or, for URL-encoded form posts, the _token field. A
+// multipart body is never parsed here: uploads carry the header (ruling
+// G3-R9), so their size limit applies before anything reads the body.
 func (s *Store) VerifyCSRF(r *http.Request, sess *Session) bool {
 	switch r.Method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
@@ -18,7 +20,7 @@ func (s *Store) VerifyCSRF(r *http.Request, sess *Session) bool {
 	got := r.Header.Get("X-XSRF-TOKEN")
 	if got == "" {
 		mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-		if mt == "application/x-www-form-urlencoded" || mt == "multipart/form-data" {
+		if mt == "application/x-www-form-urlencoded" {
 			got = r.PostFormValue("_token")
 		}
 	}
