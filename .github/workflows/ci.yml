@@ -47,6 +47,23 @@ jobs:
           cache: pnpm
           cache-dependency-path: frontend/pnpm-lock.yaml
       - run: pnpm --dir frontend install --frozen-lockfile
+      # The vendored schema must be the one the pinned @brume-ui/brume-schema ships.
+      - name: schema/v0.json matches @brume-ui/brume-schema
+        run: cmp frontend/node_modules/@brume-ui/brume-schema/schema/v0.json schema/v0.json
+      - name: UIVersion matches the pinned @brume-ui packages
+        run: |
+          node --input-type=module -e '
+            import { readFileSync } from "node:fs";
+            const ui = readFileSync("version.go", "utf8").match(/^const UIVersion = "([^"]+)"$/m)?.[1];
+            const deps = JSON.parse(readFileSync("frontend/package.json", "utf8")).dependencies ?? {};
+            const pinned = Object.entries(deps).filter(([name]) => name.startsWith("@brume-ui/"));
+            const off = pinned.filter(([, v]) => v !== ui);
+            if (!ui || pinned.length === 0 || off.length > 0) {
+              console.error(`UIVersion ${ui} does not match frontend/package.json: ${JSON.stringify(Object.fromEntries(off.length ? off : pinned))}`);
+              process.exit(1);
+            }
+            console.log(`UIVersion ${ui} matches ${pinned.length} @brume-ui packages`);
+          '
       - run: pnpm --dir frontend test
       - run: pnpm --dir frontend build
       - run: node frontend/scripts/check-dist.mjs
