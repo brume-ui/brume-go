@@ -20,7 +20,7 @@ func (a *Admin) fail(w http.ResponseWriter, r *http.Request, page PageNode) {
 		writeJSONError(w, status, page["title"].(string))
 		return
 	}
-	a.Render(w, r, page, status)
+	a.render(w, r, page, status)
 }
 
 // expired answers a failed CSRF check with 419.
@@ -31,7 +31,7 @@ func (a *Admin) expired(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, 419, msg)
 		return
 	}
-	a.Render(w, r, ErrorPage(419, msg, "", i18n.T(loc, "error.not_found.action", nil), a.homeURL()), 419)
+	a.render(w, r, ErrorPage(419, msg, "", i18n.T(loc, "error.not_found.action", nil), a.homeURL()), 419)
 }
 
 func (a *Admin) recoverPanic(w *sessionWriter, r *http.Request) {

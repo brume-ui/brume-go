@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/brume-ui/brume-go/auth"
-	"github.com/brume-ui/brume-go/session"
+	"github.com/brume-ui/brume-go/internal/session"
 )
 
 // toFrontend maps a server locale (zh_TW) to the frontend form (zh-TW).

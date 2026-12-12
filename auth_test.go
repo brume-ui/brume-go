@@ -18,7 +18,7 @@ import (
 
 	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/internal/contract"
-	"github.com/brume-ui/brume-go/session"
+	"github.com/brume-ui/brume-go/internal/session"
 )
 
 var errAccountDisabled = errors.New("account disabled")

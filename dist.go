@@ -4,7 +4,7 @@ import (
 	"embed"
 	"io/fs"
 
-	"github.com/brume-ui/brume-go/assets"
+	"github.com/brume-ui/brume-go/internal/assets"
 )
 
 // The precompiled brume-ui frontend, built by `pnpm --dir frontend build`. The "all:" prefix keeps

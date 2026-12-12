@@ -12,11 +12,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/brume-ui/brume-go/assets"
 	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/inertia"
-	"github.com/brume-ui/brume-go/session"
+	"github.com/brume-ui/brume-go/internal/assets"
+	"github.com/brume-ui/brume-go/internal/session"
 )
 
 // Config configures an Admin. Zero values take the documented defaults.
@@ -391,12 +391,12 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 		a.fail(w, r, a.ForbiddenPage(r))
 		return
 	}
-	a.Render(w, r, rt.build(r), http.StatusOK)
+	a.render(w, r, rt.build(r), http.StatusOK)
 }
 
-// Render answers node as the brume/page Inertia component with the shared
+// render answers node as the brume/page Inertia component with the shared
 // props. A page that cannot be JSON-encoded is logged and replaced by the 500 page.
-func (a *Admin) Render(w http.ResponseWriter, r *http.Request, node PageNode, status int) {
+func (a *Admin) render(w http.ResponseWriter, r *http.Request, node PageNode, status int) {
 	envelope := map[string]any{"schemaVersion": SchemaVersion, "page": node}
 	if _, err := json.Marshal(envelope); err != nil {
 		a.logger.Error("brume: encode page", "err", err, "path", r.URL.Path)

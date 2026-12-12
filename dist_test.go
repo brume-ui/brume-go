@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	_ "github.com/brume-ui/brume-go"
-	"github.com/brume-ui/brume-go/assets"
+	"github.com/brume-ui/brume-go/internal/assets"
 )
 
 // The embedded build must expose its manifest entry and serve the files the tags point at.
