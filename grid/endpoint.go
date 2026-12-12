@@ -54,28 +54,20 @@ func WriteError(w http.ResponseWriter, status int, message string, errors map[st
 	_ = json.NewEncoder(w).Encode(body)
 }
 
-// endpoints is the envelope's endpoints key for the page at base: the action template when the
-// grid has actions, the cell template when a column has an editor; nil when neither (or when
-// the grid is not served at a page URL).
-func endpoints(base string, actions, cells bool) map[string]any {
+// endpoints is the envelope's endpoints key for the page at base: the action, cell and options
+// templates, offered by every grid page whatever it declares, as brume-laravel's (Grid.php
+// endpoints()); an endpoint the grid has nothing for answers 404. nil when the grid is not
+// served at a page URL.
+func endpoints(base string) map[string]any {
 	if base == "" {
 		return nil
 	}
-	out := map[string]any{}
-	if actions {
-		out["action"] = base + "/_brume/actions/{action}"
+	return map[string]any{
+		"action":  base + "/_brume/actions/{action}",
+		"cell":    base + "/_brume/cells/{id}",
+		"options": base + "/_brume/options/{source}",
 	}
-	if cells {
-		out["cell"] = base + "/_brume/cells/{id}"
-	}
-	if len(out) == 0 {
-		return nil
-	}
-	return out
 }
-
-// hasEditors reports whether a column has an inline editor (Task 6).
-func (g *Grid) hasEditors() bool { return false }
 
 // writeJSON writes a 200 JSON body.
 func writeJSON(w http.ResponseWriter, body any) {

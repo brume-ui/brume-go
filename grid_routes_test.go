@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -109,9 +110,10 @@ func TestGridPageRendersEnvelope(t *testing.T) {
 	if pg["type"] != "list" || pg["title"] != "Orders" || len(pg["rows"].([]any)) != 3 {
 		t.Errorf("page %v", pg)
 	}
-	// No actions and no editors: no endpoints.
-	if _, ok := pg["endpoints"]; ok {
-		t.Errorf("endpoints without actions or editors: %v", pg["endpoints"])
+	// Every grid page offers the endpoint templates, as brume-laravel's do.
+	if want := map[string]any{"action": "/admin/orders/_brume/actions/{action}", "cell": "/admin/orders/_brume/cells/{id}",
+		"options": "/admin/orders/_brume/options/{source}"}; !reflect.DeepEqual(pg["endpoints"], want) {
+		t.Errorf("endpoints %v", pg["endpoints"])
 	}
 	// The grid's title names the page in the breadcrumbs, as for Admin.Page.
 	crumbs := brumeProps(t, p)["breadcrumbs"].([]any)
@@ -348,7 +350,7 @@ func TestUnknownEndpointIs404JSON(t *testing.T) {
 		{"POST", "/admin/orders/_brume/actions/a%2Fb"},
 		{"PATCH", "/admin/orders/_brume/cells/1/x"},
 		{"GET", "/admin/orders/_brume/export/x"},
-		// Not implemented until Tasks 5–7: every grid answers unavailable.
+		// This grid declares no actions (and G2 has no editors or export yet): unavailable.
 		{"POST", "/admin/orders/_brume/actions/delete"},
 		{"PATCH", "/admin/orders/_brume/cells/1"},
 		{"GET", "/admin/orders/_brume/export"},

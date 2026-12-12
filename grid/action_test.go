@@ -138,7 +138,7 @@ func TestActionsEnvelopeOrderAndPermissions(t *testing.T) {
 	// Declaring actions offers the action endpoint, even to a user who may run none of them.
 	env.Can = canOnly("view")
 	page, _, _ := build().Envelope(context.Background(), env, State{})
-	if want := map[string]any{"action": "/admin/orders/_brume/actions/{action}"}; !reflect.DeepEqual(page["endpoints"], want) {
+	if page["endpoints"].(map[string]any)["action"] != "/admin/orders/_brume/actions/{action}" {
 		t.Errorf("endpoints %v", page["endpoints"])
 	}
 

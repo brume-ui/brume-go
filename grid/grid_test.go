@@ -193,6 +193,8 @@ func TestEnvelopeShape(t *testing.T) {
 		"perPageOptions": []any{10.0, 20.0, 50.0, 100.0},
 		"appliedFilters": []any{},
 		"actions":        map[string]any{"row": []any{}, "batch": []any{}, "tools": []any{}},
+		"endpoints": map[string]any{"action": "/admin/orders/_brume/actions/{action}", "cell": "/admin/orders/_brume/cells/{id}",
+			"options": "/admin/orders/_brume/options/{source}"},
 	}
 	if !reflect.DeepEqual(page, want) {
 		got, _ := json.Marshal(page)

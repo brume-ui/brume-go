@@ -44,27 +44,30 @@ func TestServeEndpointUnavailable(t *testing.T) {
 }
 
 func TestEndpointsKey(t *testing.T) {
-	// No actions and no editors: no endpoints key.
+	// As brume-laravel (Grid.php:1183-1193): every grid served at a page URL offers the action,
+	// cell and options templates, whether or not it declares actions or editors.
+	all := map[string]any{
+		"action":  "/admin/orders/_brume/actions/{action}",
+		"cell":    "/admin/orders/_brume/cells/{id}",
+		"options": "/admin/orders/_brume/options/{source}",
+	}
 	g := New("Orders").Source(newFake(source.Record{"id": int64(1)}))
 	page, _ := envelope(t, g, "")
-	if _, ok := page["endpoints"]; ok {
+	if !reflect.DeepEqual(page["endpoints"], all) {
 		t.Errorf("endpoints %v", page["endpoints"])
 	}
-	for _, c := range []struct {
-		actions, cells bool
-		want           map[string]any
-	}{
-		{false, false, nil},
-		{true, false, map[string]any{"action": "/admin/orders/_brume/actions/{action}"}},
-		{false, true, map[string]any{"cell": "/admin/orders/_brume/cells/{id}"}},
-		{true, true, map[string]any{"action": "/admin/orders/_brume/actions/{action}", "cell": "/admin/orders/_brume/cells/{id}"}},
-	} {
-		if got := endpoints("/admin/orders", c.actions, c.cells); !reflect.DeepEqual(got, c.want) {
-			t.Errorf("%v %v: %v", c.actions, c.cells, got)
-		}
+	if got := endpoints("/admin/orders"); !reflect.DeepEqual(got, all) {
+		t.Errorf("endpoints() %v", got)
 	}
-	// Without a page URL (a grid not served by Admin.Grid) there are no endpoints either.
-	if got := endpoints("", true, true); got != nil {
+	// Without a page URL (a grid not served by Admin.Grid) there are no endpoints.
+	if got := endpoints(""); got != nil {
 		t.Errorf("no base: %v", got)
+	}
+	page, _, err := g.Envelope(context.Background(), Env{Locale: "en"}, State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := page["endpoints"]; ok {
+		t.Errorf("no base, envelope: %v", page["endpoints"])
 	}
 }

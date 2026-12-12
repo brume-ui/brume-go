@@ -153,7 +153,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		}
 	}
 
-	ep := endpoints(env.BaseURL, g.hasActions(), g.hasEditors())
+	ep := endpoints(env.BaseURL)
 	// Without the endpoint nothing could run them, so no actions are offered.
 	var rowActions []*Action
 	if ep != nil {
