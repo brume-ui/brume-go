@@ -373,11 +373,15 @@ func TestUploadValuesHydrate(t *testing.T) {
 		contract.Assert(t, item, "UploadValue")
 	}
 	// A list stored as []any, a URL with a script scheme dropped, empty stays empty.
-	k.Storage = schemeStorage{}
-	rec = source.Record{"id": int64(5), "cover": "brume/x.png", "files": []any{"brume/y.pdf"}}
-	got, _ = productForm(rec).values(rec, archiveEnv(k, "5"))
-	if got["cover"] != nil || !reflect.DeepEqual(got["files"], []any{}) {
-		t.Errorf("javascript urls kept: %#v", got)
+	// So is one that leaves the site: protocol-relative, or a backslash a browser reads as a
+	// slash (page.SafeHref).
+	for _, prefix := range []string{"javascript:alert('", "//evil.example/", `\\evil.example/`, `/\evil.example/`, " //evil.example/"} {
+		k.Storage = schemeStorage{prefix: prefix}
+		rec = source.Record{"id": int64(5), "cover": "brume/x.png", "files": []any{"brume/y.pdf"}}
+		got, _ = productForm(rec).values(rec, archiveEnv(k, "5"))
+		if got["cover"] != nil || !reflect.DeepEqual(got["files"], []any{}) {
+			t.Errorf("%q urls kept: %#v", prefix, got)
+		}
 	}
 	got, _ = productForm(nil).values(nil, archiveEnv(k, ""))
 	if got["cover"] != nil || !reflect.DeepEqual(got["files"], []any{}) {
@@ -385,9 +389,13 @@ func TestUploadValuesHydrate(t *testing.T) {
 	}
 }
 
-type schemeStorage struct{ upload.Storage }
+// schemeStorage's URLs are prefix and the path.
+type schemeStorage struct {
+	upload.Storage
+	prefix string
+}
 
-func (schemeStorage) URL(p string) string { return "javascript:alert('" + p + "')" }
+func (s schemeStorage) URL(p string) string { return s.prefix + p }
 
 func TestStoredFilesAndUploadSlot(t *testing.T) {
 	f := New("商品").ForRecord(nil)

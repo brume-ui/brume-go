@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"slices"
 	"strconv"
 	"strings"
@@ -128,8 +127,8 @@ func (fld *Field) storedPaths(rec source.Record) []string {
 }
 
 // uploadValue is the field's value on the edit form: {path, url} for each stored file, single
-// or a list (Upload::archivedValue). A file whose URL is not a safe link (a scheme other than
-// http, https, mailto or tel) is left out. name and size are never sent: they are not stored.
+// or a list (Upload::archivedValue). A file whose URL is not a safe link (page.SafeHref: a
+// scheme other than http, https, mailto or tel, or protocol-relative) is left out. name and size are never sent: they are not stored.
 func (fld *Field) uploadValue(rec source.Record, env Env) (any, error) {
 	paths := fld.storedPaths(rec)
 	if len(paths) > 0 && (env.Uploads == nil || env.Uploads.Storage == nil) {
@@ -137,7 +136,7 @@ func (fld *Field) uploadValue(rec source.Record, env Env) (any, error) {
 	}
 	items := []any{}
 	for _, p := range paths {
-		if u := env.Uploads.Storage.URL(p); safeHref(u) {
+		if u := env.Uploads.Storage.URL(p); page.SafeHref(u) {
 			items = append(items, map[string]any{"path": p, "url": u})
 		}
 	}
@@ -148,19 +147,6 @@ func (fld *Field) uploadValue(rec source.Record, env Env) (any, error) {
 		return nil, nil
 	}
 	return items[0], nil
-}
-
-// safeHref reports a link the client may load: relative, or http, https, mailto or tel (Href::safe).
-func safeHref(s string) bool {
-	u, err := url.Parse(s)
-	if err != nil || strings.ContainsAny(s, "\x00\r\n\t") {
-		return false
-	}
-	switch strings.ToLower(u.Scheme) {
-	case "", "http", "https", "mailto", "tel":
-		return true
-	}
-	return false
 }
 
 // archivePlan is what Archive does for one field: the new value's items and the stored files
