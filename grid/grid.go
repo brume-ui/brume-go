@@ -135,6 +135,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	}
 	g.filters.check()
 	g.checkActions()
+	g.checkEditors()
 	st = g.correct(st)
 	q := g.query(st)
 	res, err := g.src.Query(ctx, q)
@@ -169,7 +170,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	}
 	columns := make([]map[string]any, len(g.columns))
 	for i, c := range g.columns {
-		columns[i] = c.schema()
+		columns[i] = c.schema(env.Locale, c.editor != nil && !env.mayEdit(c))
 	}
 
 	page = map[string]any{
@@ -274,13 +275,14 @@ func (g *Grid) appliedFilters(env Env, st State) []map[string]any {
 	return append(chips, g.filters.chips(env.Locale, st)...)
 }
 
-// row is one Row: each column's value, _meta with only its non-empty sub-maps, and the id,
-// written last so nothing a column holds can replace the row's identity. rowActions are the row
-// actions the user may run, for _meta.actions.
+// row is one Row: each column's value, _meta with only its non-empty sub-maps (href, content,
+// raw, actions), and the id, written last so nothing a column holds can replace the row's
+// identity. rowActions are the row actions the user may run, for _meta.actions.
 func (g *Grid) row(r source.Record, rowActions []*Action) (map[string]any, error) {
 	row := make(map[string]any, len(g.columns)+2)
 	href := map[string]any{}
 	content := map[string]any{}
+	raw := map[string]any{}
 	for _, c := range g.columns {
 		v, err := c.cellValue(r)
 		if err != nil {
@@ -300,6 +302,10 @@ func (g *Grid) row(r source.Record, rowActions []*Action) (map[string]any, error
 				content[c.key] = ct.node
 			}
 		}
+		// The value the editor starts from, when Display changed what the cell shows.
+		if c.editor != nil && c.value != nil {
+			raw[c.key] = normalize(c.fieldValue(r))
+		}
 	}
 	id, err := g.rowID(r)
 	if err != nil {
@@ -312,6 +318,9 @@ func (g *Grid) row(r source.Record, rowActions []*Action) (map[string]any, error
 	}
 	if len(content) > 0 {
 		meta["content"] = content
+	}
+	if len(raw) > 0 {
+		meta["raw"] = raw
 	}
 	// Left out means every row action; an empty list (none on this row) is still sent.
 	if keys := rowActionKeys(rowActions, r); keys != nil {

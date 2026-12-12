@@ -67,4 +67,16 @@ var en = map[string]string{
 	"grid.delete.none":                    "Nothing was deleted.",
 	"grid.switch.on":                      "On",
 	"grid.switch.off":                     "Off",
+
+	// Laravel's stock English (brume-laravel lang/en/validation.php has none of these).
+	"validation.required":    "The :attribute field is required.",
+	"validation.numeric":     "The :attribute field must be a number.",
+	"validation.integer":     "The :attribute field must be an integer.",
+	"validation.min.numeric": "The :attribute field must be at least :min.",
+	"validation.max.numeric": "The :attribute field must not be greater than :max.",
+	"validation.max.string":  "The :attribute field must not be greater than :max characters.",
+	"validation.in":          "The selected :attribute is invalid.",
+	"validation.boolean":     "The :attribute field must be true or false.",
+	"validation.date_format": "The :attribute field must match the format :format.",
+	"validation.regex":       "The :attribute field format is invalid.",
 }

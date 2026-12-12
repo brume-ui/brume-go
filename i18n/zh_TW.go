@@ -67,4 +67,16 @@ var zhTW = map[string]string{
 	"grid.delete.none":                    "沒有刪除任何資料。",
 	"grid.switch.on":                      "開啟",
 	"grid.switch.off":                     "關閉",
+
+	// Copied from brume-laravel lang/zh_TW/validation.php (the rules inline editing uses).
+	"validation.required":    ":attribute 為必填。",
+	"validation.numeric":     ":attribute 必須是數字。",
+	"validation.integer":     ":attribute 必須是整數。",
+	"validation.min.numeric": ":attribute 至少 :min。",
+	"validation.max.numeric": ":attribute 不得超過 :max。",
+	"validation.max.string":  ":attribute 不得超過 :max 個字元。",
+	"validation.in":          ":attribute 選擇的值無效。",
+	"validation.boolean":     ":attribute 必須是布林值。",
+	"validation.date_format": ":attribute 必須符合 :format 格式。",
+	"validation.regex":       ":attribute 格式不正確。",
 }

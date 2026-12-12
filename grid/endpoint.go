@@ -33,6 +33,8 @@ func (g *Grid) ServeEndpoint(ctx context.Context, env Env, w http.ResponseWriter
 	switch {
 	case ep == EndpointAction && g.hasActions():
 		g.serveAction(ctx, env, w, r, param)
+	case ep == EndpointCell && g.editsInline():
+		g.serveCell(ctx, env, w, r, param)
 	default:
 		g.unavailable(env, w)
 	}

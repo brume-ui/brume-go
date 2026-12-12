@@ -245,10 +245,10 @@ func tableColumnsSchema(cols []TableColumn) []map[string]any {
 	return out
 }
 
-// cellValue is the row's value for the column: the field, then the Display closure, made
-// JSON-safe and checked against what the display takes.
+// cellValue is the row's value for the column: the field (as its editor works on it), then the
+// Display closure, made JSON-safe and checked against what the display takes.
 func (c *Column) cellValue(row source.Record) (any, error) {
-	v := row[c.key]
+	v := c.fieldValue(row)
 	if c.value != nil {
 		v = c.value(v, row)
 	} else if !c.displaysList() {

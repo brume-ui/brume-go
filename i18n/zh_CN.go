@@ -67,4 +67,16 @@ var zhCN = map[string]string{
 	"grid.delete.none":                    "没有删除任何数据。",
 	"grid.switch.on":                      "开启",
 	"grid.switch.off":                     "关闭",
+
+	// Copied from brume-laravel lang/zh_CN/validation.php (the rules inline editing uses), its 個字元 included.
+	"validation.required":    ":attribute 为必填。",
+	"validation.numeric":     ":attribute 必须是数字。",
+	"validation.integer":     ":attribute 必须是整数。",
+	"validation.min.numeric": ":attribute 至少 :min。",
+	"validation.max.numeric": ":attribute 不得超过 :max。",
+	"validation.max.string":  ":attribute 不得超过 :max 個字元。",
+	"validation.in":          ":attribute 选择的值无效。",
+	"validation.boolean":     ":attribute 必须是布尔值。",
+	"validation.date_format": ":attribute 必须符合 :format 格式。",
+	"validation.regex":       ":attribute 格式不正确。",
 }
