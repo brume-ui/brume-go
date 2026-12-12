@@ -239,7 +239,7 @@ func (o *OptionSource) item(k Key, row Record) (OptionItem, error) {
 		d := row[o.depth]
 		n, err := strconv.Atoi(strings.TrimSpace(phpval.String(d)))
 		if !phpval.Integer(d) || err != nil || n < 0 {
-			return it, fmt.Errorf("brume: Option depth must be a nonnegative integer (%#v).", d)
+			return it, fmt.Errorf("brume: Option depth must be a nonnegative integer, not %#v", d)
 		}
 		it.Depth = &n
 	}
