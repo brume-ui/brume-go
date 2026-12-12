@@ -88,8 +88,15 @@ Brume reads `r.URL.Path` as it arrives. Don't strip the prefix before handing th
 | `CSPNonce` | `nil` | `func(*http.Request) string` that returns the nonce for Brume's script and style tags. |
 | `Logger` | `slog.Default()` | Where Brume logs. |
 
-`brume.New` validates the config and returns an error for a short secret, a bad accent, an
-unsupported locale, or for setting both or neither of `Auth` and `CurrentUser`.
+`brume.New` validates the config and returns an error when:
+
+- `Secret` is shorter than 32 bytes;
+- both `Auth` and `CurrentUser` are set, or neither is;
+- `CurrentUser` is set without `LoginURL`;
+- `Accent` isn't `#rrggbb`;
+- `MenuPosition` isn't `"side"` or `"top"`;
+- a locale in `Locales` isn't supported (`zh_TW`, `en`, `zh_CN`), or `Locale` isn't in `Locales`;
+- `LoginField.Type` isn't `""`, `"text"` or `"email"`, or a text `LoginField` has no `Label`.
 
 ## Sign-in
 
@@ -122,6 +129,8 @@ type Authenticator interface {
   signing in. Only paths inside the prefix are honoured.
 - **Throttling**: after 5 failed attempts for the same login and client IP, the admin waits 60
   seconds.
+- **Input limits**: a login over 255 bytes or a password over 1024 bytes fails like a wrong
+  password, without reaching `Attempt` or the throttle.
 
 `cmd/brume-demo/users.go` is a complete SQLite and bcrypt example.
 
@@ -156,8 +165,19 @@ type Authorizer interface {
 
 A page registered with `brume.PermissionKey("reports")` needs `Can(ctx, u, "reports", "view")`.
 Without it, the admin gets the 403 page, and menu links to the page are hidden. A `MenuItem`'s
-`Permission` field (`"key.ability"`, or a bare key meaning `key.view`) hides the item itself. A
-group left with no visible children is hidden too.
+`Permission` field hides the item itself. It is `key.ability`, split on the **last** dot, so the
+key may contain dots; a value without a dot is a bare key meaning `key.view`. A group left with no
+visible children is hidden too.
+
+```go
+admin.Menu(
+	brume.MenuItem{Title: "Export", URL: "/reports/export", Permission: "reports.export"},
+	// Can(ctx, u, "shop.orders", "refund"): the key is everything before the last dot.
+	brume.MenuItem{Title: "Refunds", URL: "/refunds", Permission: "shop.orders.refund"},
+	// A bare key: Can(ctx, u, "audit", "view").
+	brume.MenuItem{Title: "Audit log", URL: "/audit", Permission: "audit"},
+)
+```
 
 ## Menu and custom pages
 
@@ -198,7 +218,8 @@ cd cmd/brume-demo
 go run . -demo     # http://127.0.0.1:8141/admin  admin / admin-password
 ```
 
-The demo is a separate module, so its dependencies (chi, SQLite, bcrypt) stay out of this module.
+The demo needs Go 1.26 or newer (its own `go.mod`; the library itself needs 1.24). It is a
+separate module, so its dependencies (chi, SQLite, bcrypt) stay out of this module.
 `-demo` uses a fixed, public secret. Without it, the demo requires `BRUME_SECRET`. `-db file.db`
 keeps the database; otherwise each run starts fresh in a temporary directory. The disabled account
 `blocked` / `blocked-password` shows the refused-login path.
@@ -224,8 +245,13 @@ workflow's `update-snapshots` dispatch.
   no absolute cap. Because it is stateless, logout clears the browser's cookie but can't revoke a
   copy of the cookie on the server. A copied cookie stays valid until it goes idle, or until you
   rotate `Secret`.
-- **CSRF**: every non-GET request must send the `XSRF-TOKEN` cookie's value in the `X-XSRF-TOKEN`
-  header. The brume-ui frontend does this. A missing or mismatched token gets `419`.
+- **CSRF**: every request except GET, HEAD and OPTIONS must carry the session's token: the
+  `XSRF-TOKEN` cookie's value in the `X-XSRF-TOKEN` header (the brume-ui frontend does this), or,
+  for a plain form post (`application/x-www-form-urlencoded` or `multipart/form-data`), a
+  `_token` field. A missing or mismatched token gets `419`: the expired page, or an
+  `ErrorResponse` for a JSON client.
+- **Caching**: every Brume page and JSON answer is sent with `Cache-Control: no-cache, private`.
+  The hashed frontend assets are cached for a year.
 - **Client IP**: Brume uses the host part of `r.RemoteAddr` and never trusts `X-Forwarded-For`.
   Behind a reverse proxy, set `RemoteAddr` from the proxy's header in your own middleware.
   Otherwise every admin shares the proxy's address, and its throttle.
@@ -235,6 +261,9 @@ workflow's `update-snapshots` dispatch.
   error). A throttle that fails fails closed: an error from `TooMany` or `Hit` is logged and
   answered with the 500 page, and the password isn't tried after a `TooMany` error. An error from
   `Clear` is only logged.
+- **CSP**: `CSPNonce` puts a nonce on Brume's script and stylesheet tags. Under a strict CSP, the
+  500 page shown after a panic has no nonce (Brume calls no host callback while rendering it), so
+  the browser blocks its scripts and the page stays blank. The status is still `500`.
 - **Timing**: an `Authenticator` should run a dummy password hash when the login doesn't exist,
   so unknown logins take as long as wrong passwords. Brume adds no padding.
 - **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in

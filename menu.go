@@ -11,9 +11,13 @@ import (
 
 // MenuItem is one entry of the admin menu. URL is relative to the prefix
 // ("/" is the home page) unless it is absolute (scheme:// or //). Title may be
-// an i18n key such as "menu.dashboard". Permission, when set, is a
-// "<key>.<ability>" pair (a bare key means "<key>.view") the user needs to
-// see the item; a link to a page registered with PermissionKey also needs
+// an i18n key such as "menu.dashboard".
+//
+// Permission, when set, is what the user needs to see the item, as
+// "<key>.<ability>" split on the last dot: "reports.export" asks the
+// Authorizer for ("reports", "export") and "shop.orders.refund" for
+// ("shop.orders", "refund"). A value without a dot is a bare key meaning
+// "<key>.view". A link to a page registered with PermissionKey also needs
 // "<key>.view". A group left without children is hidden.
 type MenuItem struct {
 	Title, Icon, URL, Permission string

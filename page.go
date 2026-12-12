@@ -41,7 +41,8 @@ func (a *Admin) NotFoundPage(r *http.Request) PageNode { return a.errorPage(r, 4
 // ForbiddenPage is the 403 page: the user lacks the permission the page needs.
 func (a *Admin) ForbiddenPage(r *http.Request) PageNode { return a.errorPage(r, 403, "forbidden") }
 
-// ServerErrorPage is the 500 page shown for a panic or a page that cannot be encoded.
+// ServerErrorPage is the 500 page: a panic, a page that cannot be encoded, or
+// a logged failure (a build func, Find, Attempt or the throttle).
 func (a *Admin) ServerErrorPage(r *http.Request) PageNode {
 	return a.errorPage(r, 500, "server_error")
 }

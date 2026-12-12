@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 
 /**
- * Custom components that PHP schemas can reference by name, e.g.:
+ * Custom components that pages built in Go (PageNode) can reference by name, e.g.:
  *
  *   import { StockBadge } from './components/StockBadge';
  *   export const components = { StockBadge };

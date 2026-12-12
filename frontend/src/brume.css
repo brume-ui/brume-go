@@ -1,5 +1,5 @@
 /*
- * Tailwind for the project's own Brume components and pages (resources/js/brume/).
+ * Tailwind for the project's own Brume components and pages (frontend/src/).
  * No preflight and no prefix: Brume's built-in UI ships its own styles, so this only adds the
  * utilities your files use. The token theme maps Brume tokens to utilities, so your components
  * can write bg-surface, text-text-muted, border-border, rounded-card, shadow-row, …
