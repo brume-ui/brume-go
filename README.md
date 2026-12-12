@@ -315,7 +315,8 @@ key, default `id`), `StringKey("field")`, `Columns(...)` and `Scope(func(*sqlsou
 
 The database tests live in the nested module `dbtest/`, so the drivers stay out of this module's
 `go.mod`. SQLite always runs; PostgreSQL and MySQL run when `BRUME_TEST_PG_DSN` and
-`BRUME_TEST_MYSQL_DSN` are set:
+`BRUME_TEST_MYSQL_DSN` are set (with `BRUME_TEST_REQUIRE_DBS=1`, as in CI, a missing DSN fails
+instead of skipping):
 
 ```sh
 cd dbtest

@@ -4,7 +4,8 @@
 // SQLite (modernc.org/sqlite, in memory) always runs. PostgreSQL runs when BRUME_TEST_PG_DSN is
 // set (pgx, e.g. postgres://postgres:brume@127.0.0.1:55432/postgres?sslmode=disable) and MySQL
 // when BRUME_TEST_MYSQL_DSN is set (go-sql-driver, e.g. root:brume@tcp(127.0.0.1:53306)/brume);
-// otherwise those subtests are skipped.
+// otherwise those subtests are skipped, unless BRUME_TEST_REQUIRE_DBS=1 (as in CI), which makes a
+// missing DSN fail. An unreachable database always fails.
 package dbtest
 
 import (
@@ -45,6 +46,9 @@ func Open(t testing.TB, d sqlsource.Dialect) *sql.DB {
 		driver, dsn = "mysql", os.Getenv("BRUME_TEST_MYSQL_DSN")
 	}
 	if dsn == "" {
+		if os.Getenv("BRUME_TEST_REQUIRE_DBS") == "1" {
+			t.Fatalf("%v: no DSN configured, and BRUME_TEST_REQUIRE_DBS=1 requires every database", d)
+		}
 		t.Skipf("%v: no DSN configured", d)
 	}
 	db, err := sql.Open(driver, dsn)
@@ -54,6 +58,9 @@ func Open(t testing.TB, d sqlsource.Dialect) *sql.DB {
 	t.Cleanup(func() { db.Close() })
 	if d == sqlsource.SQLite {
 		db.SetMaxOpenConns(1) // every connection to :memory: is its own database
+	}
+	if err := db.Ping(); err != nil {
+		t.Fatalf("%v: unreachable: %v", d, err)
 	}
 	for _, stmt := range []string{"DROP TABLE IF EXISTS items", schema[d]} {
 		if _, err := db.Exec(stmt); err != nil {
