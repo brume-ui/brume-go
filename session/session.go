@@ -12,7 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"log"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -30,6 +30,7 @@ type Options struct {
 	Path       string        // cookie path, default "/"
 	Secure     bool          // force the Secure flag (also set when the request is TLS)
 	Lifetime   time.Duration // idle lifetime, default 120 minutes
+	Logger     *slog.Logger  // default slog.Default()
 }
 
 // Store loads and saves sessions in an AES-256-GCM encrypted cookie.
@@ -49,6 +50,9 @@ func NewStore(secret []byte, opts Options) (*Store, error) {
 	}
 	if opts.Path == "" {
 		opts.Path = "/"
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
 	}
 	if opts.Lifetime <= 0 {
 		opts.Lifetime = defaultLifetime
@@ -138,7 +142,7 @@ func (s *Store) Load(r *http.Request) *Session {
 		return newSession()
 	}
 	ns := s.aead.NonceSize()
-	plain, err := s.aead.Open(nil, raw[:ns], raw[ns:], nil)
+	plain, err := s.aead.Open(nil, raw[:ns], raw[ns:], []byte(s.opts.CookieName))
 	if err != nil {
 		return newSession()
 	}
@@ -166,7 +170,7 @@ func (s *Store) encode(sess *Session, withFlash bool) (string, error) {
 		return "", err
 	}
 	nonce := randomBytes(s.aead.NonceSize())
-	sealed := s.aead.Seal(nonce, nonce, plain, nil)
+	sealed := s.aead.Seal(nonce, nonce, plain, []byte(s.opts.CookieName))
 	return base64.RawURLEncoding.EncodeToString(sealed), nil
 }
 
@@ -180,7 +184,7 @@ func (s *Store) Save(w http.ResponseWriter, r *http.Request, sess *Session) erro
 		return err
 	}
 	if len(s.opts.CookieName)+len(val) > maxCookieBytes {
-		log.Printf("session: cookie too large (%d bytes), dropping flash", len(val))
+		s.opts.Logger.Warn("session: cookie too large, dropping flash", "bytes", len(val))
 		if val, err = s.encode(sess, false); err != nil {
 			return err
 		}

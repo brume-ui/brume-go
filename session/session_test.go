@@ -1,6 +1,9 @@
 package session
 
 import (
+	"crypto/tls"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,7 +118,10 @@ func TestTamperedCookieIsGuest(t *testing.T) {
 	} else {
 		flipped[mid] = 'A'
 	}
-	other, _ := NewStore([]byte("ffffffffffffffffffffffffffffffff"), Options{})
+	other, err := NewStore([]byte("ffffffffffffffffffffffffffffffff"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	cases := map[string]string{
 		"flipped":   string(flipped),
 		"truncated": c.Value[:len(c.Value)/2],
@@ -202,7 +208,7 @@ func TestXSRFCookieNotHttpOnly(t *testing.T) {
 }
 
 func TestOversizedSessionDropsFlashFirst(t *testing.T) {
-	s := newStore(t, Options{})
+	s := newStore(t, Options{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	r := httptest.NewRequest("GET", "/", nil)
 	sess := s.Load(r)
 	sess.Put("user", "herb")
@@ -224,5 +230,38 @@ func TestOversizedSessionDropsFlashFirst(t *testing.T) {
 	}
 	if len(w.Result().Cookies()) != 0 {
 		t.Fatal("cookies written on failure")
+	}
+}
+
+func TestCookieNameBoundAsAAD(t *testing.T) {
+	a := newStore(t, Options{CookieName: "a_session"})
+	b := newStore(t, Options{CookieName: "b_session"})
+	r := httptest.NewRequest("GET", "/", nil)
+	sess := a.Load(r)
+	sess.Put("user", "herb")
+	c := find(save(t, a, r, sess), "a_session")
+	req := httptest.NewRequest("GET", "/", nil)
+	req.AddCookie(&http.Cookie{Name: "b_session", Value: c.Value})
+	if _, ok := b.Load(req).Get("user"); ok {
+		t.Fatal("cookie accepted under a different cookie name")
+	}
+	req = httptest.NewRequest("GET", "/", nil)
+	req.AddCookie(c)
+	if _, ok := a.Load(req).Get("user"); !ok {
+		t.Fatal("own cookie rejected")
+	}
+}
+
+func TestSecureWhenTLS(t *testing.T) {
+	s := newStore(t, Options{})
+	r := httptest.NewRequest("GET", "https://example.com/", nil)
+	r.TLS = &tls.ConnectionState{}
+	cs := save(t, s, r, s.Load(r))
+	if !find(cs, "brume_session").Secure || !find(cs, "XSRF-TOKEN").Secure {
+		t.Fatal("Secure not set for TLS request")
+	}
+	r = httptest.NewRequest("GET", "/", nil)
+	if find(save(t, s, r, s.Load(r)), "brume_session").Secure {
+		t.Fatal("Secure set for plain request")
 	}
 }

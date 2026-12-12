@@ -53,3 +53,25 @@ func TestCSRFMismatchFails(t *testing.T) {
 		t.Fatal("JSON body token accepted")
 	}
 }
+
+func TestCSRFLowercaseMethodRejected(t *testing.T) {
+	s := newStore(t, Options{})
+	sess := s.Load(httptest.NewRequest("GET", "/", nil))
+	r := httptest.NewRequest("POST", "/", nil)
+	r.Method = "post"
+	if s.VerifyCSRF(r, sess) {
+		t.Fatal("lowercase post passed without token")
+	}
+}
+
+func TestCSRFWrongHeaderCorrectFormRejected(t *testing.T) {
+	s := newStore(t, Options{})
+	sess := s.Load(httptest.NewRequest("GET", "/", nil))
+	form := url.Values{"_token": {sess.CSRFToken()}}
+	r := httptest.NewRequest("POST", "/", strings.NewReader(form.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	r.Header.Set("X-XSRF-TOKEN", "wrong")
+	if s.VerifyCSRF(r, sess) {
+		t.Fatal("wrong header with correct _token passed")
+	}
+}
