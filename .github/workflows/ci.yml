@@ -32,6 +32,44 @@ jobs:
           cache-key: ${{ matrix.go-version }}
       - run: go test -race ./...
 
+  # sqlsource against real databases. dbtest is its own module (dbtest/go.mod) so the drivers
+  # stay out of the library's go.mod; the root `go vet ./...` and `go test ./...` skip it.
+  databases:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: brume
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: brume
+          MYSQL_DATABASE: brume
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pbrume --silent"
+          --health-interval 5s --health-timeout 5s --health-retries 30
+    env:
+      BRUME_TEST_PG_DSN: postgres://postgres:brume@127.0.0.1:5432/postgres?sslmode=disable
+      BRUME_TEST_MYSQL_DSN: root:brume@tcp(127.0.0.1:3306)/brume
+    defaults:
+      run:
+        working-directory: dbtest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache-dependency-path: dbtest/go.sum
+      - run: go vet ./...
+      - run: go test -race ./...
+
   frontend-dist:
     name: frontend dist
     runs-on: ubuntu-24.04
