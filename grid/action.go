@@ -45,7 +45,8 @@ type Action struct {
 
 // ActionCall is what an action runs on: the target ("row", "batch" or "tool"), the normalized
 // keys the request named, each once, and their rows from the grid's Source (one for a row
-// action, the selection for a batch action, none for a tool). User is the signed-in user, or nil.
+// action, the selection for a batch action, none for a tool). Rows[i] is the row of Keys[i].
+// User is the signed-in user, or nil.
 type ActionCall struct {
 	Target string
 	Keys   []string

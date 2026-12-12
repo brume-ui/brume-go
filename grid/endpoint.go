@@ -135,6 +135,23 @@ func (v *validationErrors) write(w http.ResponseWriter) {
 	WriteError(w, http.StatusUnprocessableEntity, msg, v.msgs)
 }
 
+// readJSONBody reads a JSON object body; anything else reads as nil. tooLarge reports a body over
+// the server's limit (http.MaxBytesReader), which the endpoints answer with a 413.
+func readJSONBody(r *http.Request) (body map[string]any, tooLarge bool) {
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	if err := dec.Decode(&body); err != nil {
+		var maxErr *http.MaxBytesError
+		return nil, errors.As(err, &maxErr)
+	}
+	return body, false
+}
+
+// bodyTooLarge answers a body over the server's limit.
+func bodyTooLarge(w http.ResponseWriter) {
+	WriteError(w, http.StatusRequestEntityTooLarge, http.StatusText(http.StatusRequestEntityTooLarge), nil)
+}
+
 // blank is what Laravel's required rule refuses: null, a blank string or an empty list or object.
 func blank(v any) bool {
 	switch x := v.(type) {
@@ -176,7 +193,11 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		return
 	}
 
-	target, keys, errs := g.readActionRequest(env.Locale, r)
+	target, keys, errs, tooLarge := g.readActionRequest(env.Locale, r)
+	if tooLarge {
+		bodyTooLarge(w)
+		return
+	}
 	if errs != nil {
 		errs.write(w)
 		return
@@ -229,16 +250,16 @@ func all[T any](items []T, ok func(T) bool) bool {
 // one of row, batch and tool; ids a list of one id for a row, 1 to the largest per-page option
 // for a batch and none for a tool, each a valid key of the Source. It returns the ids normalized
 // (source.NormalizeKey) and each once, in their first order. input is accepted and ignored (G2
-// has no action forms). A body that is not a JSON object reads as an empty one.
+// has no action forms). A body that is not a JSON object reads as an empty one; tooLarge
+// reports a body over the server's limit. Past the batch cap the ids are not checked one by
+// one: the 422 names only the cap.
 //
 // The rule messages besides grid.* are Laravel's stock English ones, which are what a Laravel app
 // answers whatever its locale unless it ships its own validation translations.
-func (g *Grid) readActionRequest(locale string, r *http.Request) (string, []string, *validationErrors) {
-	var body map[string]any
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if dec.Decode(&body) != nil {
-		body = nil
+func (g *Grid) readActionRequest(locale string, r *http.Request) (target string, keys []string, _ *validationErrors, tooLarge bool) {
+	body, tooLarge := readJSONBody(r)
+	if tooLarge {
+		return "", nil, nil, true
 	}
 	errs := &validationErrors{}
 
@@ -256,6 +277,7 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (string, []stri
 	raw, present := body["ids"]
 	list, isList := raw.([]any)
 	obj, isObject := raw.(map[string]any)
+	maxBatch := slices.Max(g.perPageChoices())
 	switch {
 	case !present:
 		errs.add("ids", "The ids field must be present.")
@@ -267,7 +289,6 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (string, []stri
 	}
 	if isList || isObject {
 		n := len(list) + len(obj)
-		maxBatch := slices.Max(g.perPageChoices())
 		switch {
 		case target == targetRow && n != 1:
 			errs.add("ids", "The ids field must contain 1 items.")
@@ -280,10 +301,13 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (string, []stri
 		}
 	}
 
-	// Every id is checked, so the 422 names each bad one; the keys are only collected (each once,
-	// in linear time) when nothing failed.
+	// Every id is checked, so the 422 names each bad one, unless there are more than the cap; the
+	// keys are only collected (each once, in linear time) when nothing failed.
+	if len(list) > maxBatch {
+		list = nil
+	}
 	k := g.src.Key()
-	keys := []string{}
+	keys = []string{}
 	seen := map[string]struct{}{}
 	for i, v := range list {
 		id, ok := normalizeID(k, v)
@@ -299,9 +323,9 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (string, []stri
 		}
 	}
 	if len(errs.keys) > 0 {
-		return "", nil, errs
+		return "", nil, errs, false
 	}
-	return target, keys, nil
+	return target, keys, nil, false
 }
 
 // normalizeID is source.NormalizeKey for a JSON id: a number must be a whole number within
@@ -318,8 +342,9 @@ func normalizeID(k source.Key, v any) (string, bool) {
 }
 
 // lookupRows is the rows of keys in the Source's base scope (no search, filters, sort or
-// paging), each once, or nil when any key is not among them. A row matches only by its exact
-// normalized key, whatever the source's collation returned.
+// paging), each once and in the order of keys (rows[i] is the row of keys[i]), or nil when any
+// key is not among them. A row matches only by its exact normalized key, whatever the source's
+// collation returned.
 func (g *Grid) lookupRows(ctx context.Context, keys []string) ([]source.Record, error) {
 	if len(keys) == 0 {
 		return []source.Record{}, nil
@@ -333,18 +358,20 @@ func (g *Grid) lookupRows(ctx context.Context, keys []string) ([]source.Record, 
 	for _, id := range keys {
 		asked[id] = true
 	}
-	seen := map[string]bool{}
-	rows := []source.Record{}
+	byKey := make(map[string]source.Record, len(keys))
 	for _, row := range res.Rows {
 		id, ok := source.NormalizeKey(k, row[k.Field])
-		if !ok || seen[id] || !asked[id] {
+		if _, dup := byKey[id]; !ok || dup || !asked[id] {
 			continue
 		}
-		seen[id] = true
-		rows = append(rows, row)
+		byKey[id] = row
 	}
-	if len(seen) != len(keys) {
+	if len(byKey) != len(keys) {
 		return nil, nil
+	}
+	rows := make([]source.Record, len(keys))
+	for i, id := range keys {
+		rows[i] = byKey[id]
 	}
 	return rows, nil
 }

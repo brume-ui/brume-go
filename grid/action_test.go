@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"slices"
@@ -643,4 +644,66 @@ func TestActionDeclarationPanics(t *testing.T) {
 	g.BatchAction("a", "A").Shortcut("é").Handle(noop)
 	g.Tool("delete", "Not the built-in").Handle(noop)
 	g.Deletable()
+}
+
+// ActionCall.Rows come in the order of ActionCall.Keys, whatever order the Source answered in.
+func TestActionRowsFollowKeys(t *testing.T) {
+	var got *ActionCall
+	g := New("Orders").Source(actionRows())
+	g.BatchAction("close", "Close").Handle(func(_ context.Context, c *ActionCall) (*Feedback, error) { got = c; return nil, nil })
+	if status, body := post(t, g, testEnv, "close", map[string]any{"target": "batch", "ids": []any{3, 1, 2, 3}}); status != 200 {
+		t.Fatalf("%d %v", status, body)
+	}
+	if !reflect.DeepEqual(got.Keys, []string{"3", "1", "2"}) {
+		t.Fatalf("keys %v", got.Keys)
+	}
+	for i, row := range got.Rows {
+		if k := fmt.Sprint(row["id"]); k != got.Keys[i] {
+			t.Errorf("row %d is %s, key %s", i, k, got.Keys[i])
+		}
+	}
+}
+
+// Over the batch cap only the too_many error is answered: no per-id error for the ids sent.
+func TestBatchCapNoPerIdErrors(t *testing.T) {
+	g := New("Orders").Source(actionRows()).PerPage(10, 10)
+	g.BatchAction("close", "Close").Handle(noop)
+	ids := []any{"x", -1}
+	for i := range 10 {
+		ids = append(ids, i+1)
+	}
+	status, body := post(t, g, testEnv, "close", map[string]any{"target": "batch", "ids": ids})
+	if status != 422 || !reflect.DeepEqual(body["errors"], map[string]any{"ids": []any{"You can act on at most 10 rows at once."}}) {
+		t.Errorf("%d %v", status, body["errors"])
+	}
+}
+
+// A body over the server's limit (http.MaxBytesReader) answers 413, not a 422 for an empty body.
+func TestBodyTooLargeIs413(t *testing.T) {
+	g := New("Orders").Source(actionRows())
+	g.BatchAction("close", "Close").Handle(noop)
+	g.Column("status", "Status").Editable(TextEditor(0))
+	big := `{"target":"batch","ids":[1],"input":"` + strings.Repeat("a", 2048) + `"}`
+	for _, c := range []struct {
+		method string
+		ep     Endpoint
+		param  string
+		body   string
+	}{
+		{"POST", EndpointAction, "close", big},
+		{"PATCH", EndpointCell, "1", `{"column":"status","value":"` + strings.Repeat("a", 2048) + `"}`},
+	} {
+		w := httptest.NewRecorder()
+		r := httptest.NewRequest(c.method, "/admin/orders/_brume/x", strings.NewReader(c.body))
+		r.Body = http.MaxBytesReader(w, r.Body, 1024)
+		g.ServeEndpoint(context.Background(), testEnv, w, r, c.ep, c.param)
+		var out map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatalf("%s: decode %d %q", c.ep, w.Code, w.Body)
+		}
+		contract.Assert(t, out, "ErrorResponse")
+		if w.Code != 413 || out["message"] != "Request Entity Too Large" {
+			t.Errorf("%s: %d %v", c.ep, w.Code, out)
+		}
+	}
 }

@@ -90,7 +90,7 @@ func ordersGrid(db *sql.DB) func(*http.Request, *grid.Grid) error {
 		})
 
 		ship := func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
-			return shipOrders(ctx, src, c.Rows)
+			return shipOrders(ctx, src, c)
 		}
 		g.RowAction("ship", "標記出貨").Icon("truck").Exposed().
 			Visible(func(row source.Record) bool { return row["status"] == "paid" }).
@@ -103,10 +103,10 @@ func ordersGrid(db *sql.DB) func(*http.Request, *grid.Grid) error {
 			}).
 			Confirm("確定要退款？", "訂單會改成已取消。", "").
 			Handle(func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
-				for _, row := range c.Rows {
+				for i, row := range c.Rows { // Rows[i] is the row of Keys[i]
 					note, _ := row["note"].(string) // NULL until a first note
 					note = strings.TrimSpace(note + "\n已退款")
-					if err := src.Update(ctx, rowKey(row), source.Record{"status": "cancelled", "note": note, "updated_at": now()}); err != nil {
+					if err := src.Update(ctx, c.Keys[i], source.Record{"status": "cancelled", "note": note, "updated_at": now()}); err != nil {
 						return nil, err
 					}
 				}
@@ -124,13 +124,14 @@ func ordersGrid(db *sql.DB) func(*http.Request, *grid.Grid) error {
 }
 
 // shipOrders marks the paid rows shipped and leaves the others as they are.
-func shipOrders(ctx context.Context, src *sqlsource.Source, rows []source.Record) (*grid.Feedback, error) {
+func shipOrders(ctx context.Context, src *sqlsource.Source, c *grid.ActionCall) (*grid.Feedback, error) {
+	rows := c.Rows
 	var paid []source.Record
-	for _, row := range rows {
+	for i, row := range rows {
 		if row["status"] != "paid" {
 			continue
 		}
-		if err := src.Update(ctx, rowKey(row), source.Record{"status": "shipped", "updated_at": now()}); err != nil {
+		if err := src.Update(ctx, c.Keys[i], source.Record{"status": "shipped", "updated_at": now()}); err != nil {
 			return nil, err
 		}
 		paid = append(paid, row)
@@ -141,9 +142,6 @@ func shipOrders(ctx context.Context, src *sqlsource.Source, rows []source.Record
 	}
 	return grid.Toast("success", message).Refresh(), nil
 }
-
-// rowKey is the source key of a row read from an "id" table.
-func rowKey(row source.Record) string { return fmt.Sprint(row["id"]) }
 
 // now is the current time as the demo tables store it.
 func now() string { return time.Now().Format(time.DateTime) }

@@ -53,8 +53,8 @@ func productsGrid(db *sql.DB) func(*http.Request, *grid.Grid) error {
 			})
 		publish := func(on bool) func(context.Context, *grid.ActionCall) (*grid.Feedback, error) {
 			return func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
-				for _, row := range c.Rows {
-					if err := src.Update(ctx, rowKey(row), source.Record{"is_published": on, "updated_at": now()}); err != nil {
+				for _, key := range c.Keys {
+					if err := src.Update(ctx, key, source.Record{"is_published": on, "updated_at": now()}); err != nil {
 						return nil, err
 					}
 				}

@@ -2,7 +2,6 @@ package grid
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -86,7 +85,11 @@ func (g *Grid) serveCell(ctx context.Context, env Env, w http.ResponseWriter, r 
 		return
 	}
 
-	column, value, errs := readCellRequest(r)
+	column, value, errs, tooLarge := readCellRequest(r)
+	if tooLarge {
+		bodyTooLarge(w)
+		return
+	}
 	if errs != nil {
 		errs.write(w)
 		return
@@ -160,13 +163,12 @@ func (g *Grid) serveCell(ctx context.Context, env Env, w http.ResponseWriter, r 
 // readCellRequest reads and validates the CellUpdateRequest body as CellUpdater: column a
 // non-blank string, value present (null too). The value is decoded as PHP's json_decode would
 // (see decodeJSONValue). A body that is not a JSON object reads as an empty one; the messages are
-// Laravel's stock English, as the action endpoint's.
-func readCellRequest(r *http.Request) (string, any, *validationErrors) {
-	var body map[string]any
-	dec := json.NewDecoder(r.Body)
-	dec.UseNumber()
-	if dec.Decode(&body) != nil {
-		body = nil
+// Laravel's stock English, as the action endpoint's. tooLarge reports a body over the server's
+// limit.
+func readCellRequest(r *http.Request) (column string, value any, _ *validationErrors, tooLarge bool) {
+	body, tooLarge := readJSONBody(r)
+	if tooLarge {
+		return "", nil, nil, true
 	}
 	errs := &validationErrors{}
 	column, isString := body["column"].(string)
@@ -181,7 +183,7 @@ func readCellRequest(r *http.Request) (string, any, *validationErrors) {
 		errs.add("value", "The value field must be present.")
 	}
 	if len(errs.keys) > 0 {
-		return "", nil, errs
+		return "", nil, errs, false
 	}
-	return column, decodeJSONValue(value), nil
+	return column, decodeJSONValue(value), nil, false
 }
