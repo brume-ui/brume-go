@@ -4,7 +4,7 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release, batch G1 (foundation). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.46`).
+Status: pre-release, batch G2 (grids). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.46`).
 
 ## Install
 
@@ -211,6 +211,108 @@ admin.Menu(
 - A panic in a page shows the 500 page and is logged.
 - `auth.UserFrom(r.Context())` returns the signed-in user inside a build func.
 
+## Grids
+
+`admin.Grid(uri, title, build, opts...)` registers a list page. `build` runs on every request,
+for the page and for its endpoints, and declares the grid on a fresh `*grid.Grid`. The rows come
+from a `source.DataSource`; `sqlsource` is the one that ships, over a `database/sql` table.
+
+```go
+import (
+	"github.com/brume-ui/brume-go/grid"
+	"github.com/brume-ui/brume-go/source"
+	"github.com/brume-ui/brume-go/source/sqlsource"
+)
+
+admin.Grid("/orders", "Orders", func(r *http.Request, g *grid.Grid) error {
+	src := sqlsource.New(db, sqlsource.Postgres, "orders")
+	g.Source(src).
+		DefaultSort("created_at", true).
+		QuickSearch("Order number or customer", "number", "customer").
+		PerPage(15, 15, 50, 100).
+		Deletable().
+		Exportable("") // "Orders-2026-12-12-093000.xlsx"
+
+	paid := grid.Option{Value: "paid", Label: "Paid"}
+	shipped := grid.Option{Value: "shipped", Label: "Shipped"}
+	g.Column("number", "Number").Primary().Hideable(false)
+	g.Column("customer", "Customer")
+	g.Column("amount", "Amount").Numeric().Sortable()
+	g.Column("status", "Status").
+		Label("", grid.LabelOption{Value: "paid", Label: "Paid", Tone: "info"},
+			grid.LabelOption{Value: "shipped", Label: "Shipped", Tone: "accent"}).
+		Editable(grid.SelectEditor(paid, shipped))
+
+	g.Filters(func(f *grid.Filters) {
+		f.Equal("status", "Status").Select(paid, shipped)
+		f.Like("customer", "Customer")
+		f.Between("amount", "Amount").Number()
+	})
+
+	g.RowAction("ship", "Ship").Icon("truck").Exposed().
+		Visible(func(row source.Record) bool { return row["status"] == "paid" }).
+		Handle(func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
+			for _, k := range c.Keys {
+				if err := src.Update(ctx, k, source.Record{"status": "shipped"}); err != nil {
+					return nil, err
+				}
+			}
+			return grid.Toast("success", "Shipped").Refresh(), nil
+		})
+	return nil
+}, brume.PermissionKey("orders"))
+```
+
+- The page answers at `<prefix>/orders`; its endpoints live under `<prefix>/orders/_brume`:
+  `POST actions/{action}`, `PATCH cells/{id}` (inline edits) and `GET export`.
+- With `PermissionKey("orders")` the page and its endpoints need `orders.view`. Actions need
+  `orders.update` (or the ability `Permission(...)` names, e.g. `orders.refund`), the built-in
+  delete `orders.delete`, inline edits `orders.update` and the export `orders.export`. Anything
+  the user may not do is left off the page, not shown disabled.
+- Actions, inline edits and deletes look rows up in the source itself, without the page's search,
+  filters or paging. `sqlsource.Scope` is the security boundary: its WHERE fragments are added to
+  every query, lookup, update and delete.
+- The column, sort, search and filter field names are Go strings you write; none comes from the
+  request. `sqlsource` panics on a name that isn't `name` or `table.name`, and binds every value
+  as a placeholder.
+- Hidden columns are remembered in the browser per `gridId`, which defaults to the page path
+  (`admin/orders`). Set `g.ID(...)` to keep it if you move the page.
+
+Behaviour worth knowing:
+
+- **Export is Excel (`.xlsx`)**, written by the standard library and streamed in chunks of 500
+  rows. Strings are written as text cells, so a value such as `=SUM(A1)` is never a formula;
+  numbers stay numbers. There is no CSV export.
+- **`DataSource.Delete(ctx, keys)` returns `(int, error)`**: how many rows went. The page's
+  "deleted n rows" toast reports that number.
+- **Remote filter options and action forms come in G3.** A filter's options are fixed when the
+  grid is declared (read them from your database in `build`, as the demo's 商品 分類 filter
+  does), and an action runs without asking for input beyond its confirmation.
+- **`Admin.Grid` is the API for now.** A `Resource` that bundles the list with create and edit
+  forms comes in G3.
+
+### sqlsource and databases
+
+`sqlsource.New(db, dialect, table, opts...)` takes a `*sql.DB` you opened with the driver of your
+choice (`sqlsource.SQLite`, `sqlsource.Postgres` or `sqlsource.MySQL`); the library imports no
+driver. MySQL needs nothing special: any DSN works, `clientFoundRows` included or not, and string
+keys compare exactly even under case-insensitive collations. Options: `Key("field")` (integer
+key, default `id`), `StringKey("field")`, `Columns(...)` and `Scope(func(*sqlsource.Select))`.
+
+The database tests live in the nested module `dbtest/`, so the drivers stay out of this module's
+`go.mod`. SQLite always runs; PostgreSQL and MySQL run when `BRUME_TEST_PG_DSN` and
+`BRUME_TEST_MYSQL_DSN` are set:
+
+```sh
+cd dbtest
+BRUME_TEST_PG_DSN='postgres://postgres:brume@127.0.0.1:5432/postgres?sslmode=disable' \
+BRUME_TEST_MYSQL_DSN='root:brume@tcp(127.0.0.1:3306)/brume' \
+go test ./...
+```
+
+CI's `databases` job runs them against PostgreSQL 17 and MySQL 8.4. `dbtest` also renders the
+brume-laravel parity grids and compares their envelopes with the ones Laravel wrote.
+
 ## Demo
 
 ```sh
@@ -223,6 +325,11 @@ separate module, so its dependencies (chi, SQLite, bcrypt) stay out of this modu
 `-demo` uses a fixed, public secret. Without it, the demo requires `BRUME_SECRET`. `-db file.db`
 keeps the database; otherwise each run starts fresh in a temporary directory. The disabled account
 `blocked` / `blocked-password` shows the refused-login path.
+
+The 資料 menu group has two grids on the demo's SQLite, with the rows brume-laravel's workbench
+seeds: 訂單 (`orders.go`: 60 orders, filters, a scope and a selector, inline status edits,
+標記出貨 / 退款 actions that update the rows, delete and Excel export) and 商品 (`products.go`:
+30 products, a 上架 switch, the 分類 filter read from `product_categories`, and batch actions).
 
 The Playwright suite in `e2e/` builds and starts the demo itself:
 
@@ -269,14 +376,21 @@ workflow's `update-snapshots` dispatch.
 - **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in
   lasts as long as the session.
 
-## Not in G1 yet
+## Not in G2 yet
 
-G1 is the foundation: shell, menu, sign-in, permissions, dashboards with cards, and error pages.
-These are still to come:
+G2 adds grids and `sqlsource` to the G1 foundation (shell, menu, sign-in, permissions, dashboards
+and error pages). Not built yet:
 
-- Data grids (lists, filters, sorting, pagination, row actions) and the `sqlsource` data layer,
-  in G2.
-- Forms (create and edit, validation, fields), in G2/G3.
+- Forms (create and edit, validation, fields) and a `Resource` that ties them to a grid, in G3.
+- Action forms (`form()` inputs on an action), in G3.
+- Remote filter options and the `_brume/options` endpoint; `selectTable` filters, in G3.
+- Quick-create rows.
+- Ordering and trees (drag to reorder).
+- Toolbar widgets and row tools.
+- Column groups and combined headers; filters in column headers.
+- Callback filters (`where`, `whereBetween`); `day`, `month`, `year`, `findInSet` and `json` filters.
+- Checkbox, tags, switch-group and custom inline editors.
+- The operation log.
 - File and image uploads, in G3.
 - Remember-me logins.
 

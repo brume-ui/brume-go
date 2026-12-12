@@ -67,6 +67,9 @@ func run() error {
 	if err := migrate(ctx, db); err != nil {
 		return err
 	}
+	if err := seedCatalog(ctx, db); err != nil {
+		return err
+	}
 
 	admin, err := newAdmin(secret, db)
 	if err != nil {
@@ -116,8 +119,15 @@ func newAdmin(secret []byte, db *sql.DB) (*brume.Admin, error) {
 		return brume.Dashboard("機密頁").Card("只有 admin 看得到", "這個頁面需要 demo.secret 權限。"), nil
 	}, brume.PermissionKey("demo.secret"))
 
+	admin.Grid("/orders", "訂單", ordersGrid(db), brume.PermissionKey("orders"))
+	admin.Grid("/products", "商品", productsGrid(db), brume.PermissionKey("products"))
+
 	admin.Menu(
 		brume.MenuItem{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"},
+		brume.MenuItem{Title: "資料", Icon: "database", Children: []brume.MenuItem{
+			{Title: "訂單", Icon: "receipt", URL: "/orders"},
+			{Title: "商品", Icon: "package", URL: "/products"},
+		}},
 		brume.MenuItem{Title: "示範頁", Icon: "sparkles", Children: []brume.MenuItem{
 			{Title: "Hello", Icon: "hand", URL: "/hello"},
 			{Title: "機密頁", Icon: "lock", URL: "/secret"},
