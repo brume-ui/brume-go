@@ -59,9 +59,10 @@ func (u *user) Name() string      { return u.name }
 func (u *user) Login() string     { return u.username }
 func (u *user) AvatarURL() string { return "" }
 
-// errDisabled refuses a disabled account. It is not auth.ErrInvalidCredentials
-// on purpose: Brume logs it and still shows the admin the wrong-password text.
-var errDisabled = errors.New("demo: account is disabled")
+// errDisabled refuses a disabled account. It wraps auth.ErrInvalidCredentials,
+// so Brume counts it as a refusal (shown as the wrong-password text, counted by
+// the throttle) and logs the detail at Info.
+var errDisabled = fmt.Errorf("%w: account disabled", auth.ErrInvalidCredentials)
 
 // dummyHash is compared against for unknown logins, so a missing account
 // takes about as long as a wrong password.
@@ -100,7 +101,12 @@ func (s users) Find(ctx context.Context, id string) (auth.User, error) {
 	err := s.db.QueryRowContext(ctx,
 		`SELECT id, username, name FROM users WHERE id = ? AND is_disabled = 0`, id).
 		Scan(&u.id, &u.username, &u.name)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Deleted or disabled since sign-in: the request is a guest.
+		return nil, auth.ErrUserNotFound
+	}
 	if err != nil {
+		// Any other error is a failure: Brume logs it and answers the 500 page.
 		return nil, err
 	}
 	return &u, nil

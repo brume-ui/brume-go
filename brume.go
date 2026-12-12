@@ -290,7 +290,11 @@ func (a *Admin) state(r *http.Request) *reqState {
 		return st
 	}
 	sess := a.store.Load(r)
-	return &reqState{sess: sess, user: a.resolveUser(r, sess), locale: a.resolveLocale(r)}
+	u, err := a.resolveUser(r, sess)
+	if err != nil {
+		a.logger.Error("brume: find user", "err", err, "path", r.URL.Path)
+	}
+	return &reqState{sess: sess, user: u, locale: a.resolveLocale(r)}
 }
 
 func sessionFrom(r *http.Request) *session.Session {
@@ -301,24 +305,28 @@ func sessionFrom(r *http.Request) *session.Session {
 }
 
 // resolveUser finds the signed-in user: the host's CurrentUser, or the
-// session's brume.user_id through Auth.Find. Anything else is a guest (nil).
-func (a *Admin) resolveUser(r *http.Request, sess *session.Session) auth.User {
+// session's brume.user_id through Auth.Find. A guest is a nil user. Find's
+// ErrUserNotFound (or a nil user) is a guest; any other Find error is returned.
+func (a *Admin) resolveUser(r *http.Request, sess *session.Session) (auth.User, error) {
 	if a.cfg.CurrentUser != nil {
 		if u, ok := a.cfg.CurrentUser(r); ok && u != nil {
-			return u
+			return u, nil
 		}
-		return nil
+		return nil, nil
 	}
 	v, _ := sess.Get(userIDKey)
 	id, ok := v.(string)
 	if !ok || id == "" {
-		return nil
+		return nil, nil
 	}
 	u, err := a.cfg.Auth.Find(r.Context(), id)
-	if err != nil || u == nil {
-		return nil
+	switch {
+	case errors.Is(err, auth.ErrUserNotFound):
+		return nil, nil
+	case err != nil:
+		return nil, err
 	}
-	return u
+	return u, nil
 }
 
 // ServeHTTP serves the home page, registered pages and the frontend assets
@@ -347,8 +355,14 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	r = r.WithContext(ctx)
 	defer a.recoverPanic(sw, r)
 
-	if st.user = a.resolveUser(r, sess); st.user != nil {
-		r = r.WithContext(auth.WithUser(r.Context(), st.user))
+	u, err := a.resolveUser(r, sess)
+	if err != nil {
+		a.logger.Error("brume: find user", "err", err, "path", r.URL.Path)
+		a.serverError(sw, r)
+		return
+	}
+	if st.user = u; u != nil {
+		r = r.WithContext(auth.WithUser(r.Context(), u))
 	}
 	a.route(sw, r, rest)
 }

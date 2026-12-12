@@ -23,6 +23,12 @@ func (a *Admin) fail(w http.ResponseWriter, r *http.Request, page PageNode) {
 	a.render(w, r, page, status)
 }
 
+// serverError answers the 500 page (or a 500 ErrorResponse) for a failure
+// the caller has already logged.
+func (a *Admin) serverError(w http.ResponseWriter, r *http.Request) {
+	a.fail(w, r, a.ServerErrorPage(r))
+}
+
 // expired answers a failed CSRF check with 419.
 func (a *Admin) expired(w http.ResponseWriter, r *http.Request) {
 	loc := a.locale(r)

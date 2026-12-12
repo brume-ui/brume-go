@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"html"
 	"log/slog"
 	"net/http"
@@ -38,7 +37,7 @@ func (s stubAuth) Find(_ context.Context, id string) (auth.User, error) {
 	if u, ok := s.users[id]; ok {
 		return u, nil
 	}
-	return nil, errors.New("not found")
+	return nil, auth.ErrUserNotFound
 }
 
 // denyKeys refuses the listed permission keys.

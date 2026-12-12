@@ -184,27 +184,48 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ctx := r.Context()
 	key := throttleKey(login, clientIP(r))
-	if too, retry := a.throttle.TooMany(key); too {
+	too, retry, err := a.throttle.TooMany(ctx, key)
+	if err != nil {
+		// Fail closed: without the throttle's answer the password is not tried.
+		a.logger.Error("brume: login throttle check", "err", err)
+		a.serverError(w, r)
+		return
+	}
+	if too {
 		secs := max(int(math.Ceil(retry.Seconds())), 1)
 		a.loginFailed(w, r, map[string]string{"username": i18n.T(loc, "auth.throttle", map[string]string{"seconds": strconv.Itoa(secs)})})
 		return
 	}
 
-	u, err := a.cfg.Auth.Attempt(r.Context(), login, password)
-	if err == nil && (u == nil || u.ID() == "") {
-		err = errors.New("brume: Attempt returned no user")
+	u, err := a.cfg.Auth.Attempt(ctx, login, password)
+	refused := errors.Is(err, auth.ErrInvalidCredentials)
+	switch {
+	case err != nil && !refused:
+		// A failure (the user store is down, say), not a refusal: no throttle hit.
+		a.logger.Error("brume: login attempt", "err", err)
+		a.serverError(w, r)
+		return
+	case err == nil && (u == nil || u.ID() == ""):
+		a.logger.Info("brume: login refused", "err", "Attempt returned no user")
+		refused = true
+	case refused && err != auth.ErrInvalidCredentials:
+		a.logger.Info("brume: login refused", "err", err)
 	}
-	if err != nil {
-		if !errors.Is(err, auth.ErrInvalidCredentials) {
-			a.logger.Info("brume: login refused", "err", err)
+	if refused {
+		if _, _, err := a.throttle.Hit(ctx, key); err != nil {
+			a.logger.Error("brume: login throttle hit", "err", err)
+			a.serverError(w, r)
+			return
 		}
-		a.throttle.Hit(key)
 		a.loginFailed(w, r, map[string]string{"username": i18n.T(loc, "auth.failed", nil)})
 		return
 	}
 
-	a.throttle.Clear(key)
+	if err := a.throttle.Clear(ctx, key); err != nil {
+		a.logger.Error("brume: login throttle clear", "err", err)
+	}
 	st.sess.Regenerate()
 	st.sess.Put(userIDKey, u.ID())
 	v, _ := st.sess.Pull(intendedKey)

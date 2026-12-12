@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -21,10 +23,10 @@ import (
 	"github.com/brume-ui/brume-go/internal/session"
 )
 
-var errAccountDisabled = errors.New("account disabled")
+var errAccountDisabled = fmt.Errorf("%w: account disabled", auth.ErrInvalidCredentials)
 
-// pwAuth signs users in by login and password; "disabled" is refused with a
-// custom error whatever the password.
+// pwAuth signs users in by login and password; "disabled" is refused with an
+// error wrapping auth.ErrInvalidCredentials whatever the password.
 type pwAuth struct {
 	users     map[string]testUser // by login
 	passwords map[string]string   // by login
@@ -54,7 +56,7 @@ func (p pwAuth) Find(_ context.Context, id string) (auth.User, error) {
 			return u, nil
 		}
 	}
-	return nil, errors.New("not found")
+	return nil, auth.ErrUserNotFound
 }
 
 func builtInConfig() Config {
@@ -292,10 +294,7 @@ func throttleSeconds(t *testing.T, msg any) string {
 
 func TestThrottleAfterFiveFailures(t *testing.T) {
 	cfg := builtInConfig()
-	th := auth.NewMemoryThrottle(5, time.Minute)
-	frozen := time.Unix(1_700_000_000, 0)
-	th.SetClock(func() time.Time { return frozen })
-	cfg.Throttle = th
+	cfg.Throttle = auth.NewMemoryThrottle(5, time.Minute)
 	a := newTestAdmin(t, cfg)
 	c := newClient(t, a)
 	failed := "帳號或密碼不正確，請再試一次。"
@@ -309,8 +308,9 @@ func TestThrottleAfterFiveFailures(t *testing.T) {
 		}
 	}
 	// The 6th is refused before checking, even with the right password; the login is case-insensitive.
+	// The window started at the first failure on the real clock: 60 seconds, or 59 on a slow run.
 	errs := c.loginErrors(c.login("ADMIN", "secret"))
-	if s := throttleSeconds(t, errs["username"]); s != "60" {
+	if s := throttleSeconds(t, errs["username"]); s != "60" && s != "59" {
 		t.Errorf("seconds %s", s)
 	}
 	if _, ok := c.session(a).Get("brume.user_id"); ok {
@@ -336,18 +336,25 @@ func TestThrottleAfterFiveFailures(t *testing.T) {
 	}
 }
 
-// recThrottle records keys and is always "too many" after one hit.
-type recThrottle struct{ hits, clears, checks []string }
+// recThrottle records keys and is always "too many" after one hit. A non-nil
+// tooManyErr, hitErr or clearErr is returned by that method.
+type recThrottle struct {
+	hits, clears, checks         []string
+	tooManyErr, hitErr, clearErr error
+}
 
-func (r *recThrottle) TooMany(key string) (bool, time.Duration) {
+func (r *recThrottle) TooMany(_ context.Context, key string) (bool, time.Duration, error) {
 	r.checks = append(r.checks, key)
-	return len(r.hits) > 0, 1500 * time.Millisecond
+	return len(r.hits) > 0, 1500 * time.Millisecond, r.tooManyErr
 }
-func (r *recThrottle) Hit(key string) (int, time.Duration) {
+func (r *recThrottle) Hit(_ context.Context, key string) (int, time.Duration, error) {
 	r.hits = append(r.hits, key)
-	return len(r.hits), time.Second
+	return len(r.hits), time.Second, r.hitErr
 }
-func (r *recThrottle) Clear(key string) { r.clears = append(r.clears, key) }
+func (r *recThrottle) Clear(_ context.Context, key string) error {
+	r.clears = append(r.clears, key)
+	return r.clearErr
+}
 
 func TestCustomThrottleKeyAndSeconds(t *testing.T) {
 	// The login part is sha256(lower(trimmed login)), so every key has a fixed size.
@@ -688,5 +695,157 @@ func TestEmailLoginField(t *testing.T) {
 	cfg.LoginField = &LoginField{Type: "text"}
 	if _, err := New(cfg); err == nil {
 		t.Error("text LoginField without a label accepted")
+	}
+}
+
+// funcAuth is an Authenticator made of two funcs.
+type funcAuth struct {
+	attempt func(ctx context.Context, login, password string) (auth.User, error)
+	find    func(ctx context.Context, id string) (auth.User, error)
+}
+
+func (f funcAuth) Attempt(ctx context.Context, login, password string) (auth.User, error) {
+	return f.attempt(ctx, login, password)
+}
+func (f funcAuth) Find(ctx context.Context, id string) (auth.User, error) { return f.find(ctx, id) }
+
+func want500Page(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	if w.Code != http.StatusInternalServerError {
+		t.Fatalf("got %d %v %s, want 500", w.Code, w.Header(), w.Body)
+	}
+	if pg := envelopePage(t, pageOf(t, w)); pg["type"] != "error" || pg["status"] != 500.0 {
+		t.Errorf("not the 500 page: %v", pg)
+	}
+}
+
+func want500JSON(t *testing.T, w *httptest.ResponseRecorder) {
+	t.Helper()
+	if w.Code != http.StatusInternalServerError || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("got %d %v %s, want a 500 ErrorResponse", w.Code, w.Header(), w.Body)
+	}
+	var body map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	contract.Assert(t, body, "ErrorResponse")
+}
+
+func TestAttemptErrorIs500WithoutThrottleHit(t *testing.T) {
+	var logs strings.Builder
+	th := &recThrottle{}
+	cfg := builtInConfig()
+	cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	cfg.Throttle = th
+	cfg.Auth = funcAuth{
+		attempt: func(context.Context, string, string) (auth.User, error) { return nil, errors.New("db down") },
+		find:    newPwAuth().Find,
+	}
+	a := newTestAdmin(t, cfg)
+	c := newClient(t, a)
+	want500Page(t, c.login("admin", "secret"))
+	j := newClient(t, a)
+	j.get("/admin/login", nil)
+	want500JSON(t, j.do("POST", "/admin/login", `{"username":"admin","password":"secret"}`, map[string]string{"Content-Type": "application/json", "Accept": "application/json"}))
+	if len(th.hits) != 0 || len(th.clears) != 0 {
+		t.Errorf("throttle hits %v clears %v", th.hits, th.clears)
+	}
+	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "db down") {
+		t.Errorf("not logged at Error: %s", logs.String())
+	}
+	if _, ok := c.session(a).Get("brume.user_id"); ok {
+		t.Error("signed in after a failure")
+	}
+}
+
+func TestRefusalsCountTowardsTheThrottle(t *testing.T) {
+	failed := map[string]any{"username": "帳號或密碼不正確，請再試一次。"}
+	for name, attempt := range map[string]func(context.Context, string, string) (auth.User, error){
+		"wrapped ErrInvalidCredentials": func(context.Context, string, string) (auth.User, error) { return nil, errAccountDisabled },
+		"nil user, nil error":           func(context.Context, string, string) (auth.User, error) { return nil, nil },
+		"user without id":               func(context.Context, string, string) (auth.User, error) { return testUser{}, nil },
+	} {
+		th := &recThrottle{}
+		cfg := builtInConfig()
+		cfg.Throttle = th
+		cfg.Auth = funcAuth{attempt: attempt, find: newPwAuth().Find}
+		a := newTestAdmin(t, cfg)
+		c := newClient(t, a)
+		if errs := c.loginErrors(c.login("admin", "secret")); !reflect.DeepEqual(errs, failed) {
+			t.Errorf("%s: %v", name, errs)
+		}
+		if len(th.hits) != 1 {
+			t.Errorf("%s: hits %v", name, th.hits)
+		}
+	}
+}
+
+func TestFindErrors(t *testing.T) {
+	var logs strings.Builder
+	findErr := errors.New("db down")
+	cfg := builtInConfig()
+	cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	cfg.Auth = funcAuth{
+		attempt: newPwAuth().Attempt,
+		find:    func(context.Context, string) (auth.User, error) { return nil, findErr },
+	}
+	a := newTestAdmin(t, cfg)
+	c := newClient(t, a)
+	wantRedirect(t, c.login("admin", "secret"), http.StatusSeeOther, "/admin")
+	// Any Find error but ErrUserNotFound is a 500, not a guest.
+	want500Page(t, c.get("/admin", nil))
+	want500Page(t, c.get("/admin", inertiaHdr))
+	want500JSON(t, c.get("/admin", map[string]string{"Accept": "application/json"}))
+	if !strings.Contains(logs.String(), "level=ERROR") || !strings.Contains(logs.String(), "db down") {
+		t.Errorf("not logged at Error: %s", logs.String())
+	}
+	if _, ok := c.session(a).Get("brume.user_id"); !ok {
+		t.Error("the session was dropped by a Find failure")
+	}
+
+	// ErrUserNotFound (wrapped) and (nil, nil) are guests.
+	for _, err := range []error{fmt.Errorf("deleted: %w", auth.ErrUserNotFound), nil} {
+		findErr = err
+		wantRedirect(t, c.get("/admin", nil), http.StatusFound, "/admin/login")
+	}
+}
+
+func TestThrottleErrorsFailClosed(t *testing.T) {
+	var logs strings.Builder
+	setup := func(th *recThrottle) (*Admin, *int) {
+		var attempts int
+		cfg := builtInConfig()
+		cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+		cfg.Auth = countingAuth{pwAuth: newPwAuth(), attempts: &attempts}
+		cfg.Throttle = th
+		return newTestAdmin(t, cfg), &attempts
+	}
+
+	// TooMany fails: the password is not tried.
+	a, attempts := setup(&recThrottle{tooManyErr: errors.New("redis down")})
+	c := newClient(t, a)
+	want500Page(t, c.login("admin", "secret"))
+	if *attempts != 0 {
+		t.Errorf("Attempt called %d times after a TooMany error", *attempts)
+	}
+	if _, ok := c.session(a).Get("brume.user_id"); ok {
+		t.Error("signed in without the throttle check")
+	}
+
+	// Hit fails: 500 instead of the refusal.
+	a, _ = setup(&recThrottle{hitErr: errors.New("redis down")})
+	c = newClient(t, a)
+	want500Page(t, c.login("admin", "wrong"))
+
+	// Clear fails: logged only, the sign-in goes through.
+	th := &recThrottle{clearErr: errors.New("clear failed")}
+	a, _ = setup(th)
+	c = newClient(t, a)
+	wantRedirect(t, c.login("admin", "secret"), http.StatusSeeOther, "/admin")
+	if _, ok := c.session(a).Get("brume.user_id"); !ok {
+		t.Error("not signed in after a Clear error")
+	}
+	for _, msg := range []string{"redis down", "clear failed"} {
+		if !strings.Contains(logs.String(), msg) {
+			t.Errorf("%q not logged: %s", msg, logs.String())
+		}
 	}
 }

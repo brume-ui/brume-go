@@ -107,10 +107,17 @@ type Authenticator interface {
 }
 ```
 
-- `Attempt` returns `auth.ErrInvalidCredentials` for a wrong login or password. Any other error,
-  such as a disabled account, is logged. The admin sees the same "wrong username or password" text,
-  and the attempt counts towards the throttle.
-- `Find` loads the user for each request. If it returns an error, the request is treated as a guest.
+- `Attempt` refuses a sign-in with an error wrapping `auth.ErrInvalidCredentials`: a wrong login
+  or password, or an account that may not sign in
+  (`fmt.Errorf("%w: account disabled", auth.ErrInvalidCredentials)`). A `nil` user with a `nil`
+  error is a refusal too. The admin sees the same "wrong username or password" text for every
+  refusal, and each one counts towards the throttle.
+- Any other `Attempt` error (the database is down, say) is a failure, not a refusal: Brume logs it
+  at Error and answers the 500 page (a `500` `ErrorResponse` to a JSON client). It doesn't count
+  towards the throttle.
+- `Find` loads the user for each request. An error wrapping `auth.ErrUserNotFound`, or a `nil`
+  user with a `nil` error, makes the request a guest. Any other error is logged and answered with
+  the 500 page.
 - A guest who opens an admin page is sent to the login page and comes back to that page after
   signing in. Only paths inside the prefix are honoured.
 - **Throttling**: after 5 failed attempts for the same login and client IP, the admin waits 60
@@ -213,7 +220,10 @@ workflow's `update-snapshots` dispatch.
   Otherwise every admin shares the proxy's address, and its throttle.
 - **Throttle scope**: the default limiter is in memory, per process. If you run several instances,
   supply a shared one (Redis or your database) through `Config.Throttle`, which implements
-  `auth.Throttle`.
+  `auth.Throttle` (`TooMany`, `Hit` and `Clear`, each taking a `context.Context` and returning an
+  error). A throttle that fails fails closed: an error from `TooMany` or `Hit` is logged and
+  answered with the 500 page, and the password isn't tried after a `TooMany` error. An error from
+  `Clear` is only logged.
 - **Timing**: an `Authenticator` should run a dummy password hash when the login doesn't exist,
   so unknown logins take as long as wrong passwords. Brume adds no padding.
 - **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in
