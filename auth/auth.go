@@ -21,6 +21,8 @@ type User interface {
 // Authenticator backs Brume's built-in login.
 type Authenticator interface {
 	// Attempt returns the user for login and password, or ErrInvalidCredentials.
+	// Any error (a disabled account, say) is shown to the admin exactly like a
+	// wrong password and counts towards the login throttle.
 	Attempt(ctx context.Context, login, password string) (User, error)
 	// Find returns the user with id; any error makes the request a guest.
 	Find(ctx context.Context, id string) (User, error)

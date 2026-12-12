@@ -198,7 +198,7 @@ func TestPrefixBoundaries(t *testing.T) {
 }
 
 func TestAssetsMounted(t *testing.T) {
-	a := newTestAdmin(t, testConfig(nil))
+	a := newTestAdmin(t, testConfig(admin))
 	w := do(a, "GET", "/admin", nil)
 	m := regexp.MustCompile(`src="(/admin/_brume/assets/[^"]+\.js)"`).FindStringSubmatch(w.Body.String())
 	if m == nil {
@@ -397,8 +397,8 @@ func TestPermissionKeyGuardsPage(t *testing.T) {
 	}
 	guest := newTestAdmin(t, testConfig(nil))
 	guest.Page("/open", "Open", func(*http.Request) PageNode { return Dashboard("O") }, PermissionKey("open"))
-	if w := do(guest, "GET", "/admin/open", nil); w.Code != 403 {
-		t.Errorf("guest on a keyed page: %d", w.Code)
+	if w := do(guest, "GET", "/admin/open", nil); w.Code != 302 || w.Header().Get("Location") != "/login" {
+		t.Errorf("guest on a keyed page: %d, want the login redirect", w.Code)
 	}
 }
 

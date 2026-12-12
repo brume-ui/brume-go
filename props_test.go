@@ -21,7 +21,7 @@ func TestSharedPropsMatchSchema(t *testing.T) {
 	app := b["app"].(map[string]any)
 	wantApp := map[string]any{
 		"name": "Brume", "logo": nil, "locale": "zh-TW", "locales": []any{"zh-TW", "en", "zh-CN"},
-		"homeUrl": "/admin", "logoutUrl": "/admin/logout",
+		"homeUrl": "/admin", "logoutUrl": "",
 		"layout": map[string]any{"menuPosition": "side", "accent": "#0e7490", "sidebarCollapsible": true, "breadcrumbs": true},
 	}
 	if !reflect.DeepEqual(app, wantApp) {
@@ -38,12 +38,13 @@ func TestSharedPropsMatchSchema(t *testing.T) {
 		t.Errorf("errors %v", p.Props["errors"])
 	}
 
-	// Config values reach the props; a guest has no user and no menu.
+	// Config values reach the props; a guest (on the built-in login page) has
+	// no user and no menu, and built-in mode signs out at <prefix>/logout.
 	f := false
-	cfg := testConfig(nil)
+	cfg := builtInConfig()
 	cfg.AppName, cfg.LogoURL, cfg.Accent, cfg.MenuPosition, cfg.Breadcrumbs, cfg.Prefix = "Ops", "/logo.png", "#112233", "top", &f, "/ops/"
 	g := newTestAdmin(t, cfg)
-	gb := brumeProps(t, pageOf(t, do(g, "GET", "/ops", inertiaHdr)))
+	gb := brumeProps(t, pageOf(t, do(g, "GET", "/ops/login", inertiaHdr)))
 	contract.Assert(t, map[string]any{"brume": gb}, "SharedProps")
 	gapp := gb["app"].(map[string]any)
 	if gapp["name"] != "Ops" || gapp["logo"] != "/logo.png" || gapp["homeUrl"] != "/ops" || gapp["logoutUrl"] != "/ops/logout" {
@@ -64,9 +65,9 @@ func TestBuiltInModeResolvesUserFromSession(t *testing.T) {
 		seen, _ = auth.UserFrom(r.Context())
 		return Dashboard("who")
 	})
-	// No session: guest.
-	if b := brumeProps(t, pageOf(t, do(a, "GET", "/admin/who", inertiaHdr))); b["auth"].(map[string]any)["user"] != nil || seen != nil {
-		t.Fatalf("expected guest, got %v", b["auth"])
+	// No session: a guest, sent to the login.
+	if w := do(a, "GET", "/admin/who", inertiaHdr); w.Code != 302 || w.Header().Get("Location") != "/admin/login" || seen != nil {
+		t.Fatalf("expected the login redirect, got %d %v", w.Code, w.Header())
 	}
 	// A session holding brume.user_id.
 	sess := a.store.Load(httptest.NewRequest("GET", "/", nil))
@@ -97,8 +98,8 @@ func TestBuiltInModeResolvesUserFromSession(t *testing.T) {
 	}
 	w = httptest.NewRecorder()
 	a.ServeHTTP(w, r)
-	if b := brumeProps(t, pageOf(t, w)); b["auth"].(map[string]any)["user"] != nil {
-		t.Errorf("unknown id should be a guest: %v", b["auth"])
+	if w.Code != 302 || w.Header().Get("Location") != "/admin/login" {
+		t.Errorf("unknown id should be a guest: %d %v", w.Code, w.Header())
 	}
 }
 

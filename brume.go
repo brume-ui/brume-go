@@ -40,6 +40,17 @@ type Config struct {
 	Auth        auth.Authenticator
 	CurrentUser func(*http.Request) (auth.User, bool)
 	LoginURL    string
+	// LogoutURL is the host's sign-out address, sent as logoutUrl in
+	// host-owned mode ("" when unset). Built-in mode uses <prefix>/logout.
+	LogoutURL string
+
+	// LoginField changes the login page's first field (built-in mode), e.g.
+	// &LoginField{Type: "email"} for email logins. nil keeps the UI's 帳號 field.
+	LoginField *LoginField
+	// Throttle limits failed logins (built-in mode). Default: in-memory, 5
+	// failures per login and IP every 60 seconds. Use a shared one when
+	// running several instances.
+	Throttle auth.Throttle
 
 	Authorizer auth.Authorizer // default auth.AllowAll
 	CSPNonce   func(*http.Request) string
@@ -54,6 +65,7 @@ type Admin struct {
 	prefix     string // "" or "/admin" (no trailing slash)
 	locales    []string
 	authorizer auth.Authorizer
+	throttle   auth.Throttle
 	logger     *slog.Logger
 	store      *session.Store
 	assets     http.Handler
@@ -136,6 +148,14 @@ func New(cfg Config) (*Admin, error) {
 	if !slices.Contains(cfg.Locales, cfg.Locale) {
 		return nil, fmt.Errorf("brume: Locale %q is not in Locales", cfg.Locale)
 	}
+	if f := cfg.LoginField; f != nil {
+		switch {
+		case f.Type != "" && f.Type != "text" && f.Type != "email":
+			return nil, fmt.Errorf("brume: LoginField.Type %q is not text or email", f.Type)
+		case f.Type != "email" && f.Label == "":
+			return nil, errors.New("brume: LoginField needs a Label unless Type is email")
+		}
+	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
 	}
@@ -169,6 +189,9 @@ func New(cfg Config) (*Admin, error) {
 	}
 	if a.authorizer == nil {
 		a.authorizer = auth.AllowAll
+	}
+	if a.throttle = cfg.Throttle; a.throttle == nil {
+		a.throttle = auth.NewMemoryThrottle(loginMaxAttempts, loginDecay)
 	}
 	a.routes["/"] = &route{build: a.defaultHome}
 	return a, nil
@@ -349,6 +372,9 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	}
 
 	rest = normalizeURI(rest)
+	if a.authenticate(w, r, rest) {
+		return
+	}
 	a.mu.RLock()
 	rt := a.routes[rest]
 	a.mu.RUnlock()
@@ -371,18 +397,21 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 // Render answers node as the brume/page Inertia component with the shared
 // props. A page that cannot be JSON-encoded is logged and replaced by the 500 page.
 func (a *Admin) Render(w http.ResponseWriter, r *http.Request, node PageNode, status int) {
-	st := a.state(r)
 	envelope := map[string]any{"schemaVersion": SchemaVersion, "page": node}
 	if _, err := json.Marshal(envelope); err != nil {
 		a.logger.Error("brume: encode page", "err", err, "path", r.URL.Path)
 		envelope["page"] = a.ServerErrorPage(r)
 		status = http.StatusInternalServerError
 	}
-	props := map[string]any{
-		"envelope": envelope,
-		"brume":    func() any { return a.sharedProps(r, st) },
-		"errors":   inertia.Always{Value: validationErrors(st.sess)},
-	}
+	a.renderComponent(w, r, componentName, map[string]any{"envelope": envelope}, status)
+}
+
+// renderComponent answers an Inertia component with props plus the shared
+// "brume" and "errors" props.
+func (a *Admin) renderComponent(w http.ResponseWriter, r *http.Request, component string, props map[string]any, status int) {
+	st := a.state(r)
+	props["brume"] = func() any { return a.sharedProps(r, st) }
+	props["errors"] = inertia.Always{Value: validationErrors(st.sess)}
 	var nonce string
 	if a.cfg.CSPNonce != nil && !st.degraded {
 		nonce = a.cfg.CSPNonce(r)
@@ -392,7 +421,7 @@ func (a *Admin) Render(w http.ResponseWriter, r *http.Request, node PageNode, st
 		a.logger.Error("brume: asset tags", "err", err)
 	}
 	inertia.Render(w, r,
-		inertia.Page{Component: componentName, Props: props, URL: r.URL.RequestURI(), Version: assets.Version()},
+		inertia.Page{Component: component, Props: props, URL: r.URL.RequestURI(), Version: assets.Version()},
 		inertia.Shell{Lang: toFrontend(st.locale), Accent: a.cfg.Accent, Title: a.cfg.AppName, AssetTags: tags, Nonce: nonce},
 		status)
 }

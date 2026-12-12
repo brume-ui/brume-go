@@ -37,7 +37,7 @@ func (a *Admin) sharedProps(r *http.Request, st *reqState) map[string]any {
 			"locale":    toFrontend(st.locale),
 			"locales":   locales,
 			"homeUrl":   a.homeURL(),
-			"logoutUrl": a.url("/logout"),
+			"logoutUrl": a.logoutURL(),
 			"layout": map[string]any{
 				"menuPosition":       a.cfg.MenuPosition,
 				"accent":             a.cfg.Accent,
