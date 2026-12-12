@@ -22,3 +22,25 @@ jobs:
           install-go: false
           cache-key: ${{ matrix.go-version }}
       - run: go test -race ./...
+
+  frontend-dist:
+    name: frontend dist
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: frontend/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - run: pnpm --dir frontend install --frozen-lockfile
+      - run: pnpm --dir frontend test
+      - run: pnpm --dir frontend build
+      - run: node frontend/scripts/check-dist.mjs
+      # dist/ is committed and embedded: a stale build fails here.
+      - run: git diff --exit-code -- dist
+      - run: test -z "$(git status --porcelain -- dist)"
