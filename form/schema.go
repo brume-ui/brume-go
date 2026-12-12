@@ -223,7 +223,11 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool) (*obj, 
 	for _, k := range fld.schema.keys {
 		v := fld.schema.vals[k]
 		if k == "showWhen" {
-			v = *fld.effectiveShowWhen()
+			c := fld.effectiveShowWhen()
+			if c == nil { // ShowWhen(All()): always shown, no key
+				continue
+			}
+			v = *c
 		}
 		o.set(k, v)
 	}

@@ -1,0 +1,798 @@
+package form
+
+import (
+	"context"
+	"errors"
+	"math"
+	"net"
+	"net/mail"
+	"reflect"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/phpval"
+	"github.com/brume-ui/brume-go/page"
+	"github.com/brume-ui/brume-go/source"
+)
+
+// Validate checks the submitted values against the form's fields, as brume-laravel's
+// FormValidator (B§1) with the host middleware's trimming and blank-to-null applied first
+// (ruling G3-R5). It returns the clean values by field path: only the declared, editable and
+// active fields that were submitted, as submitted (Fill turns them into columns). Undeclared keys,
+// display, read-only and disabled fields, and fields whose showWhen is false are dropped without
+// an error.
+//
+// A refusal is a *page.ValidationError: every failing message per key (the field path, "tags.1",
+// "period.end"), in rule order, the field's label as :attribute. Any other error is a lookup of
+// Unique that failed. A declaration mistake panics.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
+// These may change before v0.2.
+func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
+	r := f.root()
+	r.check(false)
+	vd := &validation{
+		ctx: ctx, env: env, form: r, rec: r.record,
+		values:      Normalize(values),
+		byPath:      map[string]*Field{},
+		controllers: map[string]bool{},
+		active:      map[*Field]bool{},
+		evaluated:   map[*Field]any{},
+		errs:        &errorList{msgs: map[string][]string{}},
+	}
+	if vd.values == nil {
+		vd.values = map[string]any{}
+	}
+	for _, fld := range r.fields {
+		vd.byPath[fld.path()] = fld
+		if c := fld.effectiveShowWhen(); c != nil {
+			for _, p := range c.paths() {
+				vd.controllers[p] = true
+			}
+		}
+	}
+	if err := vd.findInvalidControllers(); err != nil {
+		return nil, err
+	}
+	var plain, items []ruleSet
+	for _, fld := range r.fields {
+		active, err := vd.isActive(fld)
+		if err != nil {
+			return nil, err
+		}
+		if !active {
+			continue
+		}
+		p, i := vd.ruleSets(fld)
+		plain, items = append(plain, p...), append(items, i...)
+	}
+	// Laravel expands a path.* rule into one rule per item after every other rule.
+	for _, rs := range append(plain, items...) {
+		msgs, err := vd.check(rs, true)
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range msgs {
+			vd.errs.add(rs.key, m)
+		}
+	}
+	vd.afterChecks()
+	if len(vd.errs.order) > 0 {
+		return nil, vd.errs.result()
+	}
+
+	clean := map[string]any{}
+	for _, fld := range r.fields {
+		if !vd.active[fld] {
+			continue
+		}
+		if v, ok := lookup(vd.values, fld.path()); ok {
+			dataSet(clean, fld.path(), v)
+		}
+	}
+	return clean, nil
+}
+
+type validation struct {
+	ctx         context.Context
+	env         Env
+	form        *Form
+	rec         source.Record
+	values      map[string]any // the normalized submitted values
+	byPath      map[string]*Field
+	controllers map[string]bool // the paths some showWhen reads
+	invalid     map[string]bool // controllers whose own rules refuse their submitted value
+	active      map[*Field]bool
+	evaluated   map[*Field]any
+	errs        *errorList
+}
+
+// ruleSet is the rules of one error key.
+type ruleSet struct {
+	key      string
+	fld      *Field
+	rules    []ruleSpec
+	nullable bool
+}
+
+// serverRules are the field's rules on its own path, in Laravel's order: the implied rules (the
+// same list the client rules come from), the host's Rules, unique, then the strict-bool check a
+// switch gets when a condition reads it (Field::serverRules, FormValidator).
+func (vd *validation) serverRules(fld *Field, withUnique bool) []ruleSpec {
+	rules := fld.impliedRules()
+	for i := range fld.rules {
+		rules = append(rules, ruleSpec{"host", []string{strconv.Itoa(i)}})
+	}
+	if fld.unique && withUnique {
+		rules = append(rules, ruleSpec{name: "unique"})
+	}
+	if fld.typ == "switch" && vd.controllers[fld.path()] {
+		rules = append(rules, ruleSpec{name: "strictBool"})
+	}
+	return rules
+}
+
+// ruleSets are an active field's rule sets: its path and a range's bounds, then one per submitted
+// item of a multi-value field.
+func (vd *validation) ruleSets(fld *Field) (plain, items []ruleSet) {
+	path := fld.path()
+	plain = append(plain, ruleSet{path, fld, vd.serverRules(fld, true), true})
+	switch fld.typ {
+	case "multipleSelect", "checkbox", "tags":
+		itemRules := []ruleSpec{{name: "string"}}
+		if fld.typ != "tags" && fld.schema.has("options") {
+			itemRules = append(itemRules, ruleSpec{"in", fld.optionValues()})
+		}
+		if fld.typ == "tags" && fld.maxLength != nil {
+			itemRules = append(itemRules, ruleSpec{"max", []string{strconv.Itoa(*fld.maxLength)}})
+		}
+		v, _ := lookup(vd.values, path)
+		for _, k := range itemKeys(v) {
+			items = append(items, ruleSet{path + "." + k, fld, itemRules, false})
+		}
+	case "dateRange", "datetimeRange":
+		format := dateFormat
+		if fld.typ == "datetimeRange" {
+			format = datetimeFormat
+		}
+		bound := []ruleSpec{{"date_format", []string{format}}}
+		end := slices.Clone(bound)
+		if start, _ := lookup(vd.values, path+".start"); start != nil {
+			end = append(end, ruleSpec{"after_or_equal", []string{path + ".start"}})
+		}
+		plain = append(plain, ruleSet{path + ".start", fld, bound, true}, ruleSet{path + ".end", fld, end, true})
+	}
+	return plain, items
+}
+
+// itemKeys are the keys of a submitted list (indexes) or object (sorted names); none otherwise.
+func itemKeys(v any) []string {
+	var keys []string
+	switch x := v.(type) {
+	case []any:
+		for i := range x {
+			keys = append(keys, strconv.Itoa(i))
+		}
+	case map[string]any:
+		for k := range x {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+	}
+	return keys
+}
+
+// check is every message rs's rules give the value at rs.key, in order. As Laravel's validator, a
+// rule other than required skips an absent value, a blank string and (when nullable) nil, and
+// nothing runs after required fails. withUnique false skips the unique lookup.
+func (vd *validation) check(rs ruleSet, withUnique bool) ([]string, error) {
+	v, present := lookup(vd.values, rs.key)
+	kind := sizeKind(rs.rules)
+	var msgs []string
+	for _, r := range rs.rules {
+		if r.name != "required" {
+			if s, ok := v.(string); !present || ok && strings.Trim(s, " \t\n\r\x00\x0b") == "" || v == nil && rs.nullable {
+				continue
+			}
+		}
+		if r.name == "unique" && !withUnique {
+			continue
+		}
+		msg, err := vd.rule(rs, r, v, present, kind)
+		if err != nil {
+			return nil, err
+		}
+		if msg != "" {
+			msgs = append(msgs, msg)
+			if r.name == "required" {
+				break
+			}
+		}
+	}
+	return msgs, nil
+}
+
+// rule is the message rule r gives v, "" when v passes.
+func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind string) (string, error) {
+	fld, locale := rs.fld, vd.env.Locale
+	fail := func(params map[string]string) (string, error) {
+		return fld.message(locale, r.name, kind, params), nil
+	}
+	ok := true
+	switch r.name {
+	case "required":
+		ok = present && !phpval.Blank(v)
+	case "string":
+		_, ok = v.(string)
+	case "numeric":
+		ok = phpval.Numeric(v)
+	case "integer":
+		ok = isScalar(v) && phpval.Integer(v)
+	case "boolean":
+		ok = phpval.Boolean(v)
+	case "email":
+		s, isString := v.(string)
+		ok = isString && validEmail(s)
+	case "url":
+		s, isString := v.(string)
+		ok = isString && validURL(s)
+	case "in":
+		ok = isScalar(v) && slices.ContainsFunc(r.params, func(p string) bool { return looseEqual(phpval.String(v), p) })
+	case "array":
+		ok = isArray(v) && arrayKeysIn(v, r.params)
+	case "list":
+		ok = isList(v)
+	case "date_format":
+		s, isString := stringOrNumber(v)
+		ok = isString && dateMatches(r.params[0], s)
+		if !ok {
+			return fail(map[string]string{"format": r.params[0]})
+		}
+	case "after_or_equal":
+		ok = vd.afterOrEqual(rs, r.params[0], v)
+		if !ok {
+			return fail(map[string]string{"date": fld.label})
+		}
+	case "min", "max":
+		limit, _ := strconv.ParseFloat(r.params[0], 64)
+		n := size(v, kind == "numeric")
+		ok = r.name == "min" && n >= limit || r.name == "max" && n <= limit
+		if !ok {
+			return fail(map[string]string{r.name: r.params[0]})
+		}
+	case "regex":
+		s, isString := stringOrNumber(v)
+		if (fld.typ == "decimal" || fld.typ == "currency") && r.params[0] == fld.strictPattern() {
+			d, _ := fld.schema.get("decimals")
+			ok = isString && strictDecimal(s, d.(int))
+		} else {
+			ok = isString && fld.pattern.MatchString(s)
+		}
+	case "host":
+		i, _ := strconv.Atoi(r.params[0])
+		return fld.rules[i](locale, fld.label, v), nil
+	case "unique":
+		return vd.unique(fld, v)
+	case "strictBool":
+		if _, isBool := v.(bool); !isBool {
+			return i18n.T(locale, "validation.boolean", map[string]string{"attribute": fld.label}), nil
+		}
+	default:
+		panic("brume: unknown form rule " + r.name)
+	}
+	if ok {
+		return "", nil
+	}
+	return fail(nil)
+}
+
+// unique refuses v when another record of the form's source has it in the field's column: a
+// Query on Env.Source for column = v, without the edited record's key, NoCount, Limit 1.
+func (vd *validation) unique(fld *Field, v any) (string, error) {
+	src := vd.env.Source
+	if src == nil {
+		return "", errors.New("brume: Unique needs the form's Env.Source (field " + fld.path() + ")")
+	}
+	q := source.Query{Conditions: []source.Condition{{Field: fld.columnName(), Op: source.Eq, Value: v}}, Limit: 1, NoCount: true}
+	if vd.rec != nil {
+		key := src.Key().Field
+		q.Conditions = append(q.Conditions, source.Condition{Field: key, Op: source.Ne, Value: vd.rec[key]})
+	}
+	res, err := src.Query(vd.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	if len(res.Rows) > 0 {
+		return fld.message(vd.env.Locale, "unique", "string", nil), nil
+	}
+	return "", nil
+}
+
+// afterOrEqual is Laravel's after_or_equal:<other> with a date_format rule: both dates read with
+// the format (or, failing that, a common date layout), the other one passing when it is null.
+func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
+	s, ok := v.(string)
+	if !ok {
+		return false
+	}
+	layout := goLayout(dateFormat)
+	if rs.fld.typ == "datetimeRange" {
+		layout = goLayout(datetimeFormat)
+	}
+	first, okFirst := parseDate(layout, s)
+	second, okSecond := parseDate(layout, other)
+	if !okSecond {
+		ov, _ := lookup(vd.values, other)
+		if ov == nil {
+			return true
+		}
+		os, isString := ov.(string)
+		if !isString {
+			return false
+		}
+		second, okSecond = parseDate(layout, os)
+	}
+	return okFirst && okSecond && !first.Before(second)
+}
+
+// afterChecks are the validator's after hooks, in order: a multi-value field must be a list of
+// strings ("array"), then each choice must be a declared option, exactly ("in").
+func (vd *validation) afterChecks() {
+	locale := vd.env.Locale
+	for _, fld := range vd.form.fields {
+		if !vd.active[fld] || !slices.Contains([]string{"multipleSelect", "checkbox", "tags"}, fld.typ) {
+			continue
+		}
+		v, _ := lookup(vd.values, fld.path())
+		if ok, _ := canonical(fld, v); !ok {
+			vd.errs.add(fld.path(), fld.message(locale, "array", "array", nil))
+		}
+	}
+	for _, fld := range vd.form.fields {
+		if !vd.active[fld] || !slices.Contains([]string{"multipleSelect", "checkbox"}, fld.typ) || !fld.schema.has("options") {
+			continue
+		}
+		v, _ := lookup(vd.values, fld.path())
+		options := fld.optionValues()
+		for _, k := range itemKeys(v) {
+			key := fld.path() + "." + k
+			item, _ := lookup(vd.values, key)
+			s, isString := item.(string)
+			if !vd.errs.has(key) && (!isString || !slices.Contains(options, s)) {
+				vd.errs.add(key, fld.message(locale, "in", "string", nil))
+			}
+		}
+	}
+}
+
+// findInvalidControllers marks the condition controllers whose own rules refuse their submitted
+// value: a condition reading one holds (fail-open).
+func (vd *validation) findInvalidControllers() error {
+	vd.invalid = map[string]bool{}
+	for path := range vd.controllers {
+		fld := vd.byPath[path]
+		if fld == nil || !fld.isEditable(vd.rec) {
+			continue
+		}
+		if _, present := lookup(vd.values, path); !present {
+			continue
+		}
+		msgs, err := vd.check(ruleSet{path, fld, vd.serverRules(fld, false), true}, false)
+		if err != nil {
+			return err
+		}
+		vd.invalid[path] = len(msgs) > 0
+	}
+	return nil
+}
+
+// isActive reports whether fld takes its submitted value: editable, and its showWhen holds
+// (A§6.3).
+func (vd *validation) isActive(fld *Field) (bool, error) {
+	if active, ok := vd.active[fld]; ok {
+		return active, nil
+	}
+	active := fld.isEditable(vd.rec)
+	if c := fld.effectiveShowWhen(); active && c != nil {
+		var err error
+		active, err = vd.holds(*c)
+		if err != nil {
+			return false, err
+		}
+	}
+	vd.active[fld] = active
+	return active, nil
+}
+
+// value is what a condition reads for fld: its submitted value when it is editable, active and
+// submitted, else its stored value (its default on create).
+func (vd *validation) value(fld *Field) (any, error) {
+	if v, ok := vd.evaluated[fld]; ok {
+		return v, nil
+	}
+	active, err := vd.isActive(fld)
+	if err != nil {
+		return nil, err
+	}
+	v, present := lookup(vd.values, fld.path())
+	if !active || !present {
+		if v, err = fld.valueFor(vd.rec); err != nil {
+			return nil, err
+		}
+	}
+	vd.evaluated[fld] = v
+	return v, nil
+}
+
+// holds evaluates c (Conditions::evaluate). It holds when any controller it reads has a value of
+// the wrong shape for its type or refuses its own rules.
+func (vd *validation) holds(c Condition) (bool, error) {
+	values := map[string]any{}
+	for _, p := range c.paths() {
+		fld := vd.byPath[p]
+		v, err := vd.value(fld)
+		if err != nil {
+			return false, err
+		}
+		if ok, _ := canonical(fld, v); !ok || vd.invalid[p] {
+			return true, nil
+		}
+		values[p] = v
+	}
+	return vd.eval(c, values), nil
+}
+
+func (vd *validation) eval(c Condition, values map[string]any) bool {
+	switch c.op {
+	case "all":
+		for _, sub := range c.conditions {
+			if !vd.eval(sub, values) {
+				return false
+			}
+		}
+		return true
+	case "any":
+		for _, sub := range c.conditions {
+			if vd.eval(sub, values) {
+				return true
+			}
+		}
+		return false
+	case "not":
+		return !vd.eval(*c.condition, values)
+	}
+	fld, raw := vd.byPath[c.field.path], values[c.field.path]
+	if c.op == "empty" {
+		return raw == nil || raw == "" || isArray(raw) && reflect.ValueOf(raw).Len() == 0
+	}
+	_, v := canonical(fld, raw)
+	operand := func(o any) any {
+		if s, ok := o.(string); ok && (fld.typ == "decimal" || fld.typ == "currency") {
+			if _, cv := canonical(fld, s); cv != nil {
+				return cv
+			}
+		}
+		return o
+	}
+	switch c.op {
+	case "in":
+		return slices.ContainsFunc(c.values, func(o any) bool { return strictEqual(v, operand(o)) })
+	case "eq":
+		return strictEqual(v, operand(c.value))
+	}
+	return !strictEqual(v, operand(c.value)) // ne
+}
+
+// canonical is Conditions::canonical: whether v has the shape fld's type needs, and v as compared
+// (a decimal's canonical string, a number's number).
+func canonical(fld *Field, v any) (bool, any) {
+	if v == nil || v == "" {
+		return true, v
+	}
+	switch fld.typ {
+	case "decimal", "currency":
+		s, ok := v.(string)
+		d, _ := fld.schema.get("decimals")
+		if !ok || !strictDecimal(s, d.(int)) {
+			return false, nil
+		}
+		return true, phpval.CanonicalDecimal(s, d.(int))
+	case "number":
+		if _, isBool := v.(bool); isBool || !isNumericValue(v) {
+			return false, v
+		}
+		return true, numberValue(v)
+	case "switch":
+		_, ok := v.(bool)
+		return ok, v
+	case "multipleSelect", "checkbox", "tags":
+		switch x := v.(type) {
+		case []string:
+			return true, v
+		case []any:
+			for _, item := range x {
+				if _, ok := item.(string); !ok {
+					return false, v
+				}
+			}
+			return true, v
+		case map[string]any:
+			return len(x) == 0, v
+		}
+		return false, v
+	case "text", "textarea", "email", "url", "password", "select", "radio", "date", "datetime":
+		_, ok := v.(string)
+		return ok, v
+	}
+	return true, v
+}
+
+// isNumericValue is is_numeric with a finite value.
+func isNumericValue(v any) bool {
+	switch n := numberValue(v).(type) {
+	case nil:
+		return false
+	case float64:
+		return !math.IsInf(n, 0) && !math.IsNaN(n)
+	}
+	return true
+}
+
+// strictEqual is PHP's === with ints and floats compared by value.
+func strictEqual(a, b any) bool {
+	if x, ok := asNumber(a); ok {
+		y, ok := asNumber(b)
+		return ok && x == y
+	}
+	if isArray(a) || isArray(b) {
+		return false
+	}
+	if _, ok := asNumber(b); ok {
+		return false
+	}
+	return a == b
+}
+
+// asNumber is a Go number (not a bool or string) as a float64.
+func asNumber(v any) (float64, bool) {
+	switch v.(type) {
+	case bool, string, nil:
+		return 0, false
+	}
+	switch n := numberValue(v).(type) {
+	case int64:
+		return float64(n), true
+	case uint64:
+		return float64(n), true
+	case float64:
+		return n, true
+	}
+	return 0, false
+}
+
+// strictDecimal is the strict decimal pattern ^[+-]?[0-9]+(?:\.[0-9]{0,d})?$(?![\s\S]) as code
+// (Go's regexp has no lookahead): ASCII digits, an optional sign and point, at most d fraction
+// digits, nothing after ("12." passes, a trailing newline does not).
+func strictDecimal(s string, d int) bool {
+	i := 0
+	if i < len(s) && (s[i] == '+' || s[i] == '-') {
+		i++
+	}
+	start := i
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	if i == start {
+		return false
+	}
+	if i == len(s) {
+		return true
+	}
+	if s[i] != '.' {
+		return false
+	}
+	i++
+	n := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+		n++
+	}
+	return i == len(s) && n <= d
+}
+
+func isScalar(v any) bool { return !isArray(v) }
+
+// isArray is PHP's is_array of a decoded JSON value: a list or an object.
+func isArray(v any) bool {
+	switch v.(type) {
+	case []any, []string, map[string]any:
+		return true
+	}
+	return false
+}
+
+// isList is array_is_list: a list, or an empty object (PHP's []).
+func isList(v any) bool {
+	switch x := v.(type) {
+	case []any, []string:
+		return true
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
+}
+
+// arrayKeysIn is the array rule's parameters: v has no key outside keys (none when keys is empty).
+func arrayKeysIn(v any, keys []string) bool {
+	if len(keys) == 0 {
+		return true
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		for k := range x {
+			if !slices.Contains(keys, k) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		return len(x) == 0
+	}
+	return false
+}
+
+// stringOrNumber is the string a regex or date_format rule reads: a string, or a number's string
+// form; false for anything else.
+func stringOrNumber(v any) (string, bool) {
+	switch v.(type) {
+	case string, int64, float64:
+		return phpval.String(v), true
+	}
+	return "", false
+}
+
+// looseEqual is PHP 8's == between two strings: equal, or both numeric and equal as numbers.
+func looseEqual(a, b string) bool {
+	if a == b {
+		return true
+	}
+	if !phpval.Numeric(a) || !phpval.Numeric(b) {
+		return false
+	}
+	x, errA := strconv.ParseFloat(strings.TrimSpace(a), 64)
+	y, errB := strconv.ParseFloat(strings.TrimSpace(b), 64)
+	return errA == nil && errB == nil && x == y
+}
+
+// size is what min and max compare: the number when the rules are numeric and v is numeric, the
+// item count of a list or object, else the length in characters.
+func size(v any, numeric bool) float64 {
+	if numeric && phpval.Numeric(v) {
+		switch x := v.(type) {
+		case int64:
+			return float64(x)
+		case float64:
+			return x
+		case string:
+			f, _ := strconv.ParseFloat(strings.TrimSpace(x), 64)
+			return f
+		}
+	}
+	if isArray(v) {
+		return float64(reflect.ValueOf(v).Len())
+	}
+	return float64(utf8.RuneCountInString(phpval.String(v)))
+}
+
+// goLayout is the Go layout of a date_format parameter.
+func goLayout(format string) string {
+	if format == datetimeFormat {
+		return "2006-01-02T15:04"
+	}
+	return "2006-01-02"
+}
+
+// dateMatches is the date_format rule: s reads in the format and prints back the same.
+func dateMatches(format, s string) bool {
+	layout := goLayout(format)
+	t, err := time.Parse(layout, s)
+	return err == nil && t.Format(layout) == s
+}
+
+// lenientLayouts stand in for PHP's date_create when a date does not read in its format.
+var lenientLayouts = []string{"2006-01-02", "2006-01-02T15:04", "2006-01-02 15:04", "2006-01-02T15:04:05", "2006-01-02 15:04:05", "2006/01/02", time.RFC3339}
+
+func parseDate(layout, s string) (time.Time, bool) {
+	for _, l := range append([]string{layout}, lenientLayouts...) {
+		if t, err := time.Parse(l, s); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
+}
+
+// validEmail stands in for Laravel's default email rule (RFC validation): one address, without a
+// display name or line breaks.
+func validEmail(s string) bool {
+	if strings.ContainsAny(s, "\r\n") {
+		return false
+	}
+	a, err := mail.ParseAddress(s)
+	return err == nil && a.Name == "" && a.Address == s
+}
+
+// urlPattern is Laravel's Str::isUrl pattern with the protocols http and https (possessive
+// quantifiers made greedy: their classes cannot overlap what follows). An IPv6 host is checked
+// with net.ParseIP.
+var urlPattern = regexp.MustCompile(`(?i)^(?:http|https)://` +
+	`(?:(?:(?:[_.\pL\pN-]|%[0-9A-Fa-f]{2})+:)?(?:(?:[_.\pL\pN-]|%[0-9A-Fa-f]{2})+)@)?` +
+	`(?:(?:(?:(?:[\pL\pN\pS\pM\-_]+\.)+(?:xn--[a-z0-9-]+|[\pL\pN\pM]+))|[a-z0-9\-_]+)\.?|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}|\[([0-9a-f:.]+)\])` +
+	`(?::[0-9]+)?` +
+	`(?:/(?:[\pL\pN\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})*)*` +
+	`(?:\?(?:[\pL\pN\-._~!$&'\[\]()*+,;=:@/?]|%[0-9A-Fa-f]{2})*)?` +
+	`(?:#(?:[\pL\pN\-._~!$&'()*+,;=:@/?]|%[0-9A-Fa-f]{2})*)?$`)
+
+func validURL(s string) bool {
+	m := urlPattern.FindStringSubmatch(s)
+	if m == nil {
+		return false
+	}
+	return m[1] == "" || strings.Contains(m[1], ":") && net.ParseIP(m[1]) != nil
+}
+
+// lookup reads a dotted path through objects and lists; ok is false when it is absent.
+func lookup(root map[string]any, path string) (any, bool) {
+	var cur any = root
+	for _, seg := range strings.Split(path, ".") {
+		switch x := cur.(type) {
+		case map[string]any:
+			v, ok := x[seg]
+			if !ok {
+				return nil, false
+			}
+			cur = v
+		case []any:
+			i, err := strconv.Atoi(seg)
+			if err != nil || i < 0 || i >= len(x) || !isDigits(seg) {
+				return nil, false
+			}
+			cur = x[i]
+		default:
+			return nil, false
+		}
+	}
+	return cur, true
+}
+
+// errorList collects messages per key in the order the keys first fail; a key keeps a message
+// once (Laravel's MessageBag).
+type errorList struct {
+	order []string
+	msgs  map[string][]string
+}
+
+func (e *errorList) add(key, msg string) {
+	if _, ok := e.msgs[key]; !ok {
+		e.order = append(e.order, key)
+	}
+	if !slices.Contains(e.msgs[key], msg) {
+		e.msgs[key] = append(e.msgs[key], msg)
+	}
+}
+
+func (e *errorList) has(key string) bool { return len(e.msgs[key]) > 0 }
+
+func (e *errorList) result() *page.ValidationError {
+	v := &page.ValidationError{}
+	for _, k := range e.order {
+		for _, m := range e.msgs[k] {
+			v.Add(k, m)
+		}
+	}
+	return v
+}

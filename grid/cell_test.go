@@ -681,3 +681,50 @@ func TestEditorPanicsOnPrimaryOrKey(t *testing.T) {
 		t.Errorf("zero editor %v", e)
 	}
 }
+
+func TestEditorNullable(t *testing.T) {
+	type tc struct {
+		editor Editor
+		rules  []Rule
+		value  string // raw JSON
+		saved  any
+		errs   []string
+	}
+	cases := []tc{
+		{NumberEditor(ptr(1), nil, nil), []Rule{Nullable}, `""`, nil, nil},
+		{NumberEditor(ptr(1), nil, nil), []Rule{Nullable}, `null`, nil, nil},
+		{NumberEditor(ptr(1), nil, nil), []Rule{Nullable}, `"abc"`, nil, []string{"The Field field must be a number."}},
+		{NumberEditor(ptr(1), nil, nil), []Rule{Nullable}, `"0"`, nil, []string{"The Field field must be at least 1."}},
+		{NumberEditor(ptr(1), nil, nil), []Rule{Nullable}, `"5"`, "5", nil},
+		{SelectEditor(Option{Value: "a", Label: "A"}), []Rule{Nullable}, `"  "`, nil, nil},
+		{DateEditor(false), []Rule{Nullable}, `""`, nil, nil},
+		{TextEditor(3), []Rule{Nullable}, `"   "`, nil, nil},
+		{TextEditor(3), []Rule{Nullable}, `"abcd"`, nil, []string{"The Field field must not be greater than 3 characters."}},
+		// Required is implicit: it still refuses a blank value, and other rules are skipped.
+		{CurrencyEditor("", 0), []Rule{Nullable, Required, func(string, string, any) string { return "host" }}, `""`, nil, []string{"The Field field is required."}},
+		{CurrencyEditor("", 0), []Rule{func(string, string, any) string { return "host" }, Nullable}, `null`, nil, nil},
+	}
+	for i, c := range cases {
+		src := cellRows()
+		g := New("Cells").Source(src)
+		g.Column("v", "Field").Editable(c.editor, c.rules...)
+		code, out := patch(t, g, testEnv, "1", `{"column":"v","value":`+c.value+`}`)
+		if c.errs != nil {
+			want := make([]any, len(c.errs))
+			for j, e := range c.errs {
+				want[j] = e
+			}
+			if code != 422 || !reflect.DeepEqual(out["errors"], map[string]any{"v": want}) {
+				t.Errorf("%d: got %d %v, want %v", i, code, out, c.errs)
+			}
+			continue
+		}
+		if code != 200 {
+			t.Errorf("%d: got %d %v", i, code, out)
+			continue
+		}
+		if want := []update{{"1", source.Record{"v": c.saved}}}; !reflect.DeepEqual(src.updates, want) {
+			t.Errorf("%d: saved %#v, want %#v", i, src.updates, want)
+		}
+	}
+}

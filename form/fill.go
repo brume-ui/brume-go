@@ -1,0 +1,111 @@
+package form
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"github.com/brume-ui/brume-go/internal/phpval"
+	"github.com/brume-ui/brume-go/source"
+)
+
+// Fill is the column → value map to write for clean, the values Validate returned (Field::fill
+// per type, A§4.2, and ruling G3-R7). A field whose path is absent from clean is not written, nor
+// is a display, read-only or disabled field, nor an upload (written when its files are archived).
+//
+//   - Decimal and currency values are canonical strings with the declared fraction digits,
+//     rounded half up on the digits.
+//   - A datetime "2006-01-02T15:04" is written "2006-01-02 15:04:00"; a date range writes its
+//     bounds to its two columns (a null range nulls both).
+//   - Multiple selects, checkboxes and tags are written as a JSON array string; a switch as a bool.
+//   - A password is written as Hash(value), and not at all when blank.
+//
+// An error is a password hash that failed, or a field whose column is a dotted path (stored JSON
+// paths are not written in this version).
+//
+// Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
+// These may change before v0.2.
+func (f *Form) Fill(clean map[string]any) (source.Record, error) {
+	r := f.root()
+	out := source.Record{}
+	for _, fld := range r.fields {
+		if !fld.isEditable(r.record) || fld.typ == "upload" || !present(clean, fld.path()) {
+			continue
+		}
+		v, _ := lookup(clean, fld.path())
+		if err := fld.fill(out, v); err != nil {
+			return nil, fmt.Errorf("%w (field %s)", err, fld.path())
+		}
+	}
+	return out, nil
+}
+
+// fill writes v to out's columns.
+func (fld *Field) fill(out source.Record, v any) error {
+	switch fld.typ {
+	case "dateRange", "datetimeRange":
+		bounds, _ := v.(map[string]any)
+		for bound, column := range map[string]string{"start": fld.startColumn, "end": fld.endColumn} {
+			if err := writeColumn(out, column, fld.storedDate(bounds[bound])); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "password":
+		s, _ := v.(string)
+		if s == "" {
+			return nil
+		}
+		if fld.hash == nil {
+			return fmt.Errorf("brume: password field %q needs Hash(...) to store its value", fld.path())
+		}
+		h, err := fld.hash(s)
+		if err != nil {
+			return err
+		}
+		v = h
+	case "decimal", "currency":
+		if v != nil {
+			d, _ := fld.schema.get("decimals")
+			v = phpval.CanonicalDecimal(phpval.String(v), d.(int))
+		}
+	case "datetime":
+		v = fld.storedDate(v)
+	case "switch":
+		if v != nil {
+			v = truthy(v)
+		}
+	case "multipleSelect", "checkbox", "tags":
+		if v != nil {
+			b, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			v = string(b)
+		}
+	}
+	return writeColumn(out, fld.columnName(), v)
+}
+
+// storedDate is a datetime value as written: "2006-01-02T15:04" becomes "2006-01-02 15:04:00".
+// Dates are written as submitted.
+func (fld *Field) storedDate(v any) any {
+	if s, ok := v.(string); ok && (fld.typ == "datetime" || fld.typ == "datetimeRange") {
+		return strings.Replace(s, "T", " ", 1) + ":00"
+	}
+	return v
+}
+
+func writeColumn(out source.Record, column string, v any) error {
+	if strings.Contains(column, ".") {
+		return fmt.Errorf("brume: cannot write the dotted column %q; map the field to a column with Column", column)
+	}
+	out[column] = v
+	return nil
+}
+
+// present reports whether the dotted path is in m (Arr::has), a nil value included.
+func present(m map[string]any, path string) bool {
+	_, ok := lookup(m, path)
+	return ok
+}

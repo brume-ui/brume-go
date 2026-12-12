@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"slices"
+	"strings"
 
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/source"
@@ -49,10 +50,32 @@ func (c *Column) fieldValue(row source.Record) any {
 	return v
 }
 
+// nullable reports whether the column's rules include Nullable.
+func (c *Column) nullable() bool {
+	return slices.ContainsFunc(c.editRules, func(r Rule) bool { return isRule(r, Nullable) })
+}
+
+// nullBlank is a value Nullable lets through: nil or a string of spaces.
+func nullBlank(v any) bool {
+	s, ok := v.(string)
+	return v == nil || ok && strings.TrimSpace(s) == ""
+}
+
 // checkValue is every message the editor's rules, then the column's own, give the prepared value
-// v, each once, in order.
+// v, each once, in order. With Nullable a blank value meets Required only.
 func (c *Column) checkValue(locale string, v any) []string {
-	msgs := c.editor.check(locale, c.label, v)
+	var msgs []string
+	if c.nullable() && nullBlank(v) {
+		for _, rule := range c.editRules {
+			if isRule(rule, Required) {
+				if m := rule(locale, c.label, v); m != "" {
+					msgs = append(msgs, m)
+				}
+			}
+		}
+		return msgs
+	}
+	msgs = c.editor.check(locale, c.label, v)
 	for _, rule := range c.editRules {
 		if m := rule(locale, c.label, v); m != "" {
 			msgs = append(msgs, m)
@@ -114,6 +137,9 @@ func (g *Grid) serveCell(ctx context.Context, env Env, w http.ResponseWriter, r 
 		return
 	}
 	value = c.editor.prepare(value)
+	if c.nullable() && nullBlank(value) {
+		value = nil
+	}
 	if msgs := c.checkValue(env.Locale, value); len(msgs) > 0 {
 		errs = &validationErrors{}
 		for _, m := range msgs {

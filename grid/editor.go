@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/brume-ui/brume-go/internal/phpval"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -42,6 +43,16 @@ func Required(locale, attribute string, v any) string {
 		return i18n.T(locale, "validation.required", map[string]string{"attribute": attribute})
 	}
 	return ""
+}
+
+// Nullable is the Rule letting a blank value through (Laravel's nullable, deferred ruling C6-1):
+// nil or a string of spaces is saved as nil without the editor's checks or the other rules.
+// Required still refuses it. Without Nullable a blank value meets every rule.
+func Nullable(locale, attribute string, v any) string { return "" }
+
+// isRule reports whether r is the rule function want.
+func isRule(r, want Rule) bool {
+	return reflect.ValueOf(r).Pointer() == reflect.ValueOf(want).Pointer()
 }
 
 // TextEditor edits the cell as one line of text of at most maxLength characters (0 for no limit).

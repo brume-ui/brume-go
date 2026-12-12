@@ -6,10 +6,12 @@
 package form
 
 import (
+	"context"
 	"fmt"
 	"slices"
 
 	"github.com/brume-ui/brume-go/auth"
+	"github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -35,6 +37,12 @@ type Form struct {
 	recordLabel  func(source.Record) string
 	sectionSeq   int
 	fieldsetSeq  int
+
+	submitted func(context.Context, map[string]any) (*page.Feedback, error)
+	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
+	saved     func(context.Context, source.Record) (*page.Feedback, error)
+	deleting  func(context.Context, source.Record) (*page.Feedback, error)
+	deleted   func(context.Context, source.Record) error
 }
 
 // Env is what a form needs to know about the request it answers.

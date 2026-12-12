@@ -276,7 +276,8 @@ func (fld *Field) MaxItems(n int) *Field {
 	return fld
 }
 
-// Rules adds server-side rules, run after the field's own.
+// Rules adds server-side rules, run after the field's own (and before Unique). As Laravel's
+// closure rules they skip an absent, nil or blank value: use Required for that.
 func (fld *Field) Rules(rules ...Rule) *Field { fld.rules = append(fld.rules, rules...); return fld }
 
 // Messages replaces rule messages, keyed by rule ("required", "max", "regex"…). :attribute and the
