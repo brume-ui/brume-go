@@ -262,7 +262,8 @@ func TestParityWithLaravel(t *testing.T) {
 				t.Fatal(err)
 			}
 			want := decodeNumbers(t, raw)
-			for _, d := range jsonDiff("$", maskEnvelope(want), maskEnvelope(got)) {
+			pagePath, _, _ := strings.Cut(v.uri, "?")
+			for _, d := range jsonDiff("$", maskEnvelope(want, pagePath), maskEnvelope(got, pagePath)) {
 				t.Error(d)
 			}
 		})
@@ -280,31 +281,33 @@ func decodeNumbers(t *testing.T, b []byte) any {
 	return v
 }
 
-// maskEnvelope applies the README's masking: gridId becomes "<grid>", and every URL loses its
-// prefix up to and including the page path ("/admin/parity-orders/_brume/export" is
+// maskEnvelope applies the README's masking: gridId becomes "<grid>", and every endpoint URL
+// under the variant's page path loses that path ("/admin/parity-orders/_brume/export" is
 // "_brume/export").
-func maskEnvelope(env any) any {
+func maskEnvelope(env any, pagePath string) any {
 	if page, ok := env.(map[string]any)["page"].(map[string]any); ok {
 		if _, ok := page["gridId"]; ok {
 			page["gridId"] = "<grid>"
 		}
 	}
-	return maskURLs(env)
+	return maskURLs(env, pagePath)
 }
 
-func maskURLs(v any) any {
+// maskURLs strips pagePath+"/" from every string starting with pagePath+"/_brume/"; a string
+// under any other prefix is left as is, so a wrong one fails the diff.
+func maskURLs(v any, pagePath string) any {
 	switch x := v.(type) {
 	case map[string]any:
 		for k, e := range x {
-			x[k] = maskURLs(e)
+			x[k] = maskURLs(e, pagePath)
 		}
 	case []any:
 		for i, e := range x {
-			x[i] = maskURLs(e)
+			x[i] = maskURLs(e, pagePath)
 		}
 	case string:
-		if i := strings.Index(x, "/_brume/"); strings.HasPrefix(x, "/") && i >= 0 {
-			return x[i+1:]
+		if strings.HasPrefix(x, pagePath+"/_brume/") {
+			return x[len(pagePath)+1:]
 		}
 	}
 	return v
@@ -365,4 +368,14 @@ func jsonDiff(path string, want, got any) []string {
 func show(v any) string {
 	b, _ := json.Marshal(v)
 	return string(b)
+}
+
+// Only the variant's own page path is masked: an endpoint under any other prefix stays and fails
+// the diff.
+func TestMaskURLsOnlyPagePath(t *testing.T) {
+	in := map[string]any{"a": "/admin/parity-orders/_brume/export", "b": []any{"/other/_brume/export", "/admin/parity-orders-x/_brume/export", "/admin/parity-orders/x"}}
+	want := map[string]any{"a": "_brume/export", "b": []any{"/other/_brume/export", "/admin/parity-orders-x/_brume/export", "/admin/parity-orders/x"}}
+	if got := maskURLs(in, "/admin/parity-orders"); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
+	}
 }

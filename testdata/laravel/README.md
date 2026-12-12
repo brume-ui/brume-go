@@ -30,7 +30,9 @@ compares with what `Admin.Grid` renders for the same grids, rows and permissions
 Both sides are parsed as JSON (object key order is ignored), then:
 
 1. `page.gridId` becomes `"<grid>"` (Laravel uses the route name, Go the page path).
-2. Every string that starts with `/` and contains `/_brume/` loses everything before `_brume/`,
-   so the endpoint, export and action URLs compare as `"_brume/..."`.
+2. Every string that starts with the variant's page path followed by `/_brume/` (e.g.
+   `/admin/parity-orders/_brume/export`) loses that page path and its slash, so the endpoint,
+   export and action URLs compare as `"_brume/..."`. A URL under any other prefix is left as is
+   and fails the diff.
 
 Nothing else is masked: any other difference fails the test and names its JSON path.
