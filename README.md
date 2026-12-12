@@ -445,13 +445,22 @@ admin, err := brume.New(brume.Config{
 	// ...
 	Storage: upload.Local{Dir: "/var/lib/app/uploads", BaseURL: "/uploads"},
 })
-// Your app serves Dir at BaseURL, with nosniff:
+// Your app serves Dir at BaseURL: files only (a directory listing would name every stored
+// file), with nosniff.
 files := http.StripPrefix("/uploads/", http.FileServer(http.Dir("/var/lib/app/uploads")))
-mux.Handle("/uploads/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+mux.HandleFunc("GET /uploads/", func(w http.ResponseWriter, r *http.Request) {
+	if strings.HasSuffix(r.URL.Path, "/") {
+		http.NotFound(w, r)
+		return
+	}
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	files.ServeHTTP(w, r)
-}))
+})
 ```
+
+Brume never serves stored files, so its sign-in and permissions do not cover them: anyone with
+a file's URL can fetch it. The random names make URLs hard to guess, but if the files need
+access control, check it in your handler (or have a `Storage` answer signed URLs).
 
 **Cleaning temp uploads**: files that were uploaded but never saved stay in `UploadTemp` until
 `admin.CleanUploads(ctx)` deletes those older than `UploadTTL`. Upload requests also sweep at
