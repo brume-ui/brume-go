@@ -44,3 +44,66 @@ func TestCatalogsHaveTheSameKeys(t *testing.T) {
 		t.Errorf("expired zh_CN %q", got)
 	}
 }
+
+func TestChoicePlural(t *testing.T) {
+	cases := []struct {
+		locale string
+		count  int
+		want   string
+	}{
+		{"en", 1, "Deleted 1 row"},
+		{"en", 3, "Deleted 3 rows"},
+		{"en", 0, "Deleted 0 rows"},
+		{"zh_TW", 3, "已刪除 3 筆"},
+		{"zh_TW", 1, "已刪除 1 筆"},
+		{"zh_CN", 2, "已删除 2 条"},
+	}
+	for _, c := range cases {
+		if got := Choice(c.locale, "grid.delete.done", c.count, nil); got != c.want {
+			t.Errorf("%s %d: %q, want %q", c.locale, c.count, got, c.want)
+		}
+	}
+	if got := Choice("en", "grid.delete.partial", 2, map[string]string{"total": "5"}); got != "Deleted 2 of 5 rows; the others were kept." {
+		t.Errorf("partial: %q", got)
+	}
+	if got := Choice("en", "nope.nothing", 2, nil); got != "nope.nothing" {
+		t.Errorf("missing key: %q", got)
+	}
+}
+
+func TestList(t *testing.T) {
+	if got := List("en", []string{"Paid", "Shipped"}); got != "Paid, Shipped" {
+		t.Errorf("en: %q", got)
+	}
+	if got := List("zh_TW", []string{"已付款", "已出貨", "已取消"}); got != "已付款、已出貨、已取消" {
+		t.Errorf("zh_TW: %q", got)
+	}
+	if got := List("zh_CN", nil); got != "" {
+		t.Errorf("empty: %q", got)
+	}
+}
+
+func TestGridTexts(t *testing.T) {
+	cases := []struct{ locale, key, want string }{
+		{"zh_TW", "grid.search", "搜尋"},
+		{"en", "grid.search", "Search"},
+		{"zh_CN", "grid.search", "搜索"},
+		{"en", "grid.action.done", "Done: “:label”"},
+		{"zh_TW", "grid.operators.ngt", "≤"},
+		{"en", "grid.operators.startWith", "starts with"},
+		{"zh_CN", "grid.cell.not_text", ":attribute 必须是文本。"},
+		{"zh_TW", "grid.delete.confirm_batch", "刪除所選的 {count} 筆資料？"},
+		{"en", "grid.export.interrupted_generic", "Export interrupted: the file has only the rows before the error. Export again, or contact an administrator."},
+		{"zh_TW", "grid.switch.off", "關閉"},
+	}
+	for _, c := range cases {
+		if got := T(c.locale, c.key, nil); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.locale, c.key, got, c.want)
+		}
+	}
+	for _, k := range []string{"grid.quick_create", "grid.tree.add_child", "grid.reorder.conflict"} {
+		if _, ok := catalogs["en"][k]; ok {
+			t.Errorf("%s is out of scope for G2", k)
+		}
+	}
+}

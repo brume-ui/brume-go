@@ -1,6 +1,6 @@
 package i18n
 
-// Copied from brume-laravel lang/zh_CN/{auth,dashboard,error,menu}.php.
+// Copied from brume-laravel lang/zh_CN/{auth,dashboard,error,grid,menu}.php (grid without tree.*, quick_create and reorder.*).
 // error.server_error.* and error.expired* are Go additions (brume-laravel has none).
 var zhCN = map[string]string{
 	"auth.failed":            "账号或密码不正确，请再试一次。",
@@ -31,4 +31,40 @@ var zhCN = map[string]string{
 
 	"menu.home":      "首页",
 	"menu.dashboard": "仪表板",
+
+	"grid.search":                         "搜索",
+	"grid.endpoint_unavailable":           "这个列表没有提供这项功能。",
+	"grid.invalid_id":                     "id 的格式不正确：只能是这个列表的数据编号。",
+	"grid.scope":                          "范围",
+	"grid.separator":                      "、",
+	"grid.operators.equal":                "=",
+	"grid.operators.notEqual":             "≠",
+	"grid.operators.gt":                   ">",
+	"grid.operators.lt":                   "<",
+	"grid.operators.ngt":                  "≤",
+	"grid.operators.nlt":                  "≥",
+	"grid.operators.like":                 "包含",
+	"grid.operators.ilike":                "包含",
+	"grid.operators.startWith":            "开头是",
+	"grid.operators.endWith":              "结尾是",
+	"grid.action.done":                    "已完成「:label」",
+	"grid.action.not_found":               "找不到要操作的数据，可能已经删除，或不在这个列表里。",
+	"grid.action.forbidden":               "这条数据不能执行这项操作。",
+	"grid.action.too_many":                "一次最多只能操作 :max 条。",
+	"grid.export.too_many":                "一次最多只能导出 :max 条。",
+	"grid.export.interrupted":             "导出中断：:message",
+	"grid.export.interrupted_generic":     "导出中断，文件只有前面的数据。请再导出一次，或联系管理员。",
+	"grid.cell.not_editable":              "这个字段不能直接编辑。",
+	"grid.cell.not_found":                 "找不到这条数据，可能已经删除，或不在这个列表里。",
+	"grid.cell.not_text":                  ":attribute 必须是文本。",
+	"grid.delete.label":                   "删除",
+	"grid.delete.confirm_row":             "删除这条数据？",
+	"grid.delete.confirm_row_description": "删除后无法恢复。",
+	"grid.delete.confirm_batch":           "删除所选的 {count} 条数据？",
+	"grid.delete.confirm_batch_label":     "删除 {count} 条",
+	"grid.delete.done":                    "已删除 :count 条",
+	"grid.delete.partial":                 "已删除 :count 条，另外 :kept 条没有删除。",
+	"grid.delete.none":                    "没有删除任何数据。",
+	"grid.switch.on":                      "开启",
+	"grid.switch.off":                     "关闭",
 }

@@ -4,6 +4,7 @@ package i18n
 
 import (
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -53,4 +54,36 @@ func replace(s string, args map[string]string) string {
 		pairs = append(pairs, ":"+k, args[k])
 	}
 	return strings.NewReplacer(pairs...).Replace(s)
+}
+
+// Choice is Laravel's trans_choice for the two-form "one|other" syntax: a text without "|" is
+// used as it is, else the first form is used for a count of 1 in English and the second for
+// any other count (Chinese has one form, the first). :count is filled from count.
+func Choice(locale, key string, count int, args map[string]string) string {
+	cat, ok := catalogs[locale]
+	if !ok {
+		locale, cat = Default, catalogs[Default]
+	}
+	s, ok := cat[key]
+	if !ok {
+		return key
+	}
+	if forms := strings.Split(s, "|"); len(forms) > 1 {
+		s = forms[1]
+		if count == 1 || strings.HasPrefix(locale, "zh") {
+			s = forms[0]
+		}
+	}
+	all := make(map[string]string, len(args)+1)
+	for k, v := range args {
+		all[k] = v
+	}
+	all["count"] = strconv.Itoa(count)
+	return replace(s, all)
+}
+
+// List joins items with the locale's separator ("、" in Chinese, ", " in English), as the
+// chips of several chosen options read.
+func List(locale string, items []string) string {
+	return strings.Join(items, T(locale, "grid.separator", nil))
 }

@@ -1,6 +1,6 @@
 package i18n
 
-// Copied from brume-laravel lang/zh_TW/{auth,dashboard,error,menu}.php.
+// Copied from brume-laravel lang/zh_TW/{auth,dashboard,error,grid,menu}.php (grid without tree.*, quick_create and reorder.*).
 // error.server_error.* and error.expired* are Go additions (brume-laravel has none).
 var zhTW = map[string]string{
 	"auth.failed":            "帳號或密碼不正確，請再試一次。",
@@ -31,4 +31,40 @@ var zhTW = map[string]string{
 
 	"menu.home":      "首頁",
 	"menu.dashboard": "儀表板",
+
+	"grid.search":                         "搜尋",
+	"grid.endpoint_unavailable":           "這個列表沒有提供這項功能。",
+	"grid.invalid_id":                     "id 的格式不正確：只能是這個列表的資料編號。",
+	"grid.scope":                          "範圍",
+	"grid.separator":                      "、",
+	"grid.operators.equal":                "=",
+	"grid.operators.notEqual":             "≠",
+	"grid.operators.gt":                   ">",
+	"grid.operators.lt":                   "<",
+	"grid.operators.ngt":                  "≤",
+	"grid.operators.nlt":                  "≥",
+	"grid.operators.like":                 "包含",
+	"grid.operators.ilike":                "包含",
+	"grid.operators.startWith":            "開頭是",
+	"grid.operators.endWith":              "結尾是",
+	"grid.action.done":                    "已完成「:label」",
+	"grid.action.not_found":               "找不到要操作的資料，可能已經刪除，或不在這個列表裡。",
+	"grid.action.forbidden":               "這筆資料不能執行這項操作。",
+	"grid.action.too_many":                "一次最多只能操作 :max 筆。",
+	"grid.export.too_many":                "一次最多只能匯出 :max 筆。",
+	"grid.export.interrupted":             "匯出中斷：:message",
+	"grid.export.interrupted_generic":     "匯出中斷，檔案只有前面的資料。請再匯出一次，或聯絡管理員。",
+	"grid.cell.not_editable":              "這個欄位不能直接編輯。",
+	"grid.cell.not_found":                 "找不到這筆資料，可能已經刪除，或不在這個列表裡。",
+	"grid.cell.not_text":                  ":attribute 必須是文字。",
+	"grid.delete.label":                   "刪除",
+	"grid.delete.confirm_row":             "刪除這筆資料？",
+	"grid.delete.confirm_row_description": "刪除後無法復原。",
+	"grid.delete.confirm_batch":           "刪除所選的 {count} 筆資料？",
+	"grid.delete.confirm_batch_label":     "刪除 {count} 筆",
+	"grid.delete.done":                    "已刪除 :count 筆",
+	"grid.delete.partial":                 "已刪除 :count 筆，另外 :kept 筆沒有刪除。",
+	"grid.delete.none":                    "沒有刪除任何資料。",
+	"grid.switch.on":                      "開啟",
+	"grid.switch.off":                     "關閉",
 }

@@ -1,6 +1,6 @@
 package i18n
 
-// Copied from brume-laravel lang/en/{auth,dashboard,error,menu}.php.
+// Copied from brume-laravel lang/en/{auth,dashboard,error,grid,menu}.php (grid without tree.*, quick_create and reorder.*).
 // error.server_error.* and error.expired* are Go additions (brume-laravel has none).
 var en = map[string]string{
 	"auth.failed":            "The username or password is incorrect. Check them and try again.",
@@ -31,4 +31,40 @@ var en = map[string]string{
 
 	"menu.home":      "Home",
 	"menu.dashboard": "Dashboard",
+
+	"grid.search":                         "Search",
+	"grid.endpoint_unavailable":           "This list does not offer that.",
+	"grid.invalid_id":                     "That id is not valid: it must be the id of a row in this list.",
+	"grid.scope":                          "Scope",
+	"grid.separator":                      ", ",
+	"grid.operators.equal":                "=",
+	"grid.operators.notEqual":             "≠",
+	"grid.operators.gt":                   ">",
+	"grid.operators.lt":                   "<",
+	"grid.operators.ngt":                  "≤",
+	"grid.operators.nlt":                  "≥",
+	"grid.operators.like":                 "contains",
+	"grid.operators.ilike":                "contains",
+	"grid.operators.startWith":            "starts with",
+	"grid.operators.endWith":              "ends with",
+	"grid.action.done":                    "Done: “:label”",
+	"grid.action.not_found":               "Some of these rows could not be found. They may have been deleted, or are not in this list.",
+	"grid.action.forbidden":               "This action is not available for that row.",
+	"grid.action.too_many":                "You can act on at most :max rows at once.",
+	"grid.export.too_many":                "You can export at most :max selected rows at once.",
+	"grid.export.interrupted":             "Export interrupted: :message",
+	"grid.export.interrupted_generic":     "Export interrupted: the file has only the rows before the error. Export again, or contact an administrator.",
+	"grid.cell.not_editable":              "This column cannot be edited here.",
+	"grid.cell.not_found":                 "This row could not be found. It may have been deleted, or is not in this list.",
+	"grid.cell.not_text":                  "The :attribute must be text.",
+	"grid.delete.label":                   "Delete",
+	"grid.delete.confirm_row":             "Delete this row?",
+	"grid.delete.confirm_row_description": "This cannot be undone.",
+	"grid.delete.confirm_batch":           "Delete the {count} selected rows?",
+	"grid.delete.confirm_batch_label":     "Delete {count}",
+	"grid.delete.done":                    "Deleted 1 row|Deleted :count rows",
+	"grid.delete.partial":                 "Deleted :count of :total rows; the others were kept.",
+	"grid.delete.none":                    "Nothing was deleted.",
+	"grid.switch.on":                      "On",
+	"grid.switch.off":                     "Off",
 }
