@@ -1,0 +1,175 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "form",
+        "title": "新增訂單",
+        "formId": "brume.parity-form-orders",
+        "name": "訂單",
+        "mode": "create",
+        "form": {
+            "layout": "stacked",
+            "nodes": [
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "客戶 為必填。"
+                            },
+                            {
+                                "rule": "maxLength",
+                                "value": 50,
+                                "message": "客戶 不得超過 50 個字元。"
+                            }
+                        ],
+                        "type": "text",
+                        "name": "customer",
+                        "label": "客戶",
+                        "required": true,
+                        "maxLength": 50
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "numeric",
+                                "message": "金額 必須是數字。"
+                            },
+                            {
+                                "rule": "required",
+                                "message": "金額 為必填。"
+                            },
+                            {
+                                "rule": "min",
+                                "value": 0,
+                                "message": "金額 至少 0。"
+                            },
+                            {
+                                "rule": "pattern",
+                                "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{0,0})?$(?![\\s\\S])",
+                                "message": "金額 格式不正確。"
+                            }
+                        ],
+                        "type": "currency",
+                        "name": "amount",
+                        "label": "金額",
+                        "decimals": 0,
+                        "symbol": "NT$",
+                        "required": true,
+                        "min": 0
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "defaultValue": "pending",
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "狀態 為必填。"
+                            }
+                        ],
+                        "type": "select",
+                        "name": "status",
+                        "label": "狀態",
+                        "options": [
+                            {
+                                "value": "pending",
+                                "label": "待付款"
+                            },
+                            {
+                                "value": "paid",
+                                "label": "已付款"
+                            },
+                            {
+                                "value": "shipped",
+                                "label": "已出貨"
+                            },
+                            {
+                                "value": "completed",
+                                "label": "已完成"
+                            },
+                            {
+                                "value": "cancelled",
+                                "label": "已取消"
+                            }
+                        ],
+                        "required": true
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "defaultValue": "家居",
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "分類 為必填。"
+                            }
+                        ],
+                        "type": "select",
+                        "name": "category",
+                        "label": "分類",
+                        "options": [
+                            {
+                                "value": "服飾",
+                                "label": "服飾"
+                            },
+                            {
+                                "value": "家居",
+                                "label": "家居"
+                            },
+                            {
+                                "value": "3C 周邊",
+                                "label": "3C 周邊"
+                            }
+                        ],
+                        "required": true
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "maxLength",
+                                "value": 1000,
+                                "message": "備註 不得超過 1000 個字元。"
+                            }
+                        ],
+                        "type": "textarea",
+                        "name": "note",
+                        "label": "備註",
+                        "maxLength": 1000
+                    }
+                }
+            ]
+        },
+        "values": {
+            "customer": null,
+            "amount": null,
+            "status": "pending",
+            "category": "家居",
+            "note": null
+        },
+        "submit": {
+            "method": "post",
+            "url": "/admin/parity-form-orders",
+            "label": "儲存"
+        },
+        "after": {
+            "options": [
+                "list",
+                "create"
+            ],
+            "default": "list"
+        },
+        "presentation": "modal",
+        "size": "md",
+        "uploadUrl": "/admin/parity-form-orders/_brume/upload",
+        "listUrl": "/admin/parity-form-orders"
+    }
+}

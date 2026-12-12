@@ -1,0 +1,223 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "訂單",
+        "gridId": "brume.parity-form-orders.index",
+        "columns": [
+            {
+                "key": "number",
+                "label": "訂單編號",
+                "hideable": false,
+                "primary": true
+            },
+            {
+                "key": "customer",
+                "label": "客戶"
+            },
+            {
+                "key": "status",
+                "label": "狀態"
+            },
+            {
+                "key": "amount",
+                "label": "金額（NT$）",
+                "numeric": true
+            }
+        ],
+        "rows": [
+            {
+                "id": 1,
+                "number": "BR-2001",
+                "customer": "王小明",
+                "status": "pending",
+                "amount": 1200,
+                "_meta": {
+                    "editUrl": "/admin/parity-form-orders/1/edit",
+                    "actions": [
+                        "cancel",
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 2,
+                "number": "BR-2002",
+                "customer": "Alice",
+                "status": "paid",
+                "amount": 350,
+                "_meta": {
+                    "editUrl": "/admin/parity-form-orders/2/edit",
+                    "actions": [
+                        "cancel",
+                        "delete"
+                    ]
+                }
+            },
+            {
+                "id": 3,
+                "number": "BR-2003",
+                "customer": "林美玲",
+                "status": "shipped",
+                "amount": 45800,
+                "_meta": {
+                    "editUrl": "/admin/parity-form-orders/3/edit",
+                    "actions": [
+                        "delete"
+                    ]
+                }
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 20,
+            "total": 3,
+            "lastPage": 1
+        },
+        "query": {
+            "perPage": 20,
+            "filters": {}
+        },
+        "perPageOptions": [
+            10,
+            20,
+            50,
+            100
+        ],
+        "filters": {
+            "columns": 3,
+            "items": [
+                {
+                    "key": "customer",
+                    "label": "客戶",
+                    "input": {
+                        "type": "select",
+                        "remote": true
+                    },
+                    "placement": "panel"
+                }
+            ]
+        },
+        "appliedFilters": [],
+        "actions": {
+            "row": [
+                {
+                    "key": "cancel",
+                    "label": "取消訂單",
+                    "form": {
+                        "fields": [
+                            {
+                                "rules": [
+                                    {
+                                        "rule": "required",
+                                        "message": "取消原因 為必填。"
+                                    },
+                                    {
+                                        "rule": "maxLength",
+                                        "value": 200,
+                                        "message": "取消原因 不得超過 200 個字元。"
+                                    }
+                                ],
+                                "type": "textarea",
+                                "name": "reason",
+                                "label": "取消原因",
+                                "required": true,
+                                "maxLength": 200
+                            }
+                        ],
+                        "title": "取消訂單",
+                        "submitLabel": "取消訂單"
+                    }
+                },
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除這筆資料？",
+                        "description": "刪除後無法復原。",
+                        "confirmLabel": "刪除"
+                    }
+                }
+            ],
+            "batch": [
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除所選的 {count} 筆資料？",
+                        "confirmLabel": "刪除 {count} 筆"
+                    }
+                }
+            ],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-form-orders/_brume/actions/{action}",
+            "cell": "/admin/parity-form-orders/_brume/cells/{id}",
+            "options": "/admin/parity-form-orders/_brume/options/{source}"
+        },
+        "quickCreate": {
+            "label": "快速新增",
+            "fields": [
+                {
+                    "rules": [
+                        {
+                            "rule": "required",
+                            "message": "客戶 為必填。"
+                        },
+                        {
+                            "rule": "maxLength",
+                            "value": 50,
+                            "message": "客戶 不得超過 50 個字元。"
+                        }
+                    ],
+                    "type": "text",
+                    "name": "customer",
+                    "label": "客戶",
+                    "required": true,
+                    "maxLength": 50
+                },
+                {
+                    "rules": [
+                        {
+                            "rule": "numeric",
+                            "message": "金額 必須是數字。"
+                        },
+                        {
+                            "rule": "required",
+                            "message": "金額 為必填。"
+                        },
+                        {
+                            "rule": "min",
+                            "value": 0,
+                            "message": "金額 至少 0。"
+                        },
+                        {
+                            "rule": "pattern",
+                            "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{0,0})?$(?![\\s\\S])",
+                            "message": "金額 格式不正確。"
+                        }
+                    ],
+                    "type": "currency",
+                    "name": "amount",
+                    "label": "金額",
+                    "decimals": 0,
+                    "symbol": "NT$",
+                    "required": true,
+                    "min": 0
+                }
+            ],
+            "submitUrl": "/admin/parity-form-orders/_brume/quick-create"
+        },
+        "resource": {
+            "name": "訂單",
+            "createUrl": "/admin/parity-form-orders/create",
+            "editUrl": "/admin/parity-form-orders/{id}/edit",
+            "presentation": "modal"
+        }
+    }
+}

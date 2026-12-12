@@ -1,0 +1,374 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "form",
+        "title": "新增商品",
+        "formId": "brume.parity-form-products",
+        "name": "商品",
+        "mode": "create",
+        "form": {
+            "layout": "stacked",
+            "nodes": [
+                {
+                    "type": "section",
+                    "key": "section-1",
+                    "title": "基本資料",
+                    "children": [
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "required",
+                                        "message": "貨號 為必填。"
+                                    },
+                                    {
+                                        "rule": "maxLength",
+                                        "value": 50,
+                                        "message": "貨號 不得超過 50 個字元。"
+                                    }
+                                ],
+                                "type": "text",
+                                "name": "identifier",
+                                "label": "貨號",
+                                "required": true,
+                                "maxLength": 50
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "required",
+                                        "message": "商品名稱 為必填。"
+                                    },
+                                    {
+                                        "rule": "maxLength",
+                                        "value": 120,
+                                        "message": "商品名稱 不得超過 120 個字元。"
+                                    }
+                                ],
+                                "type": "text",
+                                "name": "name",
+                                "label": "商品名稱",
+                                "required": true,
+                                "maxLength": 120
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "defaultValue": "0",
+                                "rules": [
+                                    {
+                                        "rule": "numeric",
+                                        "message": "價格（NT$） 必須是數字。"
+                                    },
+                                    {
+                                        "rule": "required",
+                                        "message": "價格（NT$） 為必填。"
+                                    },
+                                    {
+                                        "rule": "min",
+                                        "value": 0,
+                                        "message": "價格（NT$） 至少 0。"
+                                    },
+                                    {
+                                        "rule": "pattern",
+                                        "pattern": "^[+-]?[0-9]+(?:\\.[0-9]{0,0})?$(?![\\s\\S])",
+                                        "message": "價格（NT$） 格式不正確。"
+                                    }
+                                ],
+                                "type": "currency",
+                                "name": "price",
+                                "label": "價格（NT$）",
+                                "decimals": 0,
+                                "symbol": "NT$",
+                                "min": 0,
+                                "required": true
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "defaultValue": 0,
+                                "rules": [
+                                    {
+                                        "rule": "integer",
+                                        "message": "庫存 必須是整數。"
+                                    },
+                                    {
+                                        "rule": "required",
+                                        "message": "庫存 為必填。"
+                                    },
+                                    {
+                                        "rule": "min",
+                                        "value": 0,
+                                        "message": "庫存 至少 0。"
+                                    }
+                                ],
+                                "type": "number",
+                                "name": "stock",
+                                "label": "庫存",
+                                "min": 0,
+                                "required": true
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "maxLength",
+                                        "value": 50,
+                                        "message": "條碼 不得超過 50 個字元。"
+                                    }
+                                ],
+                                "type": "text",
+                                "name": "barcode",
+                                "label": "條碼",
+                                "maxLength": 50
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "defaultValue": false,
+                                "type": "switch",
+                                "name": "is_published",
+                                "label": "上架"
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "type": "display",
+                                "name": "erp_updated_at",
+                                "label": "ERP 同步時間"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "key": "section-2",
+                    "title": "圖片",
+                    "children": [
+                        {
+                            "type": "field",
+                            "field": {
+                                "type": "upload",
+                                "name": "cover",
+                                "label": "封面圖",
+                                "kind": "image",
+                                "multiple": false,
+                                "accept": [
+                                    "image/jpeg",
+                                    "image/png",
+                                    "image/webp",
+                                    "image/gif"
+                                ],
+                                "maxSize": 10485760
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "key": "section-3",
+                    "title": "預購",
+                    "children": [
+                        {
+                            "type": "field",
+                            "field": {
+                                "defaultValue": false,
+                                "type": "switch",
+                                "name": "is_preorder",
+                                "label": "預購商品"
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "required",
+                                        "message": "預計出貨時間 為必填。"
+                                    }
+                                ],
+                                "type": "datetime",
+                                "name": "preorder_ships_at",
+                                "label": "預計出貨時間",
+                                "required": true,
+                                "showWhen": {
+                                    "op": "eq",
+                                    "field": {
+                                        "scope": "root",
+                                        "path": "is_preorder"
+                                    },
+                                    "value": true
+                                }
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "required",
+                                        "message": "預購說明 為必填。"
+                                    },
+                                    {
+                                        "rule": "maxLength",
+                                        "value": 255,
+                                        "message": "預購說明 不得超過 255 個字元。"
+                                    }
+                                ],
+                                "type": "text",
+                                "name": "preorder_note",
+                                "label": "預購說明",
+                                "required": true,
+                                "maxLength": 255,
+                                "showWhen": {
+                                    "op": "eq",
+                                    "field": {
+                                        "scope": "root",
+                                        "path": "is_preorder"
+                                    },
+                                    "value": true
+                                }
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "section",
+                    "key": "section-4",
+                    "title": "銷售與限購",
+                    "children": [
+                        {
+                            "type": "field",
+                            "field": {
+                                "remote": {
+                                    "url": "/admin/parity-form-products/_brume/form-options?field=category_id"
+                                },
+                                "type": "select",
+                                "name": "category_id",
+                                "label": "分類"
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "integer",
+                                        "message": "每單限購 必須是整數。"
+                                    },
+                                    {
+                                        "rule": "min",
+                                        "value": 1,
+                                        "message": "每單限購 至少 1。"
+                                    }
+                                ],
+                                "type": "number",
+                                "name": "per_order_limit",
+                                "label": "每單限購",
+                                "min": 1
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "integer",
+                                        "message": "總限購 必須是整數。"
+                                    },
+                                    {
+                                        "rule": "min",
+                                        "value": 0,
+                                        "message": "總限購 至少 0。"
+                                    }
+                                ],
+                                "type": "number",
+                                "name": "total_limit",
+                                "label": "總限購",
+                                "min": 0,
+                                "help": "留空表示不限量；不可小於已售出數量。"
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "type": "display",
+                                "name": "remaining_limit",
+                                "label": "剩餘可售"
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "type": "display",
+                                "name": "sold_count",
+                                "label": "已售出"
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "defaultValue": {
+                                    "start": null,
+                                    "end": null
+                                },
+                                "type": "dateRange",
+                                "name": "sale_period",
+                                "label": "銷售期間"
+                            }
+                        }
+                    ]
+                }
+            ]
+        },
+        "values": {
+            "identifier": null,
+            "name": null,
+            "price": "0",
+            "stock": 0,
+            "barcode": null,
+            "is_published": false,
+            "erp_updated_at": null,
+            "cover": null,
+            "is_preorder": false,
+            "preorder_ships_at": null,
+            "preorder_note": null,
+            "category_id": null,
+            "per_order_limit": null,
+            "total_limit": null,
+            "remaining_limit": null,
+            "sold_count": null,
+            "sale_period": {
+                "start": null,
+                "end": null
+            }
+        },
+        "submit": {
+            "method": "post",
+            "url": "/admin/parity-form-products",
+            "label": "儲存"
+        },
+        "after": {
+            "options": [
+                "list",
+                "edit",
+                "create"
+            ],
+            "default": "list"
+        },
+        "presentation": "page",
+        "size": "lg",
+        "uploadUrl": "/admin/parity-form-products/_brume/upload",
+        "listUrl": "/admin/parity-form-products"
+    }
+}
