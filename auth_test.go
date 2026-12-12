@@ -266,6 +266,18 @@ func TestLoginFailureFlashesError(t *testing.T) {
 		t.Errorf("json body %v", body)
 	}
 
+	// More than one error: the first, then Laravel's "(and N more error)" summary.
+	w = j.do("POST", "/admin/login", `{"username":"","password":""}`, map[string]string{"Content-Type": "application/json", "Accept": "application/json"})
+	body = nil
+	_ = json.Unmarshal(w.Body.Bytes(), &body)
+	contract.Assert(t, body, "ErrorResponse")
+	if w.Code != http.StatusUnprocessableEntity || body["message"] != "請輸入帳號。 (and 1 more error)" {
+		t.Errorf("two errors: %d %v", w.Code, body)
+	}
+	if !reflect.DeepEqual(body["errors"], map[string]any{"username": []any{"請輸入帳號。"}, "password": []any{"請輸入密碼。"}}) {
+		t.Errorf("two errors fields %v", body["errors"])
+	}
+
 	// A body that is not JSON reads as empty fields.
 	w = j.do("POST", "/admin/login", `{bad`, map[string]string{"Content-Type": "application/json", "X-Inertia": "true"})
 	if errs := j.loginErrors(w); errs["username"] != "請輸入帳號。" {

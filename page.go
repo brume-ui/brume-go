@@ -46,6 +46,9 @@ func (a *Admin) ServerErrorPage(r *http.Request) PageNode {
 	return a.errorPage(r, 500, "server_error")
 }
 
+// expiredPage is the 419 page: the request failed the CSRF check.
+func (a *Admin) expiredPage(r *http.Request) PageNode { return a.errorPage(r, 419, "expired") }
+
 func (a *Admin) errorPage(r *http.Request, status int, key string) PageNode {
 	loc := a.locale(r)
 	t := func(k string) string { return i18n.T(loc, "error."+key+"."+k, nil) }

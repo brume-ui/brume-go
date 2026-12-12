@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math"
 	"mime"
 	"net"
@@ -240,9 +241,19 @@ func (a *Admin) loginFailed(w http.ResponseWriter, r *http.Request, errs map[str
 		for k, v := range errs {
 			fields[k] = []string{v}
 		}
-		msg := errs["username"]
-		if msg == "" {
-			msg = errs["password"]
+		// Laravel's ValidationException::summarize: the first error, then a count of the rest.
+		var msgs []string
+		for _, k := range []string{"username", "password"} {
+			if m := errs[k]; m != "" {
+				msgs = append(msgs, m)
+			}
+		}
+		msg := msgs[0]
+		switch more := len(msgs) - 1; {
+		case more == 1:
+			msg += " (and 1 more error)"
+		case more > 1:
+			msg += fmt.Sprintf(" (and %d more errors)", more)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(http.StatusUnprocessableEntity)

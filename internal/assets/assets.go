@@ -26,26 +26,50 @@ const Entry = "src/app.tsx"
 
 const manifestPath = ".vite/manifest.json"
 
-type holder struct{ fsys fs.FS }
+// holder is one Use: the filesystem plus what Tags and Version need from its manifest, read and
+// parsed once.
+type holder struct {
+	fsys    fs.FS
+	entry   manifestEntry
+	err     error  // why the manifest or its entry is unusable; Tags returns it
+	version string // hex MD5 of the manifest bytes, "" without a manifest
+}
 
 var current atomic.Pointer[holder]
 
-// Use sets the filesystem that holds the build output, rooted at the dist directory.
-// A nil fsys removes it.
+// Use sets the filesystem that holds the build output, rooted at the dist directory, and reads
+// its manifest once. A nil fsys removes it.
 func Use(fsys fs.FS) {
 	if fsys == nil {
 		current.Store(nil)
 		return
 	}
-	current.Store(&holder{fsys: fsys})
+	h := &holder{fsys: fsys}
+	raw, err := fs.ReadFile(fsys, manifestPath)
+	if err != nil {
+		h.err = fmt.Errorf("brume: cannot read the frontend manifest %s: %w", manifestPath, err)
+		current.Store(h)
+		return
+	}
+	sum := md5.Sum(raw)
+	h.version = hex.EncodeToString(sum[:])
+	var manifest map[string]manifestEntry
+	if err := json.Unmarshal(raw, &manifest); err != nil {
+		h.err = fmt.Errorf("brume: invalid frontend manifest: %w", err)
+	} else if entry, ok := manifest[Entry]; !ok || entry.File == "" {
+		h.err = fmt.Errorf("brume: the frontend manifest has no entry %s", Entry)
+	} else {
+		h.entry = entry
+	}
+	current.Store(h)
 }
 
-func filesystem() (fs.FS, error) {
+func load() (*holder, error) {
 	h := current.Load()
 	if h == nil {
 		return nil, errors.New("brume: the precompiled frontend is not available (assets.Use was never called)")
 	}
-	return h.fsys, nil
+	return h, nil
 }
 
 type manifestEntry struct {
@@ -56,22 +80,14 @@ type manifestEntry struct {
 // Tags renders the stylesheet links of the entry followed by its module script. Every URL is
 // base + "/" + file; a non-empty nonce is added to each tag.
 func Tags(base string, nonce string) (template.HTML, error) {
-	fsys, err := filesystem()
+	h, err := load()
 	if err != nil {
 		return "", err
 	}
-	raw, err := fs.ReadFile(fsys, manifestPath)
-	if err != nil {
-		return "", fmt.Errorf("brume: cannot read the frontend manifest %s: %w", manifestPath, err)
+	if h.err != nil {
+		return "", h.err
 	}
-	var manifest map[string]manifestEntry
-	if err := json.Unmarshal(raw, &manifest); err != nil {
-		return "", fmt.Errorf("brume: invalid frontend manifest: %w", err)
-	}
-	entry, ok := manifest[Entry]
-	if !ok || entry.File == "" {
-		return "", fmt.Errorf("brume: the frontend manifest has no entry %s", Entry)
-	}
+	entry := h.entry
 
 	attr := ""
 	if nonce != "" {
@@ -90,16 +106,11 @@ func Tags(base string, nonce string) (template.HTML, error) {
 // Version is the hex MD5 of the manifest bytes, used as the Inertia asset version. It is empty
 // when there is no manifest.
 func Version() string {
-	fsys, err := filesystem()
+	h, err := load()
 	if err != nil {
 		return ""
 	}
-	raw, err := fs.ReadFile(fsys, manifestPath)
-	if err != nil {
-		return ""
-	}
-	sum := md5.Sum(raw)
-	return hex.EncodeToString(sum[:])
+	return h.version
 }
 
 // Handler serves the build output by path relative to the dist root. Hashed files under assets/
@@ -120,11 +131,12 @@ func serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	fsys, err := filesystem()
+	h, err := load()
 	if err != nil {
 		http.NotFound(w, r)
 		return
 	}
+	fsys := h.fsys
 	info, err := fs.Stat(fsys, name)
 	if err != nil || info.IsDir() {
 		http.NotFound(w, r)

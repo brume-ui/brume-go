@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -240,7 +241,7 @@ func mustJSON(v any) string {
 func TestErrorPagesMatchSchema(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
 	r := httptest.NewRequest("GET", "/admin", nil)
-	for status, node := range map[int]PageNode{404: a.NotFoundPage(r), 403: a.ForbiddenPage(r), 500: a.ServerErrorPage(r)} {
+	for status, node := range map[int]PageNode{404: a.NotFoundPage(r), 403: a.ForbiddenPage(r), 500: a.ServerErrorPage(r), 419: a.expiredPage(r)} {
 		contract.Assert(t, map[string]any{"schemaVersion": SchemaVersion, "page": node}, "PageEnvelope")
 		if node["status"] != status || node["type"] != "error" {
 			t.Errorf("%d: %v", status, node)
@@ -279,20 +280,32 @@ func TestNotFoundJSONIsErrorResponse(t *testing.T) {
 
 func TestCSRFRejectsPostWithoutToken(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
-	w := do(a, "POST", "/admin", inertiaHdr)
-	if w.Code != 419 {
-		t.Fatalf("inertia POST: %d", w.Code)
+	// An Inertia visit gets the expired error page as an Inertia response.
+	w := do(a, "POST", "/admin", map[string]string{"X-Inertia": "true", "Accept": "text/html, application/xhtml+xml"})
+	if w.Code != 419 || w.Header().Get("X-Inertia") != "true" {
+		t.Fatalf("inertia POST: %d %v %s", w.Code, w.Header(), w.Body)
 	}
+	p := pageOf(t, w)
+	contract.Assert(t, p.Props["envelope"], "PageEnvelope")
+	want := map[string]any{"type": "error", "status": 419.0, "title": "頁面已過期", "message": "請重新整理後再試一次。",
+		"action": map[string]any{"label": "回到首頁", "url": "/admin"}}
+	if pg := envelopePage(t, p); !reflect.DeepEqual(pg, want) {
+		t.Errorf("419 page %v", pg)
+	}
+	// A plain POST gets the same page inside the shell.
+	w = do(a, "POST", "/admin", nil)
+	if w.Code != 419 || envelopePage(t, pageOf(t, w))["status"] != 419.0 {
+		t.Errorf("plain POST: %d", w.Code)
+	}
+	// A JSON client that is not Inertia gets the ErrorResponse.
+	w = do(a, "POST", "/admin", map[string]string{"Accept": "application/json"})
 	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
+	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != 419 {
+		t.Fatalf("json POST: %d %v", w.Code, err)
 	}
 	contract.Assert(t, body, "ErrorResponse")
 	if body["message"] != "頁面已過期，請重新整理後再試一次。" {
 		t.Errorf("message %v", body["message"])
-	}
-	if w := do(a, "POST", "/admin", nil); w.Code != 419 {
-		t.Errorf("plain POST: %d", w.Code)
 	}
 
 	// With the token from a previous response the request gets past the check.
@@ -562,5 +575,62 @@ func TestBuildErrors(t *testing.T) {
 	}
 	if strings.Contains(logs.String(), "order 7") {
 		t.Errorf("ErrNotFound should not be logged as an error: %s", logs.String())
+	}
+}
+
+func TestCacheControl(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	for _, tc := range []struct {
+		target string
+		hdr    map[string]string
+	}{
+		{"/admin", nil},
+		{"/admin", inertiaHdr},
+		{"/admin/nope", map[string]string{"Accept": "application/json"}},
+		{"/admin/nope", nil},
+	} {
+		if got := do(a, "GET", tc.target, tc.hdr).Header().Get("Cache-Control"); got != "no-cache, private" {
+			t.Errorf("%s %v: Cache-Control %q", tc.target, tc.hdr, got)
+		}
+	}
+	guest := newTestAdmin(t, testConfig(nil))
+	for _, hdr := range []map[string]string{nil, {"Accept": "application/json"}} {
+		if got := do(guest, "GET", "/admin", hdr).Header().Get("Cache-Control"); got != "no-cache, private" {
+			t.Errorf("guest %v: Cache-Control %q", hdr, got)
+		}
+	}
+	login := newTestAdmin(t, builtInConfig())
+	for _, hdr := range []map[string]string{nil, inertiaHdr} {
+		if got := do(login, "GET", "/admin/login", hdr).Header().Get("Cache-Control"); got != "no-cache, private" {
+			t.Errorf("login page %v: Cache-Control %q", hdr, got)
+		}
+	}
+	// Hashed assets keep their long cache.
+	m := regexp.MustCompile(`src="(/admin/_brume/assets/[^"]+\.js)"`).FindStringSubmatch(do(a, "GET", "/admin", nil).Body.String())
+	if m == nil {
+		t.Fatal("no script tag")
+	}
+	if got := do(a, "GET", m[1], nil).Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("asset Cache-Control %q", got)
+	}
+}
+
+func TestEnvelopeEscapingRoundTrips(t *testing.T) {
+	// The envelope is pre-encoded (json.RawMessage); it must still be HTML-safe and exact.
+	tricky := `"</script><b>&'` + " "
+	a := newTestAdmin(t, testConfig(admin))
+	a.Page("/x", tricky, func(*http.Request) (PageNode, error) { return Dashboard(tricky).Card(tricky, tricky), nil })
+	for _, hdr := range []map[string]string{nil, inertiaHdr} {
+		w := do(a, "GET", "/admin/x", hdr)
+		if strings.Contains(w.Body.String(), "</script><b>") {
+			t.Errorf("%v: raw markup in the body", hdr)
+		}
+		p := pageOf(t, w)
+		contract.Assert(t, p.Props["envelope"], "PageEnvelope")
+		pg := envelopePage(t, p)
+		card := pg["blocks"].([]any)[0].(map[string]any)
+		if pg["title"] != tricky || card["title"] != tricky || card["body"] != tricky {
+			t.Errorf("%v: %q", hdr, pg)
+		}
 	}
 }

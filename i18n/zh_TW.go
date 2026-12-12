@@ -1,7 +1,7 @@
 package i18n
 
 // Copied from brume-laravel lang/zh_TW/{auth,dashboard,error,menu}.php.
-// error.server_error.* and error.expired are Go additions (brume-laravel has none).
+// error.server_error.* and error.expired* are Go additions (brume-laravel has none).
 var zhTW = map[string]string{
 	"auth.failed":            "帳號或密碼不正確，請再試一次。",
 	"auth.throttle":          "嘗試次數過多，請在 :seconds 秒後再試。",
@@ -25,6 +25,9 @@ var zhTW = map[string]string{
 	"error.server_error.message": "請稍後再試一次；如果問題持續，請聯絡管理員。",
 	"error.server_error.action":  "回到首頁",
 	"error.expired":              "頁面已過期，請重新整理後再試一次。",
+	"error.expired.title":        "頁面已過期",
+	"error.expired.message":      "請重新整理後再試一次。",
+	"error.expired.action":       "回到首頁",
 
 	"menu.home":      "首頁",
 	"menu.dashboard": "儀表板",

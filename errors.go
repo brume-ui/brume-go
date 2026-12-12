@@ -39,15 +39,15 @@ func (a *Admin) serverError(w http.ResponseWriter, r *http.Request) {
 	a.fail(w, r, a.ServerErrorPage(r))
 }
 
-// expired answers a failed CSRF check with 419.
+// expired answers a failed CSRF check with 419: the expired error page (an
+// Inertia visit or a page load), or an ErrorResponse for a JSON request that
+// is not an Inertia visit.
 func (a *Admin) expired(w http.ResponseWriter, r *http.Request) {
-	loc := a.locale(r)
-	msg := i18n.T(loc, "error.expired", nil)
-	if wantsJSON(r) || isInertia(r) {
-		writeJSONError(w, 419, msg)
+	if wantsJSON(r) && !isInertia(r) {
+		writeJSONError(w, 419, i18n.T(a.locale(r), "error.expired", nil))
 		return
 	}
-	a.render(w, r, ErrorPage(419, msg, "", i18n.T(loc, "error.not_found.action", nil), a.homeURL()), 419)
+	a.render(w, r, a.expiredPage(r), 419)
 }
 
 func (a *Admin) recoverPanic(w *sessionWriter, r *http.Request) {

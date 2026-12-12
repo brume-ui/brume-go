@@ -347,6 +347,9 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		a.assets.ServeHTTP(w, r)
 		return
 	}
+	// Every page and JSON answer is per-user: never reuse it unchecked, never
+	// store it in a shared cache. (Hashed assets above keep their long cache.)
+	w.Header().Set("Cache-Control", "no-cache, private")
 
 	sess := a.store.Load(r)
 	sw := &sessionWriter{ResponseWriter: w, save: func() {
@@ -429,15 +432,19 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 }
 
 // render answers node as the brume/page Inertia component with the shared
-// props. A page that cannot be JSON-encoded is logged and replaced by the 500 page.
+// props. The envelope is encoded once, here, and handed to inertia.Render as
+// raw JSON. A page that cannot be JSON-encoded is logged and replaced by the
+// 500 page.
 func (a *Admin) render(w http.ResponseWriter, r *http.Request, node PageNode, status int) {
-	envelope := map[string]any{"schemaVersion": SchemaVersion, "page": node}
-	if _, err := json.Marshal(envelope); err != nil {
+	envelope, err := json.Marshal(map[string]any{"schemaVersion": SchemaVersion, "page": node})
+	if err != nil {
 		a.logger.Error("brume: encode page", "err", err, "path", r.URL.Path)
-		envelope["page"] = a.ServerErrorPage(r)
 		status = http.StatusInternalServerError
+		if envelope, err = json.Marshal(map[string]any{"schemaVersion": SchemaVersion, "page": a.ServerErrorPage(r)}); err != nil {
+			panic(err) // the 500 page is strings and an int: unreachable
+		}
 	}
-	a.renderComponent(w, r, componentName, map[string]any{"envelope": envelope}, status)
+	a.renderComponent(w, r, componentName, map[string]any{"envelope": json.RawMessage(envelope)}, status)
 }
 
 // renderComponent answers an Inertia component with props plus the shared

@@ -3,6 +3,7 @@ package assets
 import (
 	"crypto/md5"
 	"encoding/hex"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -133,5 +134,42 @@ func TestHandlerOnlyGetAndHead(t *testing.T) {
 	Handler().ServeHTTP(rec, req)
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("POST code %d", rec.Code)
+	}
+}
+
+// countingFS counts how often the manifest is opened.
+type countingFS struct {
+	fstest.MapFS
+	manifestOpens *int
+}
+
+func (c countingFS) Open(name string) (fs.File, error) {
+	if name == manifestPath {
+		*c.manifestOpens++
+	}
+	return c.MapFS.Open(name)
+}
+
+func (c countingFS) ReadFile(name string) ([]byte, error) {
+	if name == manifestPath {
+		*c.manifestOpens++
+	}
+	return c.MapFS.ReadFile(name)
+}
+
+func TestManifestReadOncePerUse(t *testing.T) {
+	var opens int
+	Use(countingFS{MapFS: fstest.MapFS{".vite/manifest.json": {Data: []byte(manifest)}}, manifestOpens: &opens})
+	t.Cleanup(func() { Use(nil) })
+	for range 3 {
+		if _, err := Tags("/b", "n"); err != nil {
+			t.Fatal(err)
+		}
+		if Version() == "" {
+			t.Fatal("no version")
+		}
+	}
+	if opens != 1 {
+		t.Errorf("manifest opened %d times, want 1 (at Use)", opens)
 	}
 }
