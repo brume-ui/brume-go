@@ -148,6 +148,11 @@ func (s *Source) find(ctx context.Context, db queryer, key string) (source.Recor
 		return nil, source.ErrNotFound
 	}
 	query, args := s.buildFind(want)
+	return s.findBuilt(ctx, db, want, query, args)
+}
+
+// findBuilt runs the built lookup of the normalized key want.
+func (s *Source) findBuilt(ctx context.Context, db queryer, want, query string, args []any) (source.Record, error) {
 	rows, err := s.scan(ctx, db, query, args)
 	if err != nil {
 		return nil, err
@@ -160,9 +165,13 @@ func (s *Source) find(ctx context.Context, db queryer, key string) (source.Recor
 }
 
 // Create inserts values and returns the new row's normalized key: read with RETURNING on
-// PostgreSQL and SQLite, from LastInsertId on MySQL (or values[key] when given).
+// PostgreSQL and SQLite, from LastInsertId on MySQL (or values[key] when given). On MySQL a
+// string key must be in values: Create returns an error, inserting nothing, without it.
 func (s *Source) Create(ctx context.Context, values source.Record) (string, error) {
 	if s.dialect == MySQL {
+		if _, ok := values[s.key.Field]; !ok && !s.key.Integer {
+			return "", fmt.Errorf("sqlsource: Create on MySQL needs the string key %q in values", s.key.Field)
+		}
 		query, args := s.buildInsert(values, false)
 		res, err := s.db.ExecContext(ctx, query, args...)
 		if err != nil {
@@ -200,6 +209,14 @@ func (s *Source) Update(ctx context.Context, key string, values source.Record) (
 	if !ok {
 		return source.ErrNotFound
 	}
+	// Both statements are built (and may panic on an invalid identifier, or in the Scope func)
+	// before the transaction opens; the deferred Rollback covers every later failure.
+	findQuery, findArgs := s.buildFind(want)
+	var query string
+	var args []any
+	if len(values) > 0 {
+		query, args = s.buildUpdate(want, values)
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -209,11 +226,10 @@ func (s *Source) Update(ctx context.Context, key string, values source.Record) (
 			_ = tx.Rollback()
 		}
 	}()
-	if _, err = s.find(ctx, tx, want); err != nil {
+	if _, err = s.findBuilt(ctx, tx, want, findQuery, findArgs); err != nil {
 		return err
 	}
-	if len(values) > 0 {
-		query, args := s.buildUpdate(want, values)
+	if query != "" {
 		if _, err = tx.ExecContext(ctx, query, args...); err != nil {
 			return err
 		}
@@ -228,6 +244,7 @@ func (s *Source) Delete(ctx context.Context, keys []string) (n int, err error) {
 	if len(s.keyArgs(keys)) == 0 {
 		return 0, nil
 	}
+	query, args := s.buildDelete(keys) // built before the transaction, as Update's
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -237,7 +254,6 @@ func (s *Source) Delete(ctx context.Context, keys []string) (n int, err error) {
 			_ = tx.Rollback()
 		}
 	}()
-	query, args := s.buildDelete(keys)
 	res, err := tx.ExecContext(ctx, query, args...)
 	if err != nil {
 		return 0, err

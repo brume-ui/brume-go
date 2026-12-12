@@ -1,6 +1,7 @@
 package sqlsource_test
 
 import (
+	"context"
 	"fmt"
 	"reflect"
 	"strings"
@@ -263,4 +264,23 @@ func TestKeyDefaultsAndOptions(t *testing.T) {
 		t.Errorf("int key = %#v", k)
 	}
 	var _ source.DataSource = sqlsource.New(nil, sqlsource.SQLite, "t")
+}
+
+// On MySQL a string key the values leave out cannot be read back (no RETURNING, and
+// LastInsertId is not that key), so Create refuses before inserting.
+func TestCreateMySQLStringKeyMissing(t *testing.T) {
+	s := sqlsource.New(nil, sqlsource.MySQL, "items", sqlsource.StringKey("code"))
+	_, err := s.Create(context.Background(), source.Record{"name": "x"})
+	if err == nil || err.Error() != `sqlsource: Create on MySQL needs the string key "code" in values` {
+		t.Errorf("err %v", err)
+	}
+}
+
+// Update builds its statement before it opens a transaction: an invalid column panics with no
+// transaction left open (here there is no database to open one on at all).
+func TestUpdatePanicsBeforeTx(t *testing.T) {
+	s := sqlsource.New(nil, sqlsource.Postgres, "items")
+	mustPanic(t, `sqlsource: invalid identifier "x=1"`, func() {
+		_ = s.Update(context.Background(), "1", source.Record{"x=1": 1})
+	})
 }

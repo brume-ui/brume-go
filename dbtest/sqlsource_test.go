@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/sqlsource"
@@ -296,6 +297,57 @@ func TestBytesBecomeStrings(t *testing.T) {
 		}
 		if _, ok := row["created_at"]; ok {
 			t.Errorf("Columns not applied: %#v", row)
+		}
+	})
+}
+
+// A panic while Update or Delete builds its statement (a bad column, a Scope func that panics)
+// leaves no transaction open: the connection is free for the next query.
+func TestPanicLeavesNoTxOpen(t *testing.T) {
+	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
+		seed(t, db, d, item{name: "one", tenant: 1})
+		db.SetMaxOpenConns(1) // a leaked transaction would hold the only connection
+		ctx := context.Background()
+		boom := sqlsource.New(db, d, "items", sqlsource.Scope(func(*sqlsource.Select) { panic("scope") }))
+		for name, fn := range map[string]func(){
+			"update bad column": func() { _ = sqlsource.New(db, d, "items").Update(ctx, "1", source.Record{"x=1": 1}) },
+			"update scope":      func() { _ = boom.Update(ctx, "1", source.Record{"name": "x"}) },
+			"delete scope":      func() { _, _ = boom.Delete(ctx, []string{"1"}) },
+		} {
+			func() {
+				defer func() {
+					if recover() == nil {
+						t.Errorf("%s: no panic", name)
+					}
+				}()
+				fn()
+			}()
+			if in := db.Stats().InUse; in != 0 {
+				t.Fatalf("%s: %d connections still in use", name, in)
+			}
+		}
+		qctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		defer cancel()
+		var n int
+		if err := db.QueryRowContext(qctx, "SELECT COUNT(*) FROM items").Scan(&n); err != nil || n != 1 {
+			t.Errorf("count = %d, %v", n, err)
+		}
+	})
+}
+
+// On MySQL, Create with a string key the values leave out is an error and inserts nothing.
+func TestCreateStringKeyMissingOnMySQL(t *testing.T) {
+	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
+		if d != sqlsource.MySQL {
+			t.Skip("MySQL only: PostgreSQL and SQLite read the key back with RETURNING")
+		}
+		sk := sqlsource.New(db, d, "items", sqlsource.StringKey("code"))
+		if key, err := sk.Create(context.Background(), source.Record{"name": "no code"}); err == nil {
+			t.Errorf("Create = %q, nil; want an error", key)
+		}
+		var n int
+		if err := db.QueryRow("SELECT COUNT(*) FROM items").Scan(&n); err != nil || n != 0 {
+			t.Errorf("rows = %d, %v; want none inserted", n, err)
 		}
 	})
 }
