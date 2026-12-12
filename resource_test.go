@@ -143,6 +143,8 @@ func (m *memSource) row(id int64) source.Record { return m.rows[id] }
 type ordersResource struct {
 	src   *memSource
 	hooks func(f *form.Form)
+	// refuse, when set, is Form's error for the record (nil to declare the form).
+	refuse func(rec source.Record) error
 }
 
 func (o *ordersResource) Source(*http.Request) source.DataSource { return o.src }
@@ -155,6 +157,11 @@ func (o *ordersResource) Grid(_ *http.Request, g *grid.Grid) error {
 
 func (o *ordersResource) Form(_ *http.Request, f *form.Form) error {
 	o.src.log = append(o.src.log, "form")
+	if o.refuse != nil {
+		if err := o.refuse(f.Record()); err != nil {
+			return err
+		}
+	}
 	f.Presentation("modal")
 	f.Text("customer", "客戶").Required().MaxLength(50)
 	f.Number("amount", "金額").Min(0)
@@ -728,6 +735,41 @@ func TestListResourceWiring(t *testing.T) {
 	for _, row := range pg["rows"].([]any) {
 		if _, ok := row.(map[string]any)["_meta"]; ok {
 			t.Errorf("plain grid row %v", row)
+		}
+	}
+}
+
+// A Form that refuses a row (ErrForbidden, ErrNotFound) is that answer, 403 or 404 as every
+// other Resource route's, and rolls the earlier rows back; any other error stays a 500.
+func TestDeleteFormRefusalRollsBack(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		err     error
+		code    int
+		message string
+	}{
+		{"forbidden", ErrForbidden, 403, "你沒有權限使用這個功能"},
+		{"not found", fmt.Errorf("order 2: %w", ErrNotFound), 404, "網址可能打錯了，或這個頁面已經移除。"},
+		{"other", errors.New("boom"), 500, "系統發生錯誤"},
+	} {
+		src := newMemSource(source.Record{"customer": "Ann"}, source.Record{"customer": "Bob"})
+		res := &ordersResource{src: src}
+		res.refuse = func(rec source.Record) error {
+			if rec != nil && rec["customer"] == "Bob" {
+				return c.err
+			}
+			return nil
+		}
+		a := resourceAdmin(t, admin, everything, res)
+		src.log = nil
+		w := withTokenBody(a, "POST", "/admin/orders/_brume/actions/delete", `{"target":"batch","ids":[1,2]}`, formHdr)
+		body := jsonBody(t, w)
+		contract.Assert(t, body, "ErrorResponse")
+		if w.Code != c.code || body["message"] != c.message || body["errors"] != nil {
+			t.Errorf("%s: %d %v", c.name, w.Code, body)
+		}
+		if len(src.rows) != 2 || src.log[len(src.log)-1] != "rollback" {
+			t.Errorf("%s: not rolled back: rows %v log %v", c.name, src.rows, src.log)
 		}
 	}
 }

@@ -8,11 +8,14 @@ import (
 )
 
 // ValidationError is a refusal with field errors: the 422 ErrorResponse's errors, in the order
-// the rules found them. Status 0 means 422.
+// the rules found them. Status 0 means 422. Message, when set, is the answer's message in place
+// of the summary of Errors: a refusal without field errors, such as a 403 or 404 a handler
+// answers from inside a transaction it rolls back.
 type ValidationError struct {
-	Errors map[string][]string
-	Status int
-	order  []string
+	Errors  map[string][]string
+	Status  int
+	Message string
+	order   []string
 }
 
 // Invalid is a ValidationError with one message on field.
@@ -45,8 +48,13 @@ func (v *ValidationError) Order() []string {
 	return append(out, rest...)
 }
 
-// Error is the Laravel-style summary, see Summary.
-func (v *ValidationError) Error() string { return Summary(v.Errors, v.Order()) }
+// Error is Message when set, else the Laravel-style summary, see Summary.
+func (v *ValidationError) Error() string {
+	if v.Message != "" {
+		return v.Message
+	}
+	return Summary(v.Errors, v.Order())
+}
 
 // Summary is Laravel's ValidationException message: the first error of the first field in order
 // and a count of the rest, " (and 1 more error)" or " (and N more errors)". Keys of errs not in

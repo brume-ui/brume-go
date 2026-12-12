@@ -3,6 +3,7 @@ package page
 import (
 	"encoding/json"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/brume-ui/brume-go/internal/contract"
@@ -43,6 +44,12 @@ func TestValidationErrorJSON(t *testing.T) {
 	(&ValidationError{Status: 400}).Add("x", "y").Write(w)
 	if w.Code != 400 {
 		t.Errorf("custom status %d", w.Code)
+	}
+	w = httptest.NewRecorder()
+	refusal := &ValidationError{Status: 403, Message: "no"}
+	refusal.Write(w)
+	if w.Code != 403 || strings.TrimSpace(w.Body.String()) != `{"message":"no"}` || refusal.Error() != "no" {
+		t.Errorf("message-only refusal %d %s %q", w.Code, w.Body, refusal.Error())
 	}
 }
 

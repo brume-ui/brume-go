@@ -2,6 +2,7 @@ package brume
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -14,7 +15,9 @@ import (
 )
 
 // resourceDeleter is how rt's grid deletes rows (brume-laravel's ResourceDeletion): in one
-// transaction (the grid action's, which it joins), for each row, its form is declared, Deleting
+// transaction (the grid action's, which it joins), for each row, its form is declared (a form
+// that refuses the row with ErrForbidden or ErrNotFound rolls every row back and is answered 403
+// or 404 as the Resource's other routes; another error is a 500), Deleting
 // runs (a Feedback rolls every row back, as a *grid.Rollback, and is the answer; an error rolls
 // back and is answered as a handler's), the row is deleted
 // (a row the Source did not delete is kept and not counted) and Deleted runs. The files the
@@ -30,7 +33,7 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 			for _, row := range rows {
 				f, err := a.buildForm(r, rt, row)
 				if err != nil {
-					return err
+					return a.deleteRefusal(r, err)
 				}
 				fb, err := f.FireDeleting(ctx, row)
 				if err != nil {
@@ -65,6 +68,19 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 		}
 		return deleteFeedback(a.locale(r), deleted, len(rows)), nil
 	}
+}
+
+// deleteRefusal is the grid action error for the Resource's Form refusing a row: ErrNotFound a
+// 404 and ErrForbidden a 403 with the bodies of the Resource's JSON routes (form options,
+// uploads), as a *page.ValidationError the grid writes with its Status; anything else as it is.
+func (a *Admin) deleteRefusal(r *http.Request, err error) error {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		return &bpage.ValidationError{Status: http.StatusNotFound, Message: i18n.T(a.locale(r), "error.not_found.message", nil)}
+	case errors.Is(err, ErrForbidden):
+		return &bpage.ValidationError{Status: http.StatusForbidden, Message: a.ForbiddenPage(r)["title"].(string)}
+	}
+	return err
 }
 
 // deleteFeedback is the grid delete's answer for deleted of total rows (DeleteAction::run).
