@@ -3,9 +3,16 @@ package grid
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/source"
 )
 
 // Endpoint names one of the grid's `<page>/_brume/...` endpoints.
@@ -23,7 +30,12 @@ const (
 // Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
 // the grid declares nothing for is a 404 ErrorResponse, grid.endpoint_unavailable.
 func (g *Grid) ServeEndpoint(ctx context.Context, env Env, w http.ResponseWriter, r *http.Request, ep Endpoint, param string) {
-	g.unavailable(env, w)
+	switch {
+	case ep == EndpointAction && g.hasActions():
+		g.serveAction(ctx, env, w, r, param)
+	default:
+		g.unavailable(env, w)
+	}
 }
 
 func (g *Grid) unavailable(env Env, w http.ResponseWriter) {
@@ -62,8 +74,262 @@ func endpoints(base string, actions, cells bool) map[string]any {
 	return out
 }
 
-// hasActions reports whether the grid declares row, batch or tool actions (Task 5).
-func (g *Grid) hasActions() bool { return false }
-
 // hasEditors reports whether a column has an inline editor (Task 6).
 func (g *Grid) hasEditors() bool { return false }
+
+// writeJSON writes a 200 JSON body.
+func writeJSON(w http.ResponseWriter, body any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusOK)
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// forbidden is the 403 an ability refusal answers, as the page's own permission check does.
+func forbidden(env Env, w http.ResponseWriter) {
+	WriteError(w, http.StatusForbidden, i18n.T(env.Locale, "error.forbidden.title", nil), nil)
+}
+
+// serverError logs err and answers a 500 ErrorResponse.
+func serverError(env Env, w http.ResponseWriter, r *http.Request, what string, err error) {
+	logger := env.Logger
+	if logger == nil {
+		logger = slog.Default()
+	}
+	logger.Error("brume: "+what, "err", err, "path", r.URL.Path)
+	WriteError(w, http.StatusInternalServerError, i18n.T(env.Locale, "error.server_error.title", nil), nil)
+}
+
+// validationErrors are a 422's field errors in the order the rules found them.
+type validationErrors struct {
+	keys []string
+	msgs map[string][]string
+}
+
+func (v *validationErrors) add(key, msg string) {
+	if v.msgs == nil {
+		v.msgs = map[string][]string{}
+	}
+	if _, ok := v.msgs[key]; !ok {
+		v.keys = append(v.keys, key)
+	}
+	v.msgs[key] = append(v.msgs[key], msg)
+}
+
+// write answers the 422 ErrorResponse; its message is Laravel's ValidationException summary,
+// the first error and a count of the rest.
+func (v *validationErrors) write(w http.ResponseWriter) {
+	n := 0
+	for _, k := range v.keys {
+		n += len(v.msgs[k])
+	}
+	msg := v.msgs[v.keys[0]][0]
+	switch more := n - 1; {
+	case more == 1:
+		msg += " (and 1 more error)"
+	case more > 1:
+		msg += fmt.Sprintf(" (and %d more errors)", more)
+	}
+	WriteError(w, http.StatusUnprocessableEntity, msg, v.msgs)
+}
+
+// blank is what Laravel's required rule refuses: null, a blank string or an empty list or object.
+func blank(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return true
+	case string:
+		return strings.TrimSpace(x) == ""
+	case []any:
+		return len(x) == 0
+	case map[string]any:
+		return len(x) == 0
+	}
+	return false
+}
+
+// serveAction answers POST <page>/_brume/actions/{key}, as brume-laravel's ActionRunner, in its
+// order: an unknown key 404; no action under the key the user may run 403, before the body is
+// read; an invalid ActionRequest 422; no such action for the target 404; that action refused
+// 403; an id outside the Source 404; a row its Visible refuses 403; then the action runs and
+// its Feedback is answered.
+func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, r *http.Request, key string) {
+	g.checkActions()
+	var found []*Action
+	for _, target := range actionTargets {
+		if a := g.findAction(env.Locale, target, key); a != nil {
+			found = append(found, a)
+		}
+	}
+	if len(found) == 0 {
+		g.unavailable(env, w)
+		return
+	}
+	if !slices.ContainsFunc(found, env.may) {
+		forbidden(env, w)
+		return
+	}
+	if g.src == nil {
+		serverError(env, w, r, "grid action", errors.New("brume: the grid has no Source"))
+		return
+	}
+
+	target, keys, errs := g.readActionRequest(env.Locale, r)
+	if errs != nil {
+		errs.write(w)
+		return
+	}
+	action := g.findAction(env.Locale, target, key)
+	if action == nil {
+		g.unavailable(env, w)
+		return
+	}
+	if !env.may(action) {
+		forbidden(env, w)
+		return
+	}
+	rows, err := g.lookupRows(ctx, keys)
+	if err != nil {
+		serverError(env, w, r, "grid action lookup", err)
+		return
+	}
+	if rows == nil {
+		WriteError(w, http.StatusNotFound, i18n.T(env.Locale, "grid.action.not_found", nil), nil)
+		return
+	}
+	if !all(rows, action.visibleFor) {
+		WriteError(w, http.StatusForbidden, i18n.T(env.Locale, "grid.action.forbidden", nil), nil)
+		return
+	}
+
+	call := &ActionCall{Target: target, Keys: keys, Rows: rows, User: env.User}
+	var fb *Feedback
+	if action.deletes {
+		fb, err = g.deleteRows(ctx, env.Locale, call)
+	} else {
+		fb, err = action.handler(ctx, call)
+	}
+	if err != nil {
+		serverError(env, w, r, "grid action "+key, err)
+		return
+	}
+	if fb == nil {
+		fb = Toast("success", i18n.T(env.Locale, "grid.action.done", map[string]string{"label": action.label})).Refresh()
+	}
+	writeJSON(w, map[string]any{"feedback": fb})
+}
+
+func all[T any](items []T, ok func(T) bool) bool {
+	return !slices.ContainsFunc(items, func(v T) bool { return !ok(v) })
+}
+
+// readActionRequest reads and validates the ActionRequest body as ActionRunner::validated: target
+// one of row, batch and tool; ids a list of one id for a row, 1 to the largest per-page option
+// for a batch and none for a tool, each a valid key of the Source. It returns the ids normalized
+// (source.NormalizeKey) and each once, in their first order. input is accepted and ignored (G2
+// has no action forms). A body that is not a JSON object reads as an empty one.
+//
+// The rule messages besides grid.* are Laravel's stock English ones, which are what a Laravel app
+// answers whatever its locale unless it ships its own validation translations.
+func (g *Grid) readActionRequest(locale string, r *http.Request) (string, []string, *validationErrors) {
+	var body map[string]any
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	if dec.Decode(&body) != nil {
+		body = nil
+	}
+	errs := &validationErrors{}
+
+	target, isString := body["target"].(string)
+	switch {
+	case blank(body["target"]):
+		errs.add("target", "The target field is required.")
+	case !isString:
+		errs.add("target", "The target field must be a string.")
+		errs.add("target", "The selected target is invalid.")
+	case !slices.Contains(actionTargets, target):
+		errs.add("target", "The selected target is invalid.")
+	}
+
+	raw, present := body["ids"]
+	list, isList := raw.([]any)
+	obj, isObject := raw.(map[string]any)
+	switch {
+	case !present:
+		errs.add("ids", "The ids field must be present.")
+	case !isList && !isObject:
+		errs.add("ids", "The ids field must be an array.")
+		errs.add("ids", "The ids field must be a list.")
+	case isObject:
+		errs.add("ids", "The ids field must be a list.")
+	}
+	if isList || isObject {
+		n := len(list) + len(obj)
+		maxBatch := slices.Max(g.perPageChoices())
+		switch {
+		case target == targetRow && n != 1:
+			errs.add("ids", "The ids field must contain 1 items.")
+		case target == targetBatch && n < 1:
+			errs.add("ids", "The ids field must have at least 1 items.")
+		case target == targetBatch && n > maxBatch:
+			errs.add("ids", i18n.T(locale, "grid.action.too_many", map[string]string{"max": strconv.Itoa(maxBatch)}))
+		case target == targetTool && n > 0:
+			errs.add("ids", "The ids field must not have more than 0 items.")
+		}
+	}
+
+	keys := []string{}
+	k := g.src.Key()
+	for i, v := range list {
+		id, ok := normalizeID(k, v)
+		if !ok {
+			errs.add("ids."+strconv.Itoa(i), i18n.T(locale, "grid.invalid_id", nil))
+		} else if !slices.Contains(keys, id) {
+			keys = append(keys, id)
+		}
+	}
+	if len(errs.keys) > 0 {
+		return "", nil, errs
+	}
+	return target, keys, nil
+}
+
+// normalizeID is source.NormalizeKey for a JSON id: a number must be a whole number within
+// int64, as PHP decodes only those as integers (1.0, 1e3 and 2^64 are floats there).
+func normalizeID(k source.Key, v any) (string, bool) {
+	if n, ok := v.(json.Number); ok {
+		i, err := strconv.ParseInt(string(n), 10, 64)
+		if err != nil {
+			return "", false
+		}
+		return source.NormalizeKey(k, i)
+	}
+	return source.NormalizeKey(k, v)
+}
+
+// lookupRows is the rows of keys in the Source's base scope (no search, filters, sort or
+// paging), each once, or nil when any key is not among them. A row matches only by its exact
+// normalized key, whatever the source's collation returned.
+func (g *Grid) lookupRows(ctx context.Context, keys []string) ([]source.Record, error) {
+	if len(keys) == 0 {
+		return []source.Record{}, nil
+	}
+	res, err := g.src.Query(ctx, source.Query{Keys: keys, NoCount: true})
+	if err != nil {
+		return nil, err
+	}
+	k := g.src.Key()
+	seen := map[string]bool{}
+	rows := []source.Record{}
+	for _, row := range res.Rows {
+		id, ok := source.NormalizeKey(k, row[k.Field])
+		if !ok || seen[id] || !slices.Contains(keys, id) {
+			continue
+		}
+		seen[id] = true
+		rows = append(rows, row)
+	}
+	if len(seen) != len(keys) {
+		return nil, nil
+	}
+	return rows, nil
+}

@@ -31,6 +31,9 @@ type Grid struct {
 	empty              map[string]any
 	columns            []*Column
 	filters            *Filters
+	actions            []*Action // row, batch and tool actions, in declaration order
+	deletable          bool
+	deleteHook         func(ctx context.Context, rows []source.Record) error
 }
 
 // New starts a grid titled title, 20 rows a page out of [10, 20, 50, 100].
@@ -131,6 +134,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		return nil, 0, errors.New("brume: the grid has no Source")
 	}
 	g.filters.check()
+	g.checkActions()
 	st = g.correct(st)
 	q := g.query(st)
 	res, err := g.src.Query(ctx, q)
@@ -149,9 +153,15 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		}
 	}
 
+	ep := endpoints(env.BaseURL, g.hasActions(), g.hasEditors())
+	// Without the endpoint nothing could run them, so no actions are offered.
+	var rowActions []*Action
+	if ep != nil {
+		rowActions = g.allowedActions(env, targetRow)
+	}
 	rows := make([]map[string]any, 0, len(res.Rows))
 	for _, r := range res.Rows {
-		row, err := g.row(r)
+		row, err := g.row(r, rowActions)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -172,7 +182,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		"query":          stateQuery(st),
 		"perPageOptions": g.perPageChoices(),
 		"appliedFilters": g.appliedFilters(env, st),
-		"actions":        map[string]any{"row": []any{}, "batch": []any{}, "tools": []any{}},
+		"actions":        g.actionsSchema(env, ep != nil),
 	}
 	if g.description != "" {
 		page["description"] = g.description
@@ -186,7 +196,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		page["quickSearch"] = qs
 	}
 	g.filters.addSchema(page, env.Locale)
-	if ep := endpoints(env.BaseURL, g.hasActions(), g.hasEditors()); ep != nil {
+	if ep != nil {
 		page["endpoints"] = ep
 	}
 	if g.empty != nil {
@@ -265,8 +275,9 @@ func (g *Grid) appliedFilters(env Env, st State) []map[string]any {
 }
 
 // row is one Row: each column's value, _meta with only its non-empty sub-maps, and the id,
-// written last so nothing a column holds can replace the row's identity.
-func (g *Grid) row(r source.Record) (map[string]any, error) {
+// written last so nothing a column holds can replace the row's identity. rowActions are the row
+// actions the user may run, for _meta.actions.
+func (g *Grid) row(r source.Record, rowActions []*Action) (map[string]any, error) {
 	row := make(map[string]any, len(g.columns)+2)
 	href := map[string]any{}
 	content := map[string]any{}
@@ -301,6 +312,10 @@ func (g *Grid) row(r source.Record) (map[string]any, error) {
 	}
 	if len(content) > 0 {
 		meta["content"] = content
+	}
+	// Left out means every row action; an empty list (none on this row) is still sent.
+	if keys := rowActionKeys(rowActions, r); keys != nil {
+		meta["actions"] = keys
 	}
 	if len(meta) > 0 {
 		row["_meta"] = meta

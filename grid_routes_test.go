@@ -70,8 +70,13 @@ func jsonBody(t *testing.T, w *httptest.ResponseRecorder) map[string]any {
 
 // withToken sends method target with the session cookies and XSRF token of a first GET.
 func withToken(a *Admin, method, target string, hdr map[string]string) *httptest.ResponseRecorder {
+	return withTokenBody(a, method, target, "{}", hdr)
+}
+
+// withTokenBody is withToken sending body.
+func withTokenBody(a *Admin, method, target, body string, hdr map[string]string) *httptest.ResponseRecorder {
 	first := do(a, "GET", "/admin", nil)
-	r := httptest.NewRequest(method, target, strings.NewReader("{}"))
+	r := httptest.NewRequest(method, target, strings.NewReader(body))
 	for _, c := range first.Result().Cookies() {
 		r.AddCookie(c)
 		if c.Name == "XSRF-TOKEN" {
@@ -213,6 +218,44 @@ func TestGridEnvCan(t *testing.T) {
 	a.Grid("open", "Open", func(r *http.Request, g *grid.Grid) error { return nil })
 	if env := a.gridEnv(httptest.NewRequest("GET", "/admin/open", nil), a.routes["/open"]); !env.Can("export") || env.BaseURL != "/admin/open" || env.Locale != "zh_TW" || env.Logger == nil {
 		t.Errorf("unkeyed env %+v", env)
+	}
+}
+
+// An action's Permission is checked as <key>.<ability> through the Authorizer, and the action
+// endpoint answers through Admin.Grid.
+func TestGridActionAbilities(t *testing.T) {
+	cfg := testConfig(admin)
+	cfg.Authorizer = denyKeys{"orders.refund": true}
+	a := newTestAdmin(t, cfg)
+	src := newFakeSource(2)
+	a.Grid("orders", "Orders", func(r *http.Request, g *grid.Grid) error {
+		g.Source(src)
+		g.Column("number", "Number")
+		g.RowAction("refund", "Refund").Permission("refund").Handle(func(context.Context, *grid.ActionCall) (*grid.Feedback, error) { return nil, nil })
+		g.RowAction("close", "Close").Handle(func(_ context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
+			return grid.Toast("info", "closed "+c.Keys[0]), nil
+		})
+		return nil
+	}, PermissionKey("orders"))
+
+	pg := envelopePage(t, pageOf(t, do(a, "GET", "/admin/orders", inertiaHdr)))
+	row := pg["actions"].(map[string]any)["row"].([]any)
+	if len(row) != 1 || row[0].(map[string]any)["key"] != "close" {
+		t.Errorf("row actions %v", row)
+	}
+	if ep := pg["endpoints"].(map[string]any)["action"]; ep != "/admin/orders/_brume/actions/{action}" {
+		t.Errorf("endpoints.action %v", ep)
+	}
+
+	w := withTokenBody(a, "POST", "/admin/orders/_brume/actions/refund", `{"target":"row","ids":[1]}`, nil)
+	if w.Code != 403 || jsonBody(t, w)["message"] != "你沒有權限使用這個功能" {
+		t.Errorf("refund: %d %s", w.Code, w.Body)
+	}
+	w = withTokenBody(a, "POST", "/admin/orders/_brume/actions/close", `{"target":"row","ids":["2"]}`, nil)
+	body := jsonBody(t, w)
+	contract.Assert(t, body, "ActionResponse")
+	if w.Code != 200 || body["feedback"].(map[string]any)["toast"].(map[string]any)["message"] != "closed 2" {
+		t.Errorf("close: %d %s", w.Code, w.Body)
 	}
 }
 

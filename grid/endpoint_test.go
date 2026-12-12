@@ -44,7 +44,7 @@ func TestServeEndpointUnavailable(t *testing.T) {
 }
 
 func TestEndpointsKey(t *testing.T) {
-	// No actions and no editors (all a G2 grid can have before Tasks 5–6): no endpoints key.
+	// No actions and no editors: no endpoints key.
 	g := New("Orders").Source(newFake(source.Record{"id": int64(1)}))
 	page, _ := envelope(t, g, "")
 	if _, ok := page["endpoints"]; ok {
