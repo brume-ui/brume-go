@@ -103,6 +103,6 @@ func Errors(t testing.TB, data any, def string) []string {
 func Assert(t testing.TB, data any, definition string) {
 	t.Helper()
 	if errs := Errors(t, data, definition); len(errs) > 0 {
-		t.Fatalf("contract: %s violates #/$defs/%s:\n  %s", "value", definition, strings.Join(errs, "\n  "))
+		t.Fatalf("contract: value violates #/$defs/%s:\n  %s", definition, strings.Join(errs, "\n  "))
 	}
 }
