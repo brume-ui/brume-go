@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	"github.com/brume-ui/brume-go/auth"
+	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/inertia"
 	"github.com/brume-ui/brume-go/internal/assets"
@@ -75,15 +76,21 @@ type Admin struct {
 	mu     sync.RWMutex
 	routes map[string]*route
 	menu   []MenuItem
+
+	// serveEndpoint answers a grid endpoint; tests replace it to see the dispatch.
+	serveEndpoint func(g *grid.Grid, ctx context.Context, env grid.Env, w http.ResponseWriter, r *http.Request, ep grid.Endpoint, param string)
 }
 
+// route is a page registered with Page (build) or Grid (grid, uri).
 type route struct {
 	title      string
 	permission string
 	build      func(*http.Request) (PageNode, error)
+	uri        string
+	grid       func(*http.Request, *grid.Grid) error
 }
 
-// RouteOption configures a page registered with Admin.Page.
+// RouteOption configures a page registered with Admin.Page or Admin.Grid.
 type RouteOption func(*route)
 
 // PermissionKey makes the page need "<key>.view": the user must pass the
@@ -188,6 +195,8 @@ func New(cfg Config) (*Admin, error) {
 		assets:     http.StripPrefix(prefix+assetsPath, assets.Handler()),
 		routes:     map[string]*route{},
 		menu:       []MenuItem{{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"}},
+
+		serveEndpoint: (*grid.Grid).ServeEndpoint,
 	}
 	if a.authorizer == nil {
 		a.authorizer = auth.AllowAll
@@ -335,8 +344,9 @@ func (a *Admin) resolveUser(r *http.Request, sess *session.Session) (auth.User, 
 	return u, nil
 }
 
-// ServeHTTP serves the home page, registered pages and the frontend assets
-// under the prefix; any other path under the prefix is the 404 page.
+// ServeHTTP serves the home page, registered pages and grids (with their
+// <uri>/_brume endpoints) and the frontend assets under the prefix; any other
+// path under the prefix is the 404 page.
 func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	rest, ok := a.within(r.URL.Path)
 	if !ok {
@@ -402,7 +412,9 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	rt := a.routes[rest]
 	a.mu.RUnlock()
 	if rt == nil {
-		a.fail(w, r, a.NotFoundPage(r))
+		if !a.serveGridEndpoint(w, r) {
+			a.fail(w, r, a.NotFoundPage(r))
+		}
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -412,6 +424,10 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	}
 	if rt.permission != "" && (st.user == nil || !a.authorizer.Can(r.Context(), st.user, rt.permission, "view")) {
 		a.fail(w, r, a.ForbiddenPage(r))
+		return
+	}
+	if rt.grid != nil {
+		a.serveGridPage(w, r, rt)
 		return
 	}
 	node, err := rt.build(r)

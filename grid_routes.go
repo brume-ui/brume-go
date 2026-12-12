@@ -1,0 +1,215 @@
+package brume
+
+import (
+	"errors"
+	"net/http"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/brume-ui/brume-go/grid"
+	"github.com/brume-ui/brume-go/i18n"
+)
+
+// Grid registers a list page at uri (relative to the prefix, as Admin.Page) and its endpoints
+// under <uri>/_brume: POST actions/{action}, PATCH cells/{id} and GET export. For every request,
+// page or endpoint, build declares the grid on a fresh grid.New(title); its gridId defaults to
+// the page path without the leading slash ("admin/orders"). build's errors map as Admin.Page's:
+// ErrNotFound, ErrForbidden, anything else a logged 500. With PermissionKey(key) the page and
+// its endpoints need <key>.view, and the grid's abilities are checked as <key>.<ability>.
+func (a *Admin) Grid(uri, title string, build func(r *http.Request, g *grid.Grid) error, opts ...RouteOption) {
+	if build == nil {
+		panic("brume: Grid " + uri + " has a nil build func")
+	}
+	rt := &route{title: title, uri: normalizeURI(uri), grid: build}
+	for _, o := range opts {
+		o(rt)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.routes[rt.uri] = rt
+}
+
+// gridPath is the page path of a grid route, escaped ("/admin/orders").
+func (a *Admin) gridPath(rt *route) string {
+	return (&url.URL{Path: a.url(rt.uri)}).EscapedPath()
+}
+
+// gridEnv is what the grid of rt needs to know about r.
+func (a *Admin) gridEnv(r *http.Request, rt *route) grid.Env {
+	st := a.state(r)
+	can := func(string) bool { return true }
+	if key := rt.permission; key != "" {
+		ctx, u := r.Context(), st.user
+		can = func(ability string) bool { return u != nil && a.authorizer.Can(ctx, u, key, ability) }
+	}
+	return grid.Env{Locale: st.locale, BaseURL: a.url(rt.uri), Can: can, User: st.user, Logger: a.logger}
+}
+
+// buildGrid runs rt's build func on a fresh grid. A failed build is answered (as a page, or as
+// an ErrorResponse when asJSON) and returns nil.
+func (a *Admin) buildGrid(w http.ResponseWriter, r *http.Request, rt *route, asJSON bool) *grid.Grid {
+	g := grid.New(rt.title).ID(strings.TrimPrefix(a.url(rt.uri), "/"))
+	err := rt.grid(r, g)
+	if err == nil {
+		return g
+	}
+	answer := a.fail
+	if asJSON {
+		answer = failJSON
+	}
+	switch {
+	case errors.Is(err, ErrNotFound):
+		answer(w, r, a.NotFoundPage(r))
+	case errors.Is(err, ErrForbidden):
+		answer(w, r, a.ForbiddenPage(r))
+	default:
+		a.logger.Error("brume: build grid", "err", err, "path", r.URL.Path)
+		answer(w, r, a.ServerErrorPage(r))
+	}
+	return nil
+}
+
+// failJSON answers an error page as an ErrorResponse whatever the request accepts, as
+// brume-laravel answers its _brume endpoints.
+func failJSON(w http.ResponseWriter, _ *http.Request, page PageNode) {
+	writeJSONError(w, page["status"].(int), page["title"].(string))
+}
+
+// serveGridPage renders the list page of rt (a GET or HEAD whose view permission passed). A page
+// past the end redirects to the last page's URL.
+func (a *Admin) serveGridPage(w *sessionWriter, r *http.Request, rt *route) {
+	g := a.buildGrid(w, r, rt, false)
+	if g == nil {
+		return
+	}
+	env := a.gridEnv(r, rt)
+	// Laravel redirects every routed GET (partial reloads too) that can name the last page in
+	// its raw query; other requests are answered the last page directly.
+	env.RedirectPastEnd = r.Method == http.MethodGet || r.Method == http.MethodHead
+	st := g.ParseState(r.URL.Query())
+	page, last, err := g.Envelope(r.Context(), env, st)
+	if errors.Is(err, grid.ErrPastEnd) {
+		if target, ok := pageTarget(a.gridPath(rt), r.URL.RawQuery, last); ok && target != r.URL.RequestURI() {
+			// The extra hop must not eat a toast flashed just before the client came here.
+			a.state(r).sess.Reflash()
+			w.Header().Set("Location", target)
+			w.WriteHeader(http.StatusFound)
+			return
+		}
+		env.RedirectPastEnd = false
+		page, _, err = g.Envelope(r.Context(), env, st)
+	}
+	if err != nil {
+		a.logger.Error("brume: grid envelope", "err", err, "path", r.URL.Path)
+		a.serverError(w, r)
+		return
+	}
+	a.render(w, r, PageNode(page), http.StatusOK)
+}
+
+// pageTarget is path with the raw query kept byte for byte except its first page segment,
+// rewritten to page=<page>; later page segments are dropped (Grid::redirectToPage). ok is false
+// when the query has no page segment to rewrite.
+func pageTarget(path, rawQuery string, page int) (target string, ok bool) {
+	var parts []string
+	for _, part := range strings.Split(rawQuery, "&") {
+		if part == "" {
+			continue
+		}
+		key, _, _ := strings.Cut(part, "=")
+		if k, err := url.QueryUnescape(key); err != nil || k != "page" {
+			parts = append(parts, part)
+		} else if !ok {
+			parts = append(parts, "page="+strconv.Itoa(page))
+			ok = true
+		}
+	}
+	return path + "?" + strings.Join(parts, "&"), ok
+}
+
+// gridEndpoint is one of the _brume paths: its endpoint, the methods it takes and its parameter.
+type gridEndpoint struct {
+	ep    grid.Endpoint
+	allow string
+	param string
+}
+
+// parseEndpoint reads the path after <uri>/_brume ("", "/export", "/actions/x%20y"...): the
+// endpoint it names, or false. A parameter is unescaped once and must be non-empty without "/".
+func parseEndpoint(sub string) (gridEndpoint, bool) {
+	segs := strings.Split(strings.Trim(sub, "/"), "/")
+	switch {
+	case len(segs) == 1 && segs[0] == "export":
+		return gridEndpoint{ep: grid.EndpointExport, allow: "GET, HEAD"}, true
+	case len(segs) == 2 && (segs[0] == "actions" || segs[0] == "cells"):
+		param, err := url.PathUnescape(segs[1])
+		if err != nil || param == "" || strings.Contains(param, "/") {
+			return gridEndpoint{}, false
+		}
+		if segs[0] == "actions" {
+			return gridEndpoint{ep: grid.EndpointAction, allow: http.MethodPost, param: param}, true
+		}
+		return gridEndpoint{ep: grid.EndpointCell, allow: http.MethodPatch, param: param}, true
+	}
+	return gridEndpoint{}, false
+}
+
+// serveGridEndpoint answers a request under <uri>/_brume of a grid route, and reports whether
+// the path was one. Everything it answers is JSON.
+func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
+	esc, ok := a.within(r.URL.EscapedPath())
+	if !ok {
+		return false
+	}
+	rt, sub := a.gridRouteOf(esc)
+	if rt == nil {
+		return false
+	}
+	e, known := parseEndpoint(sub)
+	if known && !slices.Contains(strings.Split(e.allow, ", "), r.Method) {
+		w.Header().Set("Allow", e.allow)
+		writeJSONError(w, http.StatusMethodNotAllowed, http.StatusText(http.StatusMethodNotAllowed))
+		return true
+	}
+	st := a.state(r)
+	if rt.permission != "" && (st.user == nil || !a.authorizer.Can(r.Context(), st.user, rt.permission, "view")) {
+		failJSON(w, r, a.ForbiddenPage(r))
+		return true
+	}
+	if !known {
+		writeJSONError(w, http.StatusNotFound, i18n.T(st.locale, "grid.endpoint_unavailable", nil))
+		return true
+	}
+	g := a.buildGrid(w, r, rt, true)
+	if g == nil {
+		return true
+	}
+	a.serveEndpoint(g, r.Context(), a.gridEnv(r, rt), w, r, e.ep, e.param)
+	return true
+}
+
+// gridRouteOf finds the grid route whose <uri>/_brume path esc (escaped, after the prefix) is
+// under, and the rest of esc after "/_brume".
+func (a *Admin) gridRouteOf(esc string) (*route, string) {
+	const marker = "/_brume"
+	for i := 0; ; {
+		j := strings.Index(esc[i:], marker)
+		if j < 0 {
+			return nil, ""
+		}
+		j += i
+		if rest := esc[j+len(marker):]; rest == "" || rest[0] == '/' {
+			if base, err := url.PathUnescape(esc[:j]); err == nil {
+				a.mu.RLock()
+				rt := a.routes[normalizeURI(base)]
+				a.mu.RUnlock()
+				if rt != nil && rt.grid != nil {
+					return rt, rest
+				}
+			}
+		}
+		i = j + 1
+	}
+}

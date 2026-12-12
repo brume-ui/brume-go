@@ -1,6 +1,7 @@
 package grid
 
 import (
+	"errors"
 	"log/slog"
 
 	"github.com/brume-ui/brume-go/auth"
@@ -13,4 +14,10 @@ type Env struct {
 	Can     func(ability string) bool // already bound to the page's permission key; nil = allow all
 	User    auth.User                 // may be nil
 	Logger  *slog.Logger
+	// RedirectPastEnd makes Envelope stop at a page past the end: it returns ErrPastEnd and the
+	// last page, without fetching that page, so the caller can redirect there instead.
+	RedirectPastEnd bool
 }
+
+// ErrPastEnd is Envelope's answer, with Env.RedirectPastEnd, to a page past the last one.
+var ErrPastEnd = errors.New("brume: the page is past the end of the list")

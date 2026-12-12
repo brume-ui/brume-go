@@ -124,8 +124,8 @@ func (g *Grid) sortableColumn(key string) *Column {
 }
 
 // Envelope builds the list page (the "list" PageNode) for st, as Admin.Grid renders it, and
-// reports the last page. A page past the end is answered with the last page; the caller
-// decides whether to redirect there instead.
+// reports the last page. A page past the end is answered with the last page, or with
+// ErrPastEnd when env.RedirectPastEnd is set.
 func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string]any, lastPage int, err error) {
 	if g.src == nil {
 		return nil, 0, errors.New("brume: the grid has no Source")
@@ -139,6 +139,9 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	}
 	lastPage = max(1, (res.Total+st.PerPage-1)/st.PerPage)
 	if st.Page > lastPage {
+		if env.RedirectPastEnd {
+			return nil, lastPage, ErrPastEnd
+		}
 		st.Page = lastPage
 		q.Offset = (lastPage - 1) * st.PerPage
 		if res, err = g.src.Query(ctx, q); err != nil {
@@ -183,6 +186,9 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		page["quickSearch"] = qs
 	}
 	g.filters.addSchema(page, env.Locale)
+	if ep := endpoints(env.BaseURL, g.hasActions(), g.hasEditors()); ep != nil {
+		page["endpoints"] = ep
+	}
 	if g.empty != nil {
 		page["empty"] = g.empty
 	}
