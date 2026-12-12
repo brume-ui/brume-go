@@ -1,0 +1,58 @@
+// Package auth defines how Brume finds and checks the signed-in admin. It
+// holds interfaces only; the host application (or the built-in login)
+// supplies the implementations.
+package auth
+
+import (
+	"context"
+	"errors"
+)
+
+// User is the signed-in admin as the UI sees it.
+type User interface {
+	ID() string
+	Name() string
+	// Login is the identifier the admin signs in with (shared as "username").
+	Login() string
+	// AvatarURL is the avatar image URL, or "" for none.
+	AvatarURL() string
+}
+
+// Authenticator backs Brume's built-in login.
+type Authenticator interface {
+	// Attempt returns the user for login and password, or ErrInvalidCredentials.
+	Attempt(ctx context.Context, login, password string) (User, error)
+	// Find returns the user with id; any error makes the request a guest.
+	Find(ctx context.Context, id string) (User, error)
+}
+
+// ErrInvalidCredentials is returned by Attempt for a wrong login or password,
+// and for an account that may not sign in.
+var ErrInvalidCredentials = errors.New("auth: invalid credentials")
+
+// Authorizer decides whether u may perform ability (e.g. "view") on the
+// permission key (e.g. "users").
+type Authorizer interface {
+	Can(ctx context.Context, u User, key, ability string) bool
+}
+
+type allowAll struct{}
+
+func (allowAll) Can(context.Context, User, string, string) bool { return true }
+
+// AllowAll is an Authorizer that allows everything. Brume uses it when no
+// Authorizer is configured.
+var AllowAll Authorizer = allowAll{}
+
+type userKey struct{}
+
+// WithUser returns a copy of ctx carrying u.
+func WithUser(ctx context.Context, u User) context.Context {
+	return context.WithValue(ctx, userKey{}, u)
+}
+
+// UserFrom returns the signed-in user Brume put on the request context.
+func UserFrom(ctx context.Context) (User, bool) {
+	u, ok := ctx.Value(userKey{}).(User)
+	return u, ok && u != nil
+}
