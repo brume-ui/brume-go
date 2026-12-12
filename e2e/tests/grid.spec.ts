@@ -1,9 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 import { login } from "./support";
 
-// 訂單 (cmd/brume-demo/orders.go): brume-laravel's e2e/tests/grid.spec.ts orders tests for what
-// G2 has. They change the seeded orders (ship, delete), so they run in order in one worker: the
-// ones that change data come after the ones that read it. No other spec touches orders.
+// 訂單 (cmd/brume-demo/orders.go): brume-laravel's e2e/tests/grid.spec.ts orders tests for the
+// list. They change the seeded orders (ship, delete), so they run in order in one worker: the
+// ones that change data come after the ones that read it. form.spec.ts adds orders beside them,
+// all newer than the seeded ones and with amounts of 800 or more, and edits only the rows it
+// created and the newest rows (a customer, a status); the tests here read older rows.
 test.describe.configure({ mode: "serial" });
 
 const toastWith = (page: Page, text: string | RegExp) => page.locator("[data-brume-toaster]").getByText(text);
@@ -18,8 +20,7 @@ async function amounts(page: Page): Promise<number[]> {
   return cells.map((text) => Number(text.replace(/[^\d]/g, "")));
 }
 
-/** The order number a row shows. Without an edit page (G3) the 訂單編號 cell is plain text, not
- * a link as in brume-laravel; it is the cell after the selection checkbox. */
+/** The order number a row shows: the 訂單編號 cell (its edit link), after the selection checkbox. */
 async function numberOf(row: ReturnType<typeof rows>): Promise<string> {
   return ((await row.locator("td").nth(1).textContent()) ?? "").trim();
 }
@@ -91,6 +92,22 @@ test.describe("訂單", () => {
     await chips.getByRole("button", { name: "移除篩選：狀態" }).click();
     await expect(chips).toBeHidden();
     await expect(rows(page)).toHaveCount(15);
+  });
+
+  test("the remote 客戶 filter searches the customers on the server", async ({ page }) => {
+    await page.getByRole("button", { name: "篩選", exact: true }).click();
+    const options = page.waitForResponse((response) => response.url().includes("/admin/orders/_brume/options/customer"));
+    const customer = page.getByRole("combobox", { name: "客戶" });
+    await customer.click();
+    await customer.pressSequentially("百里");
+    expect((await options).status()).toBe(200);
+    await page.getByRole("option", { name: "百里萍雅", exact: true }).click();
+    await page.getByRole("button", { name: "套用篩選" }).click();
+
+    const chips = page.getByRole("group", { name: "已套用的篩選" });
+    await expect(chips).toContainText("百里萍雅");
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText("BR-20260903-042");
   });
 
   test("每頁 50 筆 shows 50 rows", async ({ page }) => {

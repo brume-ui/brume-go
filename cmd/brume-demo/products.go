@@ -5,70 +5,165 @@ import (
 	"database/sql"
 	"fmt"
 	"net/http"
+	"strconv"
 
+	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/grid"
+	"github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/sqlsource"
 )
 
-// productsGrid is the 商品 list: brume-laravel's workbench ProductController grid. Its 分類
-// filter offers the rows of product_categories.
-func productsGrid(db *sql.DB) func(*http.Request, *grid.Grid) error {
-	return func(r *http.Request, g *grid.Grid) error {
-		categories, err := categoryFilterOptions(r.Context(), db)
-		if err != nil {
-			return err
-		}
+// productResource is 商品: brume-laravel's workbench ProductController, its list and the parts
+// of its page form G3 has (no rich text, colour, gallery, repeater or bundle components).
+type productResource struct{ db *sql.DB }
 
-		src := sqlsource.New(db, sqlsource.SQLite, "products")
-		g.Description("商品資料、上下架與限購設定。ERP 同步的商品，基本資料唯讀。").
-			Source(src).
-			QuickSearch("搜尋貨號或商品名稱", "identifier", "name").
-			Deletable().
-			Exportable("products")
+func (p productResource) Source(*http.Request) source.DataSource {
+	return sqlsource.New(p.db, sqlsource.SQLite, "products")
+}
 
-		g.Column("identifier", "貨號").Primary().Hideable(false)
-		g.Column("name", "商品名稱")
-		g.Column("is_published", "上架").Switch("", "")
-		g.Column("price", "價格（NT$）").Numeric().
-			Display(func(v any, _ source.Record) any { return numberFormat(v) })
-		g.Column("stock", "庫存").Numeric()
-		g.Column("is_bundle", "組合商品").Label("accent",
-			grid.LabelOption{Value: "0", Label: "單品"}, grid.LabelOption{Value: "1", Label: "組合"})
-		g.Column("barcode", "條碼").Hidden()
-		g.Column("updated_at", "更新時間").Hidden().
-			Display(func(v any, _ source.Record) any { return minutes(v) })
+// Grid is the 商品 list. Its 分類 filter offers the rows of product_categories.
+func (p productResource) Grid(r *http.Request, g *grid.Grid) error {
+	categories, err := categoryFilterOptions(r.Context(), p.db)
+	if err != nil {
+		return err
+	}
 
-		g.Filters(func(f *grid.Filters) {
-			f.Equal("is_published", "上架狀態").Select(grid.Option{Value: "1", Label: "已上架"}, grid.Option{Value: "0", Label: "未上架"})
-			f.Equal("category_id", "分類").Select(categories...)
-			f.Equal("is_bundle", "商品類型").Select(grid.Option{Value: "0", Label: "單品"}, grid.Option{Value: "1", Label: "組合商品"})
+	src := sqlsource.New(p.db, sqlsource.SQLite, "products")
+	g.Description("商品資料、上下架與限購設定。ERP 同步的商品，基本資料唯讀。").
+		QuickSearch("搜尋貨號或商品名稱", "identifier", "name").
+		Deletable().
+		Exportable("products")
+
+	g.Column("identifier", "貨號").Primary().Hideable(false)
+	g.Column("name", "商品名稱")
+	g.Column("is_published", "上架").Switch("", "")
+	g.Column("price", "價格（NT$）").Numeric().
+		Display(func(v any, _ source.Record) any { return numberFormat(v) })
+	g.Column("stock", "庫存").Numeric()
+	g.Column("is_bundle", "組合商品").Label("accent",
+		grid.LabelOption{Value: "0", Label: "單品"}, grid.LabelOption{Value: "1", Label: "組合"})
+	g.Column("barcode", "條碼").Hidden()
+	g.Column("updated_at", "更新時間").Hidden().
+		Display(func(v any, _ source.Record) any { return minutes(v) })
+
+	g.Filters(func(f *grid.Filters) {
+		f.Equal("is_published", "上架狀態").Select(grid.Option{Value: "1", Label: "已上架"}, grid.Option{Value: "0", Label: "未上架"})
+		f.Equal("category_id", "分類").Select(categories...)
+		f.Equal("is_bundle", "商品類型").Select(grid.Option{Value: "0", Label: "單品"}, grid.Option{Value: "1", Label: "組合商品"})
+	})
+
+	// products.ship decides who may hand products to the warehouse.
+	g.BatchAction("ship", "出貨").Icon("truck").Permission("ship").
+		Confirm("將 {count} 件商品交給倉庫出貨？", "", "").
+		Handle(func(_ context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
+			return grid.Toast("success", fmt.Sprintf("已通知倉庫出貨 %d 件商品", len(c.Rows))), nil
 		})
-
-		// products.ship decides who may hand products to the warehouse.
-		g.BatchAction("ship", "出貨").Icon("truck").Permission("ship").
-			Confirm("將 {count} 件商品交給倉庫出貨？", "", "").
-			Handle(func(_ context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
-				return grid.Toast("success", fmt.Sprintf("已通知倉庫出貨 %d 件商品", len(c.Rows))), nil
-			})
-		publish := func(on bool) func(context.Context, *grid.ActionCall) (*grid.Feedback, error) {
-			return func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
-				for _, key := range c.Keys {
-					if err := src.Update(ctx, key, source.Record{"is_published": on, "updated_at": now()}); err != nil {
-						return nil, err
-					}
+	publish := func(on bool) func(context.Context, *grid.ActionCall) (*grid.Feedback, error) {
+		return func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
+			for _, key := range c.Keys {
+				if err := src.Update(ctx, key, source.Record{"is_published": on, "updated_at": now()}); err != nil {
+					return nil, err
 				}
-				done := "下架"
-				if on {
-					done = "上架"
-				}
-				return grid.Toast("success", fmt.Sprintf("%d 件商品已%s", len(c.Rows), done)).Refresh(), nil
 			}
+			done := "下架"
+			if on {
+				done = "上架"
+			}
+			return grid.Toast("success", fmt.Sprintf("%d 件商品已%s", len(c.Rows), done)).Refresh(), nil
 		}
-		g.BatchAction("publish", "上架").Confirm("將 {count} 件商品上架？", "", "").Handle(publish(true))
-		g.BatchAction("unpublish", "下架").Confirm("將 {count} 件商品下架？", "", "").Handle(publish(false))
+	}
+	g.BatchAction("publish", "上架").Confirm("將 {count} 件商品上架？", "", "").Handle(publish(true))
+	g.BatchAction("unpublish", "下架").Confirm("將 {count} 件商品下架？", "", "").Handle(publish(false))
+	return nil
+}
+
+// Form is the 商品 page form. A product synced from the ERP (erp_updated_at set) keeps its
+// basic data read-only.
+func (p productResource) Form(_ *http.Request, f *form.Form) error {
+	f.Layout("stacked")
+	erpLocked := func(rec source.Record) bool { return rec != nil && rec["erp_updated_at"] != nil }
+	isPreorder := form.Eq(form.Root("is_preorder"), true)
+
+	f.Section("基本資料", func(f *form.Form) {
+		f.Text("identifier", "貨號").Required().MaxLength(50).Unique().ReadOnlyWhen(erpLocked)
+		f.Text("name", "商品名稱").Required().MaxLength(120).ReadOnlyWhen(erpLocked)
+		f.Currency("price", "價格（NT$）").Decimals(0).Min(0).Required().Default(0).ReadOnlyWhen(erpLocked)
+		f.Number("stock", "庫存").Min(0).Required().Default(0).ReadOnlyWhen(erpLocked)
+		f.Text("barcode", "條碼").MaxLength(50)
+		f.Switch("is_published", "上架").Default(false)
+		f.Display("erp_updated_at", "ERP 同步時間").Value(func(rec source.Record) any { return minutesOrNil(rec["erp_updated_at"]) })
+	})
+	f.Section("圖片", func(f *form.Form) {
+		f.Image("cover", "封面圖")
+	})
+	f.Section("預購", func(f *form.Form) {
+		f.Switch("is_preorder", "預購商品").Default(false)
+		f.Datetime("preorder_ships_at", "預計出貨時間").Required().ShowWhen(isPreorder)
+		f.Text("preorder_note", "預購說明").Required().MaxLength(255).ShowWhen(isPreorder)
+	})
+	// The categories in tree order (parents before their children), indented by depth: the
+	// view product_category_tree computes both.
+	categories := source.Options(func(context.Context, source.OptionContext) (source.DataSource, error) {
+		return sqlsource.New(p.db, sqlsource.SQLite, "product_category_tree"), nil
+	}, "name").Depth("depth").Sort(source.Order{Field: "tree_path"})
+	f.Section("銷售與限購", func(f *form.Form) {
+		f.Select("category_id", "分類").Remote(categories, nil)
+		f.Number("per_order_limit", "每單限購").Min(1).Default(nil)
+		f.Number("total_limit", "總限購").Min(0).Default(nil).Help("留空表示不限量；不可小於已售出數量。")
+		f.Display("remaining_limit", "剩餘可售")
+		f.Display("sold_count", "已售出")
+	})
+	f.Section("組合內容", func(f *form.Form) {
+		f.Switch("is_bundle", "組合商品").Default(false)
+	})
+	f.Saving(saveProduct)
+	return nil
+}
+
+// saveProduct is the workbench's ProductPurchaseLimits and timestamps: 總限購 may not drop
+// below what was sold (the stored sold_count, never a submitted one), and 剩餘可售 follows it.
+func saveProduct(_ context.Context, rec source.Record, values map[string]any) (*page.Feedback, error) {
+	at := now()
+	if rec["id"] == nil {
+		rec["created_at"] = at
+	}
+	rec["updated_at"] = at
+	total, limited := intValue(values["total_limit"])
+	if !limited {
+		rec["remaining_limit"] = nil
+		return nil, nil
+	}
+	sold, _ := intValue(rec["sold_count"])
+	if total < sold {
+		return nil, page.Invalid("total_limit", "總限購 不可小於已售出數量。")
+	}
+	rec["remaining_limit"] = total - sold
+	return nil, nil
+}
+
+// intValue reads a whole number from a form value or a column; false for nil or not a number.
+func intValue(v any) (int64, bool) {
+	switch n := v.(type) {
+	case int64:
+		return n, true
+	case int:
+		return int64(n), true
+	case float64:
+		return int64(n), true
+	case nil:
+		return 0, false
+	}
+	f, err := strconv.ParseFloat(fmt.Sprint(v), 64)
+	return int64(f), err == nil
+}
+
+// minutesOrNil is a stored time as "2006-01-02 15:04", or nil when there is none.
+func minutesOrNil(v any) any {
+	if v == nil {
 		return nil
 	}
+	return minutes(v)
 }
 
 // categoryFilterOptions are the 商品分類 rows by id, as the 分類 filter's options.

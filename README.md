@@ -4,7 +4,7 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release, batch G2 (grids). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.46`).
+Status: pre-release, batch G3 (forms). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.46`).
 
 ## Install
 
@@ -87,6 +87,9 @@ Brume reads `r.URL.Path` as it arrives. Don't strip the prefix before handing th
 | `Authorizer` | `auth.AllowAll` | Decides page and menu permissions. |
 | `CSPNonce` | `nil` | `func(*http.Request) string` that returns the nonce for Brume's script and style tags. |
 | `Logger` | `slog.Default()` | Where Brume logs. |
+| `Storage` | `nil` | `upload.Storage` for the files of image and file fields, e.g. `upload.Local{Dir, BaseURL}`. Required once a form has an upload field. |
+| `UploadTemp` | `<os.TempDir>/brume-uploads-<hash of Secret>` | Private directory (created `0700`) where uploads wait for their form's save. |
+| `UploadTTL` | `24h` | How long an uploaded file waits for the save (its token's lifetime). |
 
 `brume.New` validates the config and returns an error when:
 
@@ -296,11 +299,17 @@ Behaviour worth knowing:
 - **QuickSearch fields must be text columns on PostgreSQL.** The search is
   `lower(field) LIKE lower(?)`, and PostgreSQL has no `lower(integer)`, so a numeric or date
   field there fails the query (brume-laravel has the same caveat). SQLite and MySQL convert.
-- **Remote filter options and action forms come in G3.** A filter's options are fixed when the
-  grid is declared (read them from your database in `build`, as the demo's 商品 分類 filter
-  does), and an action runs without asking for input beyond its confirmation.
-- **`Admin.Grid` is the API for now.** A `Resource` that bundles the list with create and edit
-  forms comes in G3.
+- **Remote filter options**: `f.Equal("customer", "Customer").RemoteSelect(src, "customer",
+  "customer")` searches a `source.OptionSource` on the server as the user types, through
+  `GET <page>/_brume/options/{filter key}` (needs `view`). Fixed options can still be read from
+  your database in `build`, as the demo's 商品 分類 filter does.
+- **Action forms**: `g.RowAction(...).Form(fields, title, submitLabel)` asks for input in a dialog
+  before the action runs. The input is validated as a form save is (a 422 names the fields), and
+  the handler gets it as `ActionCall.Input`. Action forms are flat: no layout, uploads, dotted
+  names or remote options.
+- **Handlers run in a transaction** when the grid's Source implements `source.Transactor`
+  (`sqlsource` does): a returned error rolls back, a `*page.ValidationError` becomes a 422 with
+  its own keys.
 
 ### sqlsource and databases
 
@@ -328,6 +337,197 @@ go test ./...
 CI's `databases` job runs them against PostgreSQL 17 and MySQL 8.4. `dbtest` also renders the
 brume-laravel parity grids and compares their envelopes with the ones Laravel wrote.
 
+## Forms and Resources
+
+`admin.Resource(uri, name, res, opts...)` registers a list with create and edit forms over one
+`source.DataSource`, as brume-laravel's `Resource`. `res` implements three methods, each called
+on every request:
+
+```go
+import (
+	"github.com/brume-ui/brume-go/form"
+	"github.com/brume-ui/brume-go/page"
+)
+
+type orders struct{ db *sql.DB }
+
+func (o orders) Source(r *http.Request) source.DataSource {
+	return sqlsource.New(o.db, sqlsource.Postgres, "orders")
+}
+
+// Grid declares the list; its Source is already set.
+func (o orders) Grid(r *http.Request, g *grid.Grid) error {
+	g.Deletable() // a Resource's rows are deletable only when the Grid says so
+	g.Column("number", "Number").Primary()
+	g.Column("customer", "Customer")
+	g.QuickCreate(func(f *form.Form) {
+		f.Text("customer", "Customer").Required().MaxLength(50)
+	})
+	return nil
+}
+
+// Form declares the create and edit form; f.Record() is the record edited, nil on create.
+func (o orders) Form(r *http.Request, f *form.Form) error {
+	f.Presentation("modal").RecordLabel(func(rec source.Record) string { return fmt.Sprint(rec["number"]) })
+	f.Text("customer", "Customer").Required().MaxLength(50)
+	f.Currency("amount", "Amount").Required().Min(0).Default(nil)
+	f.Select("status", "Status").Options(form.Option{Value: "paid", Label: "Paid"}).Required()
+	f.Saving(func(ctx context.Context, rec source.Record, values map[string]any) (*page.Feedback, error) {
+		if rec["id"] == nil { // a new record: set what the form does not ask for
+			rec["number"] = newOrderNumber()
+		}
+		return nil, nil
+	})
+	return nil
+}
+
+admin.Resource("/orders", "Order", orders{db: db}, brume.PermissionKey("orders"))
+```
+
+A Resource may also implement `Creatable(r *http.Request) bool`: `false` hides the create
+button and quick create, and answers 404 to the create form and to every new-record save.
+
+**Routes**, under `<prefix>/orders`:
+
+| Route | What | Ability |
+| --- | --- | --- |
+| `GET /orders` and its `_brume/...` grid endpoints | the list, as `Admin.Grid` | `view` (+ the grid's own) |
+| `GET /orders/create` | the create form | `create` |
+| `POST /orders` | save a new record | `create` |
+| `GET /orders/{id}/edit` | the edit form | `update` |
+| `PUT /orders/{id}` | save the record | `update` |
+| `GET /orders[/{id}]/_brume/form-options?field=…` | a remote field's choices | `view` |
+| `POST /orders[/{id}]/_brume/upload` | a file for an image or file field | `create` / `update` |
+| `POST /orders/_brume/quick-create` | a quick-create row | `create` |
+
+With `PermissionKey("orders")` every route also needs `orders.view`. Without a key the view
+check is skipped, but `create` and `update` are still asked of the `Authorizer` with an empty key.
+What the user may not do is left off the page: no create button or quick create without
+`create`, no edit links without `update`, and the after-save choices lose what is not allowed.
+
+A form opens as a page, or, for a request with the `X-Brume-Form: 1` header (the list's dialogs),
+as JSON `{schemaVersion, page}`. Presentation `auto` (the default) is a page once the form has
+three sections or more than 16 fields, a modal otherwise.
+
+**Fields** (`f.Text`, `Textarea`, `Email`, `URL`, `Password`, `Hidden`, `Display`, `IDField`,
+`Number`, `Decimal`, `Currency`, `Date`, `Datetime`, `DateRange`, `DatetimeRange`, `Select`,
+`MultipleSelect`, `Radio`, `Checkbox`, `Switch`, `Tags`, `Image`, `File`, `MultipleImage`,
+`MultipleFile`), layout (`Section`, `Fieldset`, `Row`, `Columns`, `Tabs`), `ShowWhen` with
+`form.Eq`/`Ne`/`In` over `form.Root(...)` paths, rules (`Required`, `MinLength`, `MaxLength`,
+`Min`, `Max`, `Pattern`, `Unique`, `Rules`), `ReadOnly`/`ReadOnlyWhen`, and remote selects
+(`Select(...).Remote(src, nil)` over a `source.OptionSource`, with `Depth` for trees). Field,
+column, option and search names are Go strings you write; none comes from the request, and only
+declared, editable, shown fields are written.
+
+**Hooks**: `Submitted` (before validation), `Saving` (after validation, before the write; it may
+change the record and the values, which are validated again), `Saved` (after the write), and
+`Deleting`/`Deleted` (around the list's delete). A hook that returns a `*page.ValidationError`
+(`page.Invalid("total", "…")`) is answered as a 422 with those keys; a returned `*page.Feedback`
+cancels the save or delete and is shown instead (from `Saved` it is merged into the success
+answer); any other error is logged and answered with a 500.
+
+**Transactions**: when the Source implements `source.Transactor` (`sqlsource` does), each save,
+quick create, delete and action handler runs in one transaction: `Find` re-reads the edited
+record with `FOR UPDATE` (PostgreSQL, MySQL), every `sqlsource` call made with the hook's `ctx`
+joins it, and a nested `InTx` joins the outer one (there are no savepoints). A Source without it
+runs the same steps without a transaction, and a failure part way leaves what was already
+written.
+
+**Uploads**: an `Image` or `File` field needs `Config.Storage`. The browser sends the file to
+`_brume/upload` first; it waits in `Config.UploadTemp` under a random name, with a signed token
+that binds the user, form, field and record. The save that carries the token moves the file to
+the Storage as `brume/<formId>/<uuid>.<ext>` (the extension of the sniffed type, never the
+client's) and writes that path to the column. A replaced or deleted record's old files are
+deleted after the commit.
+
+```go
+admin, err := brume.New(brume.Config{
+	// ...
+	Storage: upload.Local{Dir: "/var/lib/app/uploads", BaseURL: "/uploads"},
+})
+// Your app serves Dir at BaseURL, with nosniff:
+files := http.StripPrefix("/uploads/", http.FileServer(http.Dir("/var/lib/app/uploads")))
+mux.Handle("/uploads/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	files.ServeHTTP(w, r)
+}))
+```
+
+**Cleaning temp uploads**: files that were uploaded but never saved stay in `UploadTemp` until
+`admin.CleanUploads(ctx)` deletes those older than `UploadTTL`. Upload requests also sweep at
+most once an hour, but a quiet admin never sweeps, so schedule it:
+
+```go
+go func() {
+	for range time.Tick(time.Hour) {
+		if err := admin.CleanUploads(ctx); err != nil {
+			slog.Error("clean uploads", "err", err)
+		}
+	}
+}()
+```
+
+Behaviour worth knowing:
+
+- **Forms answer JSON, never redirects.** A save is a JSON 200 (`FormSubmitResponse`: id,
+  feedback and the list/edit/create URLs the after-save choice uses) or a JSON 422
+  `ErrorResponse`, as brume-laravel's. There is no session flash, no old input and no Inertia
+  `errors` bag. Save bodies are JSON only (`{"values": {...}}`).
+- **There is no `DELETE` route.** Deleting is the list's delete action, and a Resource's list has
+  it only when its `Grid` calls `g.Deletable()` (brume-laravel's Resource deletes by default).
+  It runs the form's `Deleting`/`Deleted` hooks for every row in one transaction, and deletes the
+  rows' stored files after the commit.
+- **Quick create and action forms** use the same fields, validation and save machinery as forms.
+  Quick create saves through the Resource's create save with the quick form's own hooks (declare
+  `f.Saving` inside `QuickCreate` too when new records need values the form does not ask for).
+- **Input is trimmed, and blanks are null.** Every string in a form or action input is trimmed,
+  passwords included, and `""` becomes `null`, recursively (what Laravel's default
+  `TrimStrings` and `ConvertEmptyStringsToNull` middleware do). A host cannot opt out in this
+  version.
+- **Passwords need a hash function.** `f.Password(...).Hash(func(string) (string, error))` stores
+  `Hash(value)` and writes nothing when the field is left blank. Without `Hash` the declaration
+  panics: the standard library has no bcrypt, so bring your own (`golang.org/x/crypto/bcrypt`).
+- **Stored shapes.** Multiple selects, checkboxes and tags are written as a JSON array string
+  and read from a JSON string, `[]any` or `[]string`; switches are written as Go `bool`;
+  datetimes as `"2006-01-02 15:04:00"`; decimals and currency as canonical strings with the
+  declared fraction digits. These differ from Laravel only where Laravel relies on Eloquent casts.
+- **Validation texts.** Messages follow brume-laravel's catalog; `validation.list` and
+  `validation.distinct` have zh_TW/zh_CN texts of their own (Laravel falls back to English there).
+- **Upload limits.** Upload routes take a body of up to the largest declared `MaxSize` + 1 MiB
+  (other requests keep the 8 MiB cap), and are throttled to 60 a minute per user and route. For a
+  multipart request the CSRF token must be in the `X-XSRF-TOKEN` header (a `_token` field is not
+  read), so the body is never parsed before the CSRF check.
+- **Uploads want a Transactor Source.** Without one, a save that fails after storing files deletes
+  the newly stored files but cannot undo a row write already made, and the record's old file may
+  be left behind.
+- **Uploads are per instance.** `UploadTemp` is a local directory and the upload throttle is in
+  memory: with several instances, the upload and the save must reach the same instance (sticky
+  sessions) or share `UploadTemp` (a shared volume), and the 60-a-minute limit is per instance.
+- **The `Resource` methods take the request**, as `Admin.Grid`'s build func does, because hooks
+  and options need the user and the record.
+- **`OptionSource` builders mutate in place.** `Search`, `Depth` and `Sort` change the source and
+  return it; don't share one `*source.OptionSource` between uses that configure it differently.
+  Declare it where it is used (in `Grid`/`Form`) or make one per use.
+
+### File type checks
+
+An upload's type is sniffed from its bytes, never taken from its name or the browser's
+`Content-Type`: `http.DetectContentType`, plus a zip check that looks for `word/`, `xl/` or
+`ppt/` entries (docx, xlsx, pptx) or an OpenDocument `mimetype` entry (odt, ods, odp), plus
+`text/plain` that starts with `<` counted as markup (never safe). The safe types, and the
+extension each is stored with, are: jpg, png, webp, gif, pdf, txt, zip, gz, rar, mp3, mp4, wav,
+ogg, webm, docx, xlsx, pptx, odt, ods, odp. Compared with brume-laravel (libmagic and its
+`safe_extensions`):
+
+- 7z, tar, rtf and the old Office formats (doc, xls, ppt) are not recognised, so they are refused;
+- CSV and RTF files sniff as plain text and are stored as `.txt`;
+- HTML, XML and SVG are refused;
+- a file that is both a GIF and a script (a polyglot) is a GIF, as libmagic also says: it is stored
+  as `.gif` (never the client's `.js`), and Brume's temp preview is sent with `nosniff` and a CSP.
+
+Serve `Local.BaseURL` (or your Storage's URLs) with `X-Content-Type-Options: nosniff`, so a
+browser never reads a stored file as a type other than the one it is served as.
+
 ## Demo
 
 ```sh
@@ -341,12 +541,26 @@ separate module, so its dependencies (chi, SQLite, bcrypt) stay out of this modu
 keeps the database; otherwise each run starts fresh in a temporary directory. The disabled account
 `blocked` / `blocked-password` shows the refused-login path.
 
-The 資料 menu group has two grids on the demo's SQLite, with the rows brume-laravel's workbench
-seeds: 訂單 (`orders.go`: 60 orders, filters, a scope and a selector, inline status edits,
-標記出貨 / 退款 actions that update the rows, delete and Excel export) and 商品 (`products.go`:
-30 of the workbench's 64 products, DEMO-030 being the bundle, a 上架 switch, the 分類 filter
-read from `product_categories`, and batch actions). The 本月 scope means the month of the
-newest order, so the seeded data never leaves it empty.
+The 資料 menu group has two Resources on the demo's SQLite, with the rows brume-laravel's
+workbench seeds:
+
+- 訂單 (`orders.go`): 60 orders; filters (客戶 is a remote select), a scope and a selector, inline
+  status edits, 標記出貨 / 退款 actions, the 取消訂單 action form (a reason, appended to 備註),
+  quick create, delete and Excel export. The form opens in a modal; a new order gets its
+  `BR-<date>-<ULID>` number in a `Saving` hook.
+- 商品 (`products.go`): 30 of the workbench's 64 products, DEMO-030 being the bundle and DEMO-003
+  and DEMO-005 synced from the ERP (their basic data is read-only); a 上架 switch, the 分類
+  filter and batch actions. The page form has sections 基本資料, 圖片 (a cover image), 預購
+  (shown when 預購商品 is on), 銷售與限購 (a remote 分類 select in tree order; a `Saving` hook
+  refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容. Its rich text, colour,
+  gallery, FAQ and bundle-component fields are later features.
+
+The 本月 scope means the month of the newest order, so the seeded data never leaves it empty.
+Uploaded covers are stored in `uploads/` next to the database and served at `/uploads/`; a
+ticker runs `CleanUploads` every hour.
+
+A database kept with `-db` from before G3 lacks the 商品 form's columns: delete the file and
+let the demo create it again.
 
 The Playwright suite in `e2e/` builds and starts the demo itself:
 
@@ -393,22 +607,32 @@ workflow's `update-snapshots` dispatch.
 - **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in
   lasts as long as the session.
 
-## Not in G2 yet
+## Not in G3 yet
 
-G2 adds grids and `sqlsource` to the G1 foundation (shell, menu, sign-in, permissions, dashboards
-and error pages). Not built yet:
+G3 adds forms, `Resource`, quick create, action forms, remote options and uploads to G2's grids
+and G1's foundation (shell, menu, sign-in, permissions, dashboards and error pages). Not built
+yet (each is a later batch, on request); there is no declaration for any of these in the Go API:
 
-- Forms (create and edit, validation, fields) and a `Resource` that ties them to a grid, in G3.
-- Action forms (`form()` inputs on an action), in G3.
-- Remote filter options and the `_brume/options` endpoint; `selectTable` filters, in G3.
-- Quick-create rows.
+- repeaters, relation pickers and `embeds`;
+- rich text, markdown, map, color and the remaining field types;
+- `html`, `block`, `button` and `widget` form nodes;
+- the `when()` cascade (use `ShowWhen`) and `enableWhen`;
+- steps forms and drafts;
+- captcha;
+- `selectTable` filters and pickers;
+- upload `extra` sub-forms;
+- per-row edit refusal (`editableRows`);
+- Show/view pages;
+- the operation log;
+- tree parents in the URL (`?_brume_parent`).
+
+Also not built yet, from G2's list:
+
 - Ordering and trees (drag to reorder).
 - Toolbar widgets and row tools.
 - Column groups and combined headers; filters in column headers.
 - Callback filters (`where`, `whereBetween`); `day`, `month`, `year`, `findInSet` and `json` filters.
 - Checkbox, tags, switch-group and custom inline editors.
-- The operation log.
-- File and image uploads, in G3.
 - Remember-me logins.
 
 ## Licence

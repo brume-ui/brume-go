@@ -3,6 +3,9 @@
 //
 //	go run . -demo                       # fixed demo secret, fresh database
 //	BRUME_SECRET=... go run . -db app.db # your own secret and database file
+//
+// Uploaded 商品 covers are stored in an uploads directory next to the database and served at
+// /uploads/.
 package main
 
 import (
@@ -16,10 +19,12 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
 	brume "github.com/brume-ui/brume-go"
+	"github.com/brume-ui/brume-go/upload"
 	"github.com/go-chi/chi/v5"
 	_ "modernc.org/sqlite"
 )
@@ -71,10 +76,12 @@ func run() error {
 		return err
 	}
 
-	admin, err := newAdmin(secret, db)
+	uploads := filepath.Join(filepath.Dir(*dbPath), "uploads")
+	admin, err := newAdmin(secret, db, upload.Local{Dir: uploads, BaseURL: "/uploads"})
 	if err != nil {
 		return err
 	}
+	go cleanUploads(ctx, admin)
 
 	r := chi.NewRouter()
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
@@ -82,6 +89,17 @@ func run() error {
 	})
 	r.Handle("/admin", admin)
 	r.Handle("/admin/*", admin)
+	// The stored uploads, files only (no directory listings). nosniff keeps a browser from
+	// reading a file as another type than the one it is served as.
+	files := http.StripPrefix("/uploads/", http.FileServer(http.Dir(uploads)))
+	r.Get("/uploads/*", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		files.ServeHTTP(w, r)
+	})
 
 	srv := &http.Server{Addr: *addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
 	errc := make(chan error, 1)
@@ -98,13 +116,30 @@ func run() error {
 	return srv.Shutdown(shutdown)
 }
 
-func newAdmin(secret []byte, db *sql.DB) (*brume.Admin, error) {
+// cleanUploads deletes expired upload temp files every hour until ctx ends.
+func cleanUploads(ctx context.Context, admin *brume.Admin) {
+	tick := time.NewTicker(time.Hour)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			if err := admin.CleanUploads(ctx); err != nil {
+				slog.Error("brume-demo: clean uploads", "err", err)
+			}
+		}
+	}
+}
+
+func newAdmin(secret []byte, db *sql.DB, storage upload.Storage) (*brume.Admin, error) {
 	admin, err := brume.New(brume.Config{
 		Prefix:     "/admin",
 		AppName:    "Brume Demo",
 		Secret:     secret,
 		Auth:       users{db: db},
 		Authorizer: authorizer{},
+		Storage:    storage,
 	})
 	if err != nil {
 		return nil, err
@@ -119,8 +154,8 @@ func newAdmin(secret []byte, db *sql.DB) (*brume.Admin, error) {
 		return brume.Dashboard("機密頁").Card("只有 admin 看得到", "這個頁面需要 demo.secret 權限。"), nil
 	}, brume.PermissionKey("demo.secret"))
 
-	admin.Grid("/orders", "訂單", ordersGrid(db), brume.PermissionKey("orders"))
-	admin.Grid("/products", "商品", productsGrid(db), brume.PermissionKey("products"))
+	admin.Resource("/orders", "訂單", orderResource{db: db}, brume.PermissionKey("orders"))
+	admin.Resource("/products", "商品", productResource{db: db}, brume.PermissionKey("products"))
 
 	admin.Menu(
 		brume.MenuItem{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"},

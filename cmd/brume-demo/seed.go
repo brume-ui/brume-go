@@ -34,11 +34,34 @@ var catalogSchema = []string{
 		stock        INTEGER NOT NULL,
 		barcode      TEXT,
 		is_published BOOLEAN NOT NULL,
-		is_bundle    BOOLEAN NOT NULL,
+		is_bundle    BOOLEAN NOT NULL DEFAULT 0,
 		category_id  INTEGER REFERENCES product_categories (id),
+		cover             TEXT,
+		is_preorder       BOOLEAN NOT NULL DEFAULT 0,
+		preorder_ships_at DATETIME,
+		preorder_note     TEXT,
+		per_order_limit   INTEGER,
+		total_limit       INTEGER,
+		remaining_limit   INTEGER,
+		sold_count        INTEGER NOT NULL DEFAULT 0,
+		erp_updated_at    DATETIME,
 		created_at   TIMESTAMP NOT NULL,
 		updated_at   TIMESTAMP NOT NULL
 	)`,
+	// order_customers is one row per customer (its first order), for the 客戶 filter's choices.
+	`CREATE VIEW IF NOT EXISTS order_customers AS
+		SELECT MIN(id) AS id, customer FROM orders GROUP BY customer`,
+	// product_category_tree is the categories in tree order: tree_path sorts parents before
+	// their children (workbench's tree_path, "%06d.%010d/" per ancestor), depth counts them.
+	`CREATE VIEW IF NOT EXISTS product_category_tree AS
+		WITH RECURSIVE tree (id, name, depth, tree_path) AS (
+			SELECT id, name, 0, printf('%06d.%010d/', position, id)
+			FROM product_categories WHERE parent_id IS NULL
+			UNION ALL
+			SELECT c.id, c.name, t.depth + 1, t.tree_path || printf('%06d.%010d/', c.position, c.id)
+			FROM product_categories c JOIN tree t ON c.parent_id = t.id
+		)
+		SELECT id, name, depth, tree_path FROM tree`,
 }
 
 // demoProducts is how many DEMO-nnn products are seeded; the last one is the bundle.
@@ -126,7 +149,8 @@ var productCategories = []struct {
 }
 
 // seedCatalog creates the 訂單 and 商品 tables and fills each empty one with the demo rows, so
-// a kept database (-db) is not seeded twice.
+// a kept database (-db) is not seeded twice. A database kept from before the forms (G3) lacks the
+// 商品 form's columns: delete it and let the demo create it again.
 func seedCatalog(ctx context.Context, db *sql.DB) error {
 	for _, stmt := range catalogSchema {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
@@ -167,18 +191,32 @@ func seedCatalog(ctx context.Context, db *sql.DB) error {
 	if empty, err := isEmpty(ctx, tx, "products"); err != nil {
 		return err
 	} else if empty {
-		// CatalogSeeder::seedProducts, field for field.
+		// CatalogSeeder::seedProducts, field for field (no cover). Every tenth product is a
+		// preorder; DEMO-003 and DEMO-005 come from the ERP, with a total limit and sales.
 		const at = "2026-10-27 12:00:00"
 		for i := 1; i <= demoProducts; i++ {
-			var category any
+			var category, shipsAt, preorderNote, perOrder, total, remaining, erpAt any
 			if i%4 != 0 {
 				category = []int{1, 2, 3}[i%3]
 			}
+			if i%10 == 0 {
+				shipsAt, preorderNote = "2026-12-01 09:00:00", "預購商品，預計 12 月出貨"
+			}
+			if i%7 == 0 {
+				perOrder = 3
+			}
+			sold := 0
+			if i == 3 || i == 5 {
+				total, remaining, sold, erpAt = 100, 100-i, i, at
+			}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO products (identifier, name, price, stock, barcode, is_published, is_bundle, category_id, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				`INSERT INTO products (identifier, name, price, stock, barcode, is_published, is_bundle, category_id,
+					is_preorder, preorder_ships_at, preorder_note, per_order_limit, total_limit, remaining_limit,
+					sold_count, erp_updated_at, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				fmt.Sprintf("DEMO-%03d", i), fmt.Sprintf("示範商品 %03d", i), 50+i*15, 100-i,
-				fmt.Sprintf("471000%07d", i), i%4 != 0, i == demoProducts, category, at, at); err != nil {
+				fmt.Sprintf("471000%07d", i), i%4 != 0, i == demoProducts, category,
+				i%10 == 0, shipsAt, preorderNote, perOrder, total, remaining, sold, erpAt, at, at); err != nil {
 				return fmt.Errorf("seed product %d: %w", i, err)
 			}
 		}
