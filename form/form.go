@@ -271,6 +271,7 @@ func (f *Form) afterSchema(env Env) map[string]any {
 func (f *Form) check(resource bool) {
 	r := f.root()
 	checkDependencies(r.fields)
+	checkRemoteDependencies(r.fields)
 	if resource {
 		for _, fld := range r.fields {
 			if fld.typ == "password" && fld.hash == nil {

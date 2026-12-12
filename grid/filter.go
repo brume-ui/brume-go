@@ -1,6 +1,7 @@
 package grid
 
 import (
+	"context"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -66,6 +67,7 @@ type filterInput struct {
 	withTime    bool
 	of          string // range and group: text, number, date or datetime
 	operators   []string
+	remote      *source.OptionSource // select and multipleSelect: choices loaded from the server
 }
 
 func newFilters() *Filters { return &Filters{columns: 3} }
@@ -343,7 +345,7 @@ func (fl *Filter) setInput(method string, in filterInput) *Filter {
 // check panics on a choice input with nothing to choose from (In or NotIn never given options).
 func (f *Filters) check() {
 	for _, fl := range f.all {
-		if fl.in.isChoice() && len(fl.in.options) == 0 {
+		if fl.in.isChoice() && len(fl.in.options) == 0 && fl.in.remote == nil {
 			panic(fmt.Sprintf("brume: filter %q needs options: pass them to In or NotIn, or use MultipleSelect or Checkbox", fl.key))
 		}
 	}
@@ -376,9 +378,13 @@ func (in filterInput) valueKind() string {
 	return ""
 }
 
-// allows reports whether v is one of the input's options that can be picked (not Disabled).
+// allows reports whether v is one of the input's options that can be picked (not Disabled); a
+// remote input takes any non-empty value.
 func (in filterInput) allows(v string) bool {
-	return v != "" && slices.ContainsFunc(in.options, func(o Option) bool { return o.Value == v && !o.Disabled })
+	if v == "" {
+		return false
+	}
+	return in.remote != nil || slices.ContainsFunc(in.options, func(o Option) bool { return o.Value == v && !o.Disabled })
 }
 
 // --- Reading values -------------------------------------------------------------------------
@@ -736,22 +742,29 @@ func anyList(v any) []any {
 
 // --- Page keys ------------------------------------------------------------------------------
 
-// chips are the AppliedFilters for the chosen scope and each filter value.
-func (f *Filters) chips(locale string, st State) []map[string]any {
+// chips are the AppliedFilters for the chosen scope and each filter value. A remote filter's
+// labels are looked up in its source; a lookup that fails is logged and its values show as they
+// are.
+func (f *Filters) chips(ctx context.Context, env Env, st State) []map[string]any {
+	locale := env.Locale
 	var out []map[string]any
 	if s := f.scope(st.Scope); s != nil {
 		out = append(out, map[string]any{"key": "scope", "label": i18n.T(locale, "grid.scope", nil), "display": s.label})
 	}
 	for _, fl := range f.all {
 		if v, ok := st.Filters[fl.key]; ok {
-			out = append(out, map[string]any{"key": fl.key, "label": fl.label, "display": fl.in.display(locale, v)})
+			labels, err := fl.in.remoteLabels(ctx, v)
+			if err != nil {
+				env.logger().Warn("brume: remote filter labels", "filter", fl.key, "err", err)
+			}
+			out = append(out, map[string]any{"key": fl.key, "label": fl.label, "display": fl.in.display(locale, v, labels)})
 		}
 	}
 	return out
 }
 
-// display is how a value reads on its chip.
-func (in filterInput) display(locale string, v any) string {
+// display is how a value reads on its chip; labels are a remote input's, by value.
+func (in filterInput) display(locale string, v any, labels map[string]string) string {
 	switch in.typ {
 	case "range":
 		r := v.(map[string]string)
@@ -770,15 +783,17 @@ func (in filterInput) display(locale string, v any) string {
 		return i18n.T(locale, "grid.operators."+g["op"], nil) + " " + g["value"]
 	}
 	if in.isChoice() {
-		var labels []string
+		var shown []string
 		for _, s := range anyList(v) {
 			label := s.(string)
-			if i := slices.IndexFunc(in.options, func(o Option) bool { return o.Value == label }); i >= 0 {
+			if l, ok := labels[label]; ok {
+				label = l
+			} else if i := slices.IndexFunc(in.options, func(o Option) bool { return o.Value == label }); i >= 0 {
 				label = in.options[i].Label
 			}
-			labels = append(labels, label)
+			shown = append(shown, label)
 		}
-		return strings.Join(labels, i18n.T(locale, "grid.separator", nil))
+		return strings.Join(shown, i18n.T(locale, "grid.separator", nil))
 	}
 	return in.readable(v.(string))
 }
@@ -843,7 +858,13 @@ func (in filterInput) schema(locale string) map[string]any {
 		if in.placeholder != "" {
 			out["placeholder"] = in.placeholder
 		}
-	case "select", "multipleSelect", "radio", "checkbox":
+	case "select", "multipleSelect":
+		if in.remote != nil {
+			out["remote"] = true
+		} else {
+			out["options"] = optionsSchema(in.options)
+		}
+	case "radio", "checkbox":
 		out["options"] = optionsSchema(in.options)
 	case "date":
 		out["withTime"] = in.withTime

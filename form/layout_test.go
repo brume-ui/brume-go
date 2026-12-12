@@ -10,7 +10,7 @@ import (
 // nodesJSON is the form's FormNode list on a create page, encoded.
 func nodesJSON(t *testing.T, f *Form) string {
 	t.Helper()
-	nodes, err := nodesSchema(f.nodes, zh, nil, false)
+	nodes, err := nodesSchema(f.nodes, zh, nil, false, "")
 	if err != nil {
 		t.Fatal(err)
 	}

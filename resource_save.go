@@ -82,10 +82,10 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 //  1. on edit, Find re-reads the record with ctx (inside the transaction, so it is locked);
 //  2. Form runs again on that fresh record;
 //  3. Submitted gets the normalized raw values (a Feedback cancels);
-//  4. Validate (a refusal is the 422);
+//  4. Validate (a refusal is the 422), then the remote selects' eligibility (CheckEligibility);
 //  5. Saving gets the record (a new, empty one on create) and the clean values, and may change
 //     both (a Feedback cancels; changing the record's key is a 422);
-//  6. Validate again, on the values Saving left;
+//  6. Validate and CheckEligibility again, on the values Saving left;
 //  7. the uploads are archived (archiveUploads);
 //  8. Create or Update writes Fill's columns over what Saving changed on the record (an update
 //     that changes nothing writes nothing);
@@ -113,6 +113,9 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 	if err != nil {
 		return nil, err
 	}
+	if err := f.CheckEligibility(ctx, env, clean); err != nil {
+		return nil, err
+	}
 
 	target := source.Record{}
 	if rec != nil {
@@ -126,6 +129,9 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 		return nil, bpage.Invalid("record", "Saving hooks cannot change root identity or connection.")
 	}
 	if clean, err = f.Validate(ctx, env, clean); err != nil {
+		return nil, err
+	}
+	if err := f.CheckEligibility(ctx, env, clean); err != nil {
 		return nil, err
 	}
 	if err := a.archiveUploads(ctx, f, target, clean); err != nil {

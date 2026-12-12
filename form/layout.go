@@ -115,21 +115,21 @@ func (f *Form) Divider(label string) {
 }
 
 // nodesSchema is the protocol's FormNode list for nodes, for rec (nil on create).
-func nodesSchema(nodes []node, locale string, rec source.Record, edit bool) ([]any, error) {
+func nodesSchema(nodes []node, locale string, rec source.Record, edit bool, optionsURL string) ([]any, error) {
 	out := []any{}
 	for _, n := range nodes {
 		if fld, ok := n.(*Field); ok {
 			if fld.idField && !edit {
 				continue
 			}
-			def, err := fld.schemaFor(locale, rec, edit)
+			def, err := fld.schemaFor(locale, rec, edit, optionsURL)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, newObj().set("type", "field").set("field", def))
 			continue
 		}
-		s, err := n.(*layoutNode).schema(locale, rec, edit)
+		s, err := n.(*layoutNode).schema(locale, rec, edit, optionsURL)
 		if err != nil {
 			return nil, err
 		}
@@ -138,7 +138,7 @@ func nodesSchema(nodes []node, locale string, rec source.Record, edit bool) ([]a
 	return out, nil
 }
 
-func (n *layoutNode) schema(locale string, rec source.Record, edit bool) (*obj, error) {
+func (n *layoutNode) schema(locale string, rec source.Record, edit bool, optionsURL string) (*obj, error) {
 	if n.kind == "divider" {
 		o := newObj().set("type", "divider")
 		if n.label != "" {
@@ -146,7 +146,7 @@ func (n *layoutNode) schema(locale string, rec source.Record, edit bool) (*obj, 
 		}
 		return o, nil
 	}
-	children, err := nodesSchema(n.children, locale, rec, edit)
+	children, err := nodesSchema(n.children, locale, rec, edit, optionsURL)
 	if err != nil {
 		return nil, err
 	}

@@ -74,6 +74,7 @@ var resourceMethods = map[string][]string{
 //	POST <uri>            save a new record
 //	GET  <uri>/{id}/edit  the edit form
 //	PUT  <uri>/{id}       save the record
+//	GET  <uri>[/{id}]/_brume/form-options  a remote field's choices (view only)
 //
 // A form opens as a page, or as JSON {schemaVersion, page} for the X-Brume-Form header (the
 // dialog). A save answers JSON: 200 FormSubmitResponse, or a 422 ErrorResponse. There is no

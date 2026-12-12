@@ -26,14 +26,15 @@ type Endpoint string
 // Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
 // These may change before v0.2.
 const (
-	EndpointAction Endpoint = "action" // POST <page>/_brume/actions/{action}
-	EndpointCell   Endpoint = "cell"   // PATCH <page>/_brume/cells/{id}
-	EndpointExport Endpoint = "export" // GET <page>/_brume/export
+	EndpointAction  Endpoint = "action"  // POST <page>/_brume/actions/{action}
+	EndpointCell    Endpoint = "cell"    // PATCH <page>/_brume/cells/{id}
+	EndpointExport  Endpoint = "export"  // GET <page>/_brume/export
+	EndpointOptions Endpoint = "options" // GET <page>/_brume/options/{source}
 )
 
 // ServeEndpoint answers the endpoint ep of the grid, as brume-laravel's GridEndpointController:
-// param is the path parameter (the action key or the row id, unescaped once), "" for export.
-// Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
+// param is the path parameter (the action key, the row id or the filter key, unescaped once), ""
+// for export. Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
 // the grid declares nothing for is a 404 ErrorResponse, grid.endpoint_unavailable.
 //
 // Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
@@ -46,6 +47,8 @@ func (g *Grid) ServeEndpoint(ctx context.Context, env Env, w http.ResponseWriter
 		g.serveCell(ctx, env, w, r, param)
 	case ep == EndpointExport:
 		g.serveExport(ctx, env, w, r)
+	case ep == EndpointOptions && g.filters.remote(param) != nil:
+		g.serveOptions(ctx, env, w, r, g.filters.remote(param))
 	default:
 		g.unavailable(env, w)
 	}

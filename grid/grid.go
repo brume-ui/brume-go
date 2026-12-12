@@ -195,7 +195,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		"pagination":     map[string]any{"page": st.Page, "perPage": st.PerPage, "total": res.Total, "lastPage": lastPage},
 		"query":          stateQuery(st),
 		"perPageOptions": g.perPageChoices(),
-		"appliedFilters": g.appliedFilters(env, st),
+		"appliedFilters": g.appliedFilters(ctx, env, st),
 		"actions":        g.actionsSchema(env, ep != nil),
 	}
 	if g.description != "" {
@@ -286,12 +286,12 @@ func stateQuery(st State) map[string]any {
 
 // appliedFilters are the chips over the list: the quick-search term first, then the scope and
 // each filter value.
-func (g *Grid) appliedFilters(env Env, st State) []map[string]any {
+func (g *Grid) appliedFilters(ctx context.Context, env Env, st State) []map[string]any {
 	chips := []map[string]any{}
 	if st.Q != "" {
 		chips = append(chips, map[string]any{"key": "q", "label": i18n.T(env.Locale, "grid.search", nil), "display": st.Q})
 	}
-	return append(chips, g.filters.chips(env.Locale, st)...)
+	return append(chips, g.filters.chips(ctx, env, st)...)
 }
 
 // row is one Row: each column's value, _meta with only its non-empty sub-maps (href, content,

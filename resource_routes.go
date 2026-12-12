@@ -11,6 +11,7 @@ import (
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/i18n"
+	bpage "github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -285,4 +286,70 @@ func writeJSONValue(w http.ResponseWriter, status int, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// serveFormOptions answers GET <uri>[/{id}]/_brume/form-options of a Resource (view already
+// checked; the route needs no other ability), in brume-laravel's order: a Resource that is not
+// Creatable has no create options (404), the record must be found (404), the form is declared
+// for it, then form.RemoteOptions answers (404 for an unknown field, 422 for bad parameters).
+// Everything it answers is JSON.
+func (a *Admin) serveFormOptions(w *sessionWriter, r *http.Request, rt *route, id string) {
+	notFound := func() {
+		writeJSONError(w, http.StatusNotFound, i18n.T(a.locale(r), "error.not_found.message", nil))
+	}
+	serverError := func(what string, err error) {
+		a.logger.Error(what, "err", err, "path", r.URL.Path)
+		failJSON(w, r, a.ServerErrorPage(r))
+	}
+	if id == "" && !rt.res.creatable(r) {
+		notFound()
+		return
+	}
+	src := rt.res.res.Source(r)
+	if src == nil {
+		serverError("brume: resource", errNoSource)
+		return
+	}
+	var rec source.Record
+	if id != "" {
+		var ok bool
+		if id, ok = source.NormalizeKey(src.Key(), id); !ok {
+			notFound()
+			return
+		}
+		var err error
+		rec, err = src.Find(r.Context(), id)
+		switch {
+		case errors.Is(err, source.ErrNotFound):
+			notFound()
+			return
+		case err != nil:
+			serverError("brume: resource record", err)
+			return
+		}
+	}
+	f, err := a.buildForm(r, rt, rec)
+	switch {
+	case errors.Is(err, ErrNotFound):
+		notFound()
+		return
+	case errors.Is(err, ErrForbidden):
+		failJSON(w, r, a.ForbiddenPage(r))
+		return
+	case err != nil:
+		serverError("brume: build resource form", err)
+		return
+	}
+	body, err := f.RemoteOptions(r.Context(), a.formEnv(r, rt, src, id), r.URL.Query())
+	var refusal *bpage.ValidationError
+	switch {
+	case errors.Is(err, form.ErrUnknownOptionSource):
+		writeJSONError(w, http.StatusNotFound, "Unknown option source.")
+	case errors.As(err, &refusal):
+		refusal.Write(w)
+	case err != nil:
+		serverError("brume: form options", err)
+	default:
+		writeJSONValue(w, http.StatusOK, body)
+	}
 }

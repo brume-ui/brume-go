@@ -42,7 +42,9 @@ func (fld *Field) impliedRules() []ruleSpec {
 		add("numeric")
 	case "select", "radio":
 		add("string")
-		add("in", fld.optionValues()...)
+		if fld.remote == nil { // a remote choice is checked against its source when saved
+			add("in", fld.optionValues()...)
+		}
 	case "multipleSelect", "checkbox", "tags":
 		add("array")
 		add("list")
@@ -201,9 +203,17 @@ func (fld *Field) clientRules(locale string) []any {
 }
 
 // schemaFor is the protocol's FieldDef for rec (nil on create), in Laravel's key order:
-// defaultValue, rules, type, name, label, the settings in call order, readOnly (Field::toSchema).
-func (fld *Field) schemaFor(locale string, rec source.Record, edit bool) (*obj, error) {
+// remote, defaultValue, rules, type, name, label, the settings in call order, readOnly
+// (Field::toSchema). optionsURL is the form's options endpoint, which a remote field needs.
+func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, optionsURL string) (*obj, error) {
 	o := newObj()
+	if fld.remote != nil {
+		remote, err := fld.remoteSchema(optionsURL)
+		if err != nil {
+			return nil, err
+		}
+		o.set("remote", remote)
+	}
 	def, err := fld.valueFor(nil)
 	if err != nil {
 		return nil, err
@@ -259,6 +269,14 @@ func (o *obj) set(k string, v any) *obj {
 func (o *obj) get(k string) (any, bool) {
 	v, ok := o.vals[k]
 	return v, ok
+}
+
+// del removes k.
+func (o *obj) del(k string) {
+	if _, ok := o.vals[k]; ok {
+		delete(o.vals, k)
+		o.keys = slices.DeleteFunc(o.keys, func(x string) bool { return x == k })
+	}
 }
 
 func (o *obj) has(k string) bool {

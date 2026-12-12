@@ -35,28 +35,8 @@ import (
 // These may change before v0.2.
 func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
 	r := f.root()
-	r.check(false)
-	vd := &validation{
-		ctx: ctx, env: env, form: r, rec: r.record,
-		values:      Normalize(values),
-		byPath:      map[string]*Field{},
-		controllers: map[string]bool{},
-		active:      map[*Field]bool{},
-		evaluated:   map[*Field]any{},
-		errs:        &errorList{msgs: map[string][]string{}},
-	}
-	if vd.values == nil {
-		vd.values = map[string]any{}
-	}
-	for _, fld := range r.fields {
-		vd.byPath[fld.path()] = fld
-		if c := fld.effectiveShowWhen(); c != nil {
-			for _, p := range c.paths() {
-				vd.controllers[p] = true
-			}
-		}
-	}
-	if err := vd.findInvalidControllers(); err != nil {
+	vd, err := r.newValidation(ctx, env, values)
+	if err != nil {
 		return nil, err
 	}
 	var plain, items []ruleSet
@@ -96,6 +76,36 @@ func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (ma
 		}
 	}
 	return clean, nil
+}
+
+// newValidation is the state Validate judges values with: the values normalized, the fields by
+// path, the condition controllers and which of them refuse their own value. f is the root.
+func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any) (*validation, error) {
+	f.check(false)
+	vd := &validation{
+		ctx: ctx, env: env, form: f, rec: f.record,
+		values:      Normalize(values),
+		byPath:      map[string]*Field{},
+		controllers: map[string]bool{},
+		active:      map[*Field]bool{},
+		evaluated:   map[*Field]any{},
+		errs:        &errorList{msgs: map[string][]string{}},
+	}
+	if vd.values == nil {
+		vd.values = map[string]any{}
+	}
+	for _, fld := range f.fields {
+		vd.byPath[fld.path()] = fld
+		if c := fld.effectiveShowWhen(); c != nil {
+			for _, p := range c.paths() {
+				vd.controllers[p] = true
+			}
+		}
+	}
+	if err := vd.findInvalidControllers(); err != nil {
+		return nil, err
+	}
+	return vd, nil
 }
 
 type validation struct {

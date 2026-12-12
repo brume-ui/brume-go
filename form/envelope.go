@@ -34,7 +34,7 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	r.check(true)
 	edit := mode == "edit"
 
-	nodes, err := nodesSchema(r.nodes, env.Locale, rec, edit)
+	nodes, err := nodesSchema(r.nodes, env.Locale, rec, edit, env.OptionsURL)
 	if err != nil {
 		return nil, err
 	}
@@ -148,13 +148,13 @@ func (f *Form) PlainFields(env Env) []map[string]any {
 	out := make([]map[string]any, 0, len(r.nodes))
 	for _, n := range r.nodes {
 		fld, ok := n.(*Field)
-		if !ok || !slices.Contains(plainTypes, fld.typ) || strings.Contains(fld.name, ".") {
-			panic("brume: action and quick-create forms take flat fields only (no layout, upload or dotted name)")
+		if !ok || !slices.Contains(plainTypes, fld.typ) || strings.Contains(fld.name, ".") || fld.remote != nil {
+			panic("brume: action and quick-create forms take flat fields only (no layout, upload, dotted name or remote options)")
 		}
 	}
 	r.check(false)
 	for _, n := range r.nodes {
-		def, err := n.(*Field).schemaFor(env.Locale, nil, false)
+		def, err := n.(*Field).schemaFor(env.Locale, nil, false, "")
 		if err != nil {
 			panic(err)
 		}

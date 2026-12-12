@@ -13,7 +13,8 @@ import (
 )
 
 // Grid registers a list page at uri (relative to the prefix, as Admin.Page) and its endpoints
-// under <uri>/_brume: POST actions/{action}, PATCH cells/{id} and GET export. For every request,
+// under <uri>/_brume: POST actions/{action}, PATCH cells/{id}, GET export and GET
+// options/{filter} (a remote filter's choices). For every request,
 // page or endpoint, build declares the grid on a fresh grid.New(title); its gridId defaults to
 // the page path without the leading and trailing slashes ("admin/orders"; "admin" for a grid at
 // "/"), or "home" when that is empty (a grid at "/" with Prefix "/"). build's errors map as Admin.Page's:
@@ -170,13 +171,16 @@ func parseEndpoint(sub string) (gridEndpoint, bool) {
 	switch {
 	case len(segs) == 1 && segs[0] == "export":
 		return gridEndpoint{ep: grid.EndpointExport, allow: "GET, HEAD"}, true
-	case len(segs) == 2 && (segs[0] == "actions" || segs[0] == "cells"):
+	case len(segs) == 2 && (segs[0] == "actions" || segs[0] == "cells" || segs[0] == "options"):
 		param, err := url.PathUnescape(segs[1])
 		if err != nil || param == "" || strings.Contains(param, "/") {
 			return gridEndpoint{}, false
 		}
-		if segs[0] == "actions" {
+		switch segs[0] {
+		case "actions":
 			return gridEndpoint{ep: grid.EndpointAction, allow: http.MethodPost, param: param}, true
+		case "options":
+			return gridEndpoint{ep: grid.EndpointOptions, allow: "GET, HEAD", param: param}, true
 		}
 		return gridEndpoint{ep: grid.EndpointCell, allow: http.MethodPatch, param: param}, true
 	}
@@ -195,7 +199,11 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 		return false
 	}
 	e, known := parseEndpoint(sub)
-	if id != "" {
+	formOptions := rt.res != nil && sub == "/form-options"
+	switch {
+	case formOptions:
+		e, known = gridEndpoint{allow: "GET, HEAD"}, true
+	case id != "":
 		// Under a record only the form endpoints are served.
 		known = false
 	}
@@ -211,6 +219,10 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 	}
 	if !known {
 		writeJSONError(w, http.StatusNotFound, i18n.T(st.locale, "grid.endpoint_unavailable", nil))
+		return true
+	}
+	if formOptions {
+		a.serveFormOptions(w, r, rt, id)
 		return true
 	}
 	g := a.buildGrid(w, r, rt, true)

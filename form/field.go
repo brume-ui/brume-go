@@ -57,6 +57,16 @@ type Field struct {
 	startColumn, endColumn string // dateRange / datetimeRange
 	directory              string // upload
 	hash                   func(string) (string, error)
+
+	remote    *source.OptionSource // select, multipleSelect, tags
+	dependsOn []dependency         // by name
+}
+
+// dependency is one entry of a remote field's dependsOn: the name its value is sent under and
+// the field it reads.
+type dependency struct {
+	name string
+	path Path
 }
 
 func newField(typ, name, label string) *Field {
@@ -235,6 +245,9 @@ func (fld *Field) Symbol(s string) *Field {
 // suggestions only).
 func (fld *Field) Options(options ...Option) *Field {
 	fld.only("Options", "select", "multipleSelect", "radio", "checkbox", "tags")
+	if fld.remote != nil {
+		panic("brume: Remote options cannot be combined with static options (" + fld.name + ").")
+	}
 	list := make([]any, len(options))
 	for i, o := range options {
 		item := newObj().set("value", o.Value).set("label", o.Label)
