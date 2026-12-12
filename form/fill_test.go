@@ -108,6 +108,9 @@ func TestTrimAndBlankToNull(t *testing.T) {
 		"zw":   "\u200b\u00a0x\ufeff",
 		"t":    true,
 		"null": nil,
+		"goi":  -3, // a Saving hook's Go numbers
+		"gou":  uint8(7),
+		"gof":  float32(0.5),
 	}
 	got := Normalize(in)
 	want := map[string]any{
@@ -121,6 +124,9 @@ func TestTrimAndBlankToNull(t *testing.T) {
 		"zw":   "x",
 		"t":    true,
 		"null": nil,
+		"goi":  int64(-3),
+		"gou":  int64(7),
+		"gof":  0.5,
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %#v\nwant %#v", got, want)

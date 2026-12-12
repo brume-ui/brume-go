@@ -186,6 +186,11 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 	} else {
 		fb, err = action.handler(ctx, call)
 	}
+	var refusal *page.ValidationError
+	if errors.As(err, &refusal) {
+		refusal.Write(w)
+		return
+	}
 	if err != nil {
 		serverError(env, w, r, "grid action "+key, err)
 		return

@@ -223,6 +223,13 @@ func (f *Form) resolvedPresentation() string {
 	return "modal"
 }
 
+// ResolvedPresentation is how the form opens, "modal" or "page": the declared Presentation, or
+// what the auto rule chooses from the declarations.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
+// These may change before v0.2.
+func (f *Form) ResolvedPresentation() string { return f.resolvedPresentation() }
+
 // resolvedSize is "sm", "md" or "lg".
 func (f *Form) resolvedSize() string {
 	r := f.root()

@@ -2,6 +2,8 @@ package form
 
 import (
 	"encoding/json"
+	"math"
+	"reflect"
 	"strconv"
 	"strings"
 	"unicode"
@@ -10,7 +12,8 @@ import (
 // Normalize is the submitted values as Laravel's default host middleware hands them to a form
 // (ruling G3-R5): every string trimmed (passwords too), then "" made nil, all the way down lists
 // and objects. json.Number (from a UseNumber decoder) becomes what PHP's json_decode gives: an
-// int64 for an integer literal within its range, else a float64. values is not changed.
+// int64 for an integer literal within its range, else a float64. Go numbers (a Saving hook's) are
+// made int64 or float64 the same way, so the rules see what PHP would. values is not changed.
 //
 // Validate normalizes by itself; the Resource normalizes the raw values the Submitted hook gets.
 //
@@ -51,6 +54,17 @@ func normalizeValue(v any) any {
 			out[k] = normalizeValue(item)
 		}
 		return out
+	case float32:
+		return float64(x)
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return rv.Int()
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
+		if n := rv.Uint(); n <= math.MaxInt64 {
+			return int64(n)
+		}
+		return float64(rv.Uint())
 	}
 	return v
 }

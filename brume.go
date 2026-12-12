@@ -81,16 +81,17 @@ type Admin struct {
 	serveEndpoint func(g *grid.Grid, ctx context.Context, env grid.Env, w http.ResponseWriter, r *http.Request, ep grid.Endpoint, param string)
 }
 
-// route is a page registered with Page (build) or Grid (grid, uri).
+// route is a page registered with Page (build), Grid (grid, uri) or Resource (grid, uri, res).
 type route struct {
 	title      string
 	permission string
 	build      func(*http.Request) (PageNode, error)
 	uri        string
 	grid       func(*http.Request, *grid.Grid) error
+	res        *resourceRoute
 }
 
-// RouteOption configures a page registered with Admin.Page or Admin.Grid.
+// RouteOption configures a page registered with Admin.Page, Admin.Grid or Admin.Resource.
 type RouteOption func(*route)
 
 // PermissionKey makes the page need "<key>.view": the user must pass the
@@ -409,6 +410,11 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	}
 
 	rest = normalizeURI(rest)
+	esc, _ := a.within(r.URL.EscapedPath())
+	if hasFormHeader(r) || a.isResourcePath(esc) {
+		// A Resource's answers, its 401 and 403 included, differ for the dialog's X-Brume-Form.
+		w.Header().Add("Vary", formHeader)
+	}
 	if a.authenticate(w, r, rest) {
 		return
 	}
@@ -416,9 +422,13 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	rt := a.routes[rest]
 	a.mu.RUnlock()
 	if rt == nil {
-		if !a.serveGridEndpoint(w, r) {
+		if !a.serveGridEndpoint(w, r) && !a.serveResourcePath(w, r, esc) {
 			a.fail(w, r, a.NotFoundPage(r))
 		}
+		return
+	}
+	if rt.res != nil {
+		a.serveResourceList(w, r, rt)
 		return
 	}
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {

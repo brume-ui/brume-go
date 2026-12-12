@@ -40,6 +40,7 @@ type Grid struct {
 	actions            []*Action // row, batch and tool actions, in declaration order
 	deletable          bool
 	deleteHook         func(ctx context.Context, rows []source.Record) error
+	deleteUsing        func(ctx context.Context, rows []source.Record) (*Feedback, error)
 	exportable         bool
 	exportFilename     string // "" for "<title>-2006-01-02-150405"
 }
@@ -174,7 +175,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	}
 	rows := make([]map[string]any, 0, len(res.Rows))
 	for _, r := range res.Rows {
-		row, err := g.row(r, rowActions)
+		row, err := g.row(r, rowActions, env.EditURL)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -217,6 +218,9 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	}
 	if g.empty != nil {
 		page["empty"] = g.empty
+	}
+	if env.Resource != nil {
+		page["resource"] = env.Resource.schema()
 	}
 	return page, lastPage, nil
 }
@@ -292,8 +296,9 @@ func (g *Grid) appliedFilters(env Env, st State) []map[string]any {
 
 // row is one Row: each column's value, _meta with only its non-empty sub-maps (href, content,
 // raw, actions), and the id, written last so nothing a column holds can replace the row's
-// identity. rowActions are the row actions the user may run, for _meta.actions.
-func (g *Grid) row(r source.Record, rowActions []*Action) (map[string]any, error) {
+// identity. rowActions are the row actions the user may run, for _meta.actions; editURL (nil for
+// none) gives _meta.editUrl.
+func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(id string) string) (map[string]any, error) {
 	row := make(map[string]any, len(g.columns)+2)
 	href := map[string]any{}
 	content := map[string]any{}
@@ -340,6 +345,12 @@ func (g *Grid) row(r source.Record, rowActions []*Action) (map[string]any, error
 	// Left out means every row action; an empty list (none on this row) is still sent.
 	if keys := rowActionKeys(rowActions, r); keys != nil {
 		meta["actions"] = keys
+	}
+	if editURL != nil {
+		key, _ := source.NormalizeKey(g.src.Key(), r[g.src.Key().Field]) // rowID checked it
+		if u := editURL(key); u != "" {
+			meta["editUrl"] = u
+		}
 	}
 	if len(meta) > 0 {
 		row["_meta"] = meta

@@ -178,7 +178,7 @@ func (g *Grid) serveCell(ctx context.Context, env Env, w http.ResponseWriter, r 
 	if after != nil {
 		rec = after[0]
 	}
-	row, err := g.row(rec, g.allowedActions(env, targetRow))
+	row, err := g.row(rec, g.allowedActions(env, targetRow), env.EditURL)
 	if err != nil {
 		serverError(env, w, r, "grid cell row", err)
 		return

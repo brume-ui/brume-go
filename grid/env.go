@@ -20,6 +20,36 @@ type Env struct {
 	// RedirectPastEnd makes Envelope stop at a page past the end: it returns ErrPastEnd and the
 	// last page, without fetching that page, so the caller can redirect there instead.
 	RedirectPastEnd bool
+	// Resource, when set, is the list's ListPage.resource: the list belongs to an
+	// Admin.Resource. nil (a plain Admin.Grid) leaves the key out.
+	Resource *ResourceLinks
+	// EditURL, when set, is the _meta.editUrl of the row whose normalized key is id ("" leaves it
+	// out for that row).
+	EditURL func(id string) string
+}
+
+// ResourceLinks is ListPage.resource: what the page needs to open a Resource's forms. An empty
+// CreateURL or EditURL (the "{id}" template) is left out.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare grids through the builder methods only.
+// These may change before v0.2.
+type ResourceLinks struct {
+	Name         string
+	CreateURL    string
+	EditURL      string
+	Presentation string // "modal" or "page"
+}
+
+// schema is the ListPage.resource object.
+func (l *ResourceLinks) schema() map[string]any {
+	out := map[string]any{"name": l.Name, "presentation": l.Presentation}
+	if l.CreateURL != "" {
+		out["createUrl"] = l.CreateURL
+	}
+	if l.EditURL != "" {
+		out["editUrl"] = l.EditURL
+	}
+	return out
 }
 
 // ErrPastEnd is Envelope's answer, with Env.RedirectPastEnd, to a page past the last one.

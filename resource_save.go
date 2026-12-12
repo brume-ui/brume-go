@@ -1,0 +1,210 @@
+package brume
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"reflect"
+
+	"github.com/brume-ui/brume-go/form"
+	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/phpval"
+	bpage "github.com/brume-ui/brume-go/page"
+	"github.com/brume-ui/brume-go/source"
+)
+
+// cancelled carries a Submitted or Saving Feedback out of the transaction, which it rolls back.
+type cancelled struct{ feedback *bpage.Feedback }
+
+func (*cancelled) Error() string { return "brume: the save was cancelled by a form hook" }
+
+// inTx runs fn in one transaction of src when src is a source.Transactor, else as it is.
+func inTx(ctx context.Context, src source.DataSource, fn func(ctx context.Context) error) error {
+	if t, ok := src.(source.Transactor); ok {
+		return t.InTx(ctx, fn)
+	}
+	return fn(ctx)
+}
+
+// saveResource answers a save (POST <uri>, or PUT <uri>/{id} for the record id, already found):
+// brume-laravel's Resource::persist and FormSaver::save, minus captcha and the operation log.
+// The form is declared, values must be a JSON object (422), then persist runs in one
+// transaction. A 200 FormSubmitResponse is written after the commit.
+func (a *Admin) saveResource(w *sessionWriter, r *http.Request, rt *route, src source.DataSource, id string, rec source.Record) {
+	if _, err := a.buildForm(r, rt, rec); err != nil {
+		a.answerSaveError(w, r, err)
+		return
+	}
+	body, tooLarge := phpval.ReadJSONBody(r)
+	if tooLarge {
+		writeJSONError(w, http.StatusRequestEntityTooLarge, http.StatusText(http.StatusRequestEntityTooLarge))
+		return
+	}
+	values, ok := body["values"].(map[string]any)
+	if !ok {
+		bpage.Invalid("values", "Values must be an object.").Write(w)
+		return
+	}
+	var result map[string]any
+	err := inTx(r.Context(), src, func(ctx context.Context) error {
+		var err error
+		result, err = a.persist(ctx, r, rt, src, id, values)
+		return err
+	})
+	if err != nil {
+		a.answerSaveError(w, r, err)
+		return
+	}
+	writeJSONValue(w, http.StatusOK, result)
+}
+
+// answerSaveError answers what stopped a save: a hook's Feedback (200 cancelled), a refusal
+// (its 422), a record that is gone (404), or a Form error as Admin.Page answers it.
+func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err error) {
+	var c *cancelled
+	var refusal *bpage.ValidationError
+	switch {
+	case errors.As(err, &c):
+		writeJSONValue(w, http.StatusOK, map[string]any{"cancelled": true, "feedback": feedbackObject(c.feedback)})
+	case errors.As(err, &refusal):
+		refusal.Write(w)
+	case errors.Is(err, source.ErrNotFound):
+		a.resourceNotFound(w, r)
+	default:
+		a.failBuild(w, r, err, "brume: save resource")
+	}
+}
+
+// persist is the transaction's part of a save (FormSaver::save), in order:
+//
+//  1. on edit, Find re-reads the record with ctx (inside the transaction, so it is locked);
+//  2. Form runs again on that fresh record;
+//  3. Submitted gets the normalized raw values (a Feedback cancels);
+//  4. Validate (a refusal is the 422);
+//  5. Saving gets the record (a new, empty one on create) and the clean values, and may change
+//     both (a Feedback cancels; changing the record's key is a 422);
+//  6. Validate again, on the values Saving left;
+//  7. the uploads are archived (archiveUploads);
+//  8. Create or Update writes Fill's columns over what Saving changed on the record (an update
+//     that changes nothing writes nothing);
+//  9. Saved gets the written record (its Feedback is the base of the answer's);
+//  10. the answer, id, feedback and urls, is made before the commit.
+func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src source.DataSource, id string, values map[string]any) (map[string]any, error) {
+	r = r.WithContext(ctx)
+	k := src.Key()
+	var rec source.Record
+	if id != "" {
+		var err error
+		if rec, err = src.Find(ctx, id); err != nil {
+			return nil, err
+		}
+	}
+	f, err := a.buildForm(r, rt, rec)
+	if err != nil {
+		return nil, err
+	}
+	if fb, err := f.FireSubmitted(ctx, form.Normalize(values)); err != nil || fb != nil {
+		return nil, cancel(fb, err)
+	}
+	env := a.formEnv(r, rt, src, id)
+	clean, err := f.Validate(ctx, env, values)
+	if err != nil {
+		return nil, err
+	}
+
+	target := source.Record{}
+	if rec != nil {
+		target = maps.Clone(rec)
+	}
+	before := maps.Clone(target)
+	if fb, err := f.FireSaving(ctx, target, clean); err != nil || fb != nil {
+		return nil, cancel(fb, err)
+	}
+	if !reflect.DeepEqual(target[k.Field], before[k.Field]) {
+		return nil, bpage.Invalid("record", "Saving hooks cannot change root identity or connection.")
+	}
+	if clean, err = f.Validate(ctx, env, clean); err != nil {
+		return nil, err
+	}
+	if err := a.archiveUploads(ctx, f, target, clean); err != nil {
+		return nil, err
+	}
+	columns, err := f.Fill(clean)
+	if err != nil {
+		return nil, err
+	}
+	for col, v := range target {
+		if old, ok := before[col]; !ok || !reflect.DeepEqual(old, v) {
+			if _, filled := columns[col]; !filled {
+				columns[col] = v
+			}
+		}
+	}
+	if id == "" {
+		if id, err = src.Create(ctx, columns); err != nil {
+			return nil, err
+		}
+		maps.Copy(target, columns)
+		target[k.Field] = keyValue(k, id)
+	} else {
+		if len(columns) > 0 {
+			if err := src.Update(ctx, id, columns); err != nil {
+				return nil, err
+			}
+		}
+		maps.Copy(target, columns)
+	}
+	fb, err := f.FireSaved(ctx, target)
+	if err != nil {
+		return nil, err
+	}
+
+	locale := a.locale(r)
+	message := i18n.T(locale, "form.updated", nil)
+	if rec == nil {
+		message = i18n.T(locale, "form.created", map[string]string{"name": rt.res.name})
+	}
+	feedback := feedbackObject(fb)
+	if _, ok := feedback["toast"]; !ok {
+		feedback["toast"] = map[string]any{"type": "success", "message": message}
+	}
+	u := a.resourceURLs(rt)
+	urls := map[string]any{"list": u.list(), "edit": u.edit(id)}
+	if env.Creatable && a.gridEnv(r, rt).Can("create") {
+		urls["create"] = u.create()
+	}
+	return map[string]any{"id": keyValue(k, id), "feedback": feedback, "urls": urls}, nil
+}
+
+// cancel is a hook's answer as persist's error: its error, else its Feedback as a cancellation.
+func cancel(fb *bpage.Feedback, err error) error {
+	if err != nil {
+		return err
+	}
+	return &cancelled{feedback: fb}
+}
+
+// feedbackObject is fb as the JSON object it encodes to; {} for nil.
+func feedbackObject(fb *bpage.Feedback) map[string]any {
+	out := map[string]any{}
+	if fb == nil {
+		return out
+	}
+	b, err := json.Marshal(fb)
+	if err == nil {
+		err = json.Unmarshal(b, &out)
+	}
+	if err != nil {
+		panic(err) // a Feedback is strings and bools: unreachable
+	}
+	return out
+}
+
+// archiveUploads moves the form's uploaded files to their storage before the record is written,
+// inside the save's transaction. Uploads come in a later version; until then there is nothing to
+// archive.
+func (a *Admin) archiveUploads(ctx context.Context, f *form.Form, rec source.Record, clean map[string]any) error {
+	return nil
+}

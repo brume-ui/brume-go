@@ -39,6 +39,18 @@ func (g *Grid) Deletable(hook ...func(ctx context.Context, rows []source.Record)
 	return g
 }
 
+// DeleteUsing replaces how Deletable's action deletes the rows: after the Deletable hook, fn gets
+// the rows and its Feedback is the answer (it reports the counts itself). An error is answered as
+// a handler's: a *page.ValidationError is a 422, anything else a 500. It does not add the action:
+// that is still Deletable.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare grids through the builder methods only.
+// These may change before v0.2.
+func (g *Grid) DeleteUsing(fn func(ctx context.Context, rows []source.Record) (*Feedback, error)) *Grid {
+	g.deleteUsing = fn
+	return g
+}
+
 // deleteAction is Deletable's action for target, its texts in locale. "{count}" stays for the
 // page to fill in.
 func deleteAction(locale, target string) *Action {
@@ -60,6 +72,9 @@ func (g *Grid) deleteRows(ctx context.Context, locale string, c *ActionCall) (*F
 			}
 			return nil, err
 		}
+	}
+	if g.deleteUsing != nil {
+		return g.deleteUsing(ctx, c.Rows)
 	}
 	deleted, err := g.src.Delete(ctx, c.Keys)
 	if err != nil {

@@ -51,7 +51,11 @@ func (a *Admin) gridEnv(r *http.Request, rt *route) grid.Env {
 		}
 		return u != nil && a.authorizer.Can(ctx, u, key, ability)
 	}
-	return grid.Env{Locale: st.locale, BaseURL: a.url(rt.uri), Can: can, User: st.user, Logger: a.logger}
+	env := grid.Env{Locale: st.locale, BaseURL: a.url(rt.uri), Can: can, User: st.user, Logger: a.logger}
+	if rt.res != nil && can("update") {
+		env.EditURL = a.resourceURLs(rt).edit
+	}
+	return env
 }
 
 // defaultGridID is a grid's default gridId: its page path without the leading and trailing
@@ -101,6 +105,13 @@ func (a *Admin) serveGridPage(w *sessionWriter, r *http.Request, rt *route) {
 		return
 	}
 	env := a.gridEnv(r, rt)
+	if rt.res != nil {
+		links, ok := a.resourceLinks(w, r, rt)
+		if !ok {
+			return
+		}
+		env.Resource = links
+	}
 	// Laravel redirects every routed GET (partial reloads too) that can name the last page in
 	// its raw query; other requests are answered the last page directly.
 	env.RedirectPastEnd = r.Method == http.MethodGet || r.Method == http.MethodHead
@@ -179,11 +190,15 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 	if !ok {
 		return false
 	}
-	rt, sub := a.gridRouteOf(esc)
+	rt, sub, id := a.gridRouteOf(esc)
 	if rt == nil {
 		return false
 	}
 	e, known := parseEndpoint(sub)
+	if id != "" {
+		// Under a record only the form endpoints are served.
+		known = false
+	}
 	if known && !slices.Contains(strings.Split(e.allow, ", "), r.Method) {
 		w.Header().Set("Allow", e.allow)
 		writeJSONError(w, http.StatusMethodNotAllowed, http.StatusText(http.StatusMethodNotAllowed))
@@ -207,25 +222,39 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 }
 
 // gridRouteOf finds the grid route whose <uri>/_brume path esc (escaped, after the prefix) is
-// under, and the rest of esc after "/_brume".
-func (a *Admin) gridRouteOf(esc string) (*route, string) {
+// under, and the rest of esc after "/_brume". Under a Resource the path may also be a record's,
+// <uri>/{id}/_brume/...: id is then the record segment, unescaped once (else "").
+func (a *Admin) gridRouteOf(esc string) (rt *route, rest, id string) {
 	const marker = "/_brume"
 	for i := 0; ; {
 		j := strings.Index(esc[i:], marker)
 		if j < 0 {
-			return nil, ""
+			return nil, "", ""
 		}
 		j += i
 		if rest := esc[j+len(marker):]; rest == "" || rest[0] == '/' {
-			if base, err := url.PathUnescape(esc[:j]); err == nil {
-				a.mu.RLock()
-				rt := a.routes[normalizeURI(base)]
-				a.mu.RUnlock()
-				if rt != nil && rt.grid != nil {
-					return rt, rest
+			if rt := a.routeAt(esc[:j]); rt != nil && rt.grid != nil {
+				return rt, rest, ""
+			}
+			if k := strings.LastIndex(esc[:j], "/"); k >= 0 {
+				if rt := a.routeAt(esc[:k]); rt != nil && rt.res != nil {
+					if id, ok := recordSegment(esc[k+1 : j]); ok {
+						return rt, rest, id
+					}
 				}
 			}
 		}
 		i = j + 1
 	}
+}
+
+// routeAt is the route registered at the escaped path esc, or nil.
+func (a *Admin) routeAt(esc string) *route {
+	base, err := url.PathUnescape(esc)
+	if err != nil {
+		return nil
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.routes[normalizeURI(base)]
 }

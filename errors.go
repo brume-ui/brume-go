@@ -69,8 +69,12 @@ func (a *Admin) recoverPanic(w *sessionWriter, r *http.Request) {
 func isInertia(r *http.Request) bool { return r.Header.Get("X-Inertia") != "" }
 
 // wantsJSON mirrors Laravel's expectsJson: an XHR accepting anything, or an
-// Accept header whose first type is JSON.
+// Accept header whose first type is JSON. A form dialog's X-Brume-Form header
+// counts too, as for brume-laravel's 401, 403 and 404 answers.
 func wantsJSON(r *http.Request) bool {
+	if hasFormHeader(r) {
+		return true
+	}
 	accept := r.Header.Get("Accept")
 	first, _, _ := strings.Cut(accept, ",")
 	mt, _, _ := mime.ParseMediaType(strings.TrimSpace(first))
