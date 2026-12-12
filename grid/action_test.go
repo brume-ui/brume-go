@@ -707,3 +707,31 @@ func TestBodyTooLargeIs413(t *testing.T) {
 		}
 	}
 }
+
+// A protocol-relative URL (//host, or with backslashes, which browsers read as slashes) leaves
+// the site, so it is dropped like javascript:.
+func TestSafeHrefRefusesProtocolRelative(t *testing.T) {
+	for _, h := range []string{"//evil.example/x", " //evil.example", "\\\\evil.example", "/\\evil.example", "\\/evil.example", "\t/\n/evil.example"} {
+		if safeHref(h) {
+			t.Errorf("%q is safe", h)
+		}
+	}
+	for _, h := range []string{"/admin/x", "x/y", "?page=2", "#top", "https://example.com", "mailto:a@b", "tel:1", "./a//b"} {
+		if !safeHref(h) {
+			t.Errorf("%q is unsafe", h)
+		}
+	}
+	if fb := Toast("info", "x").Redirect("//evil.example").Download("\\\\evil.example/a", ""); fb.redirect != "" || fb.download != nil {
+		t.Errorf("feedback kept %+v", fb)
+	}
+}
+
+// A second Deletable call would silently drop the first one's hook, so it panics.
+func TestDeletableTwicePanics(t *testing.T) {
+	defer func() {
+		if r := recover(); r != "brume: Deletable already declared" {
+			t.Errorf("panic %v", r)
+		}
+	}()
+	New("x").Deletable(func(context.Context, []source.Record) error { return nil }).Deletable()
+}

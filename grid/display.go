@@ -452,10 +452,14 @@ var (
 )
 
 // safeHref reports a URL the page may follow: http, https, mailto, tel or relative, never
-// javascript: or data:. Browsers ignore whitespace and control characters around and inside a
-// scheme, so they are dropped before it is read.
+// javascript: or data:, nor protocol-relative (//host, which leaves the site; browsers read a
+// backslash there as a slash, so \\host and /\host too). Browsers ignore whitespace and control
+// characters around and inside a scheme, so they are dropped before it is read.
 func safeHref(href string) bool {
 	compact := strings.ToLower(hrefNoise.ReplaceAllString(href, ""))
+	if strings.HasPrefix(strings.ReplaceAll(compact, `\`, "/"), "//") {
+		return false
+	}
 	m := hrefScheme.FindStringSubmatch(compact)
 	return m == nil || slices.Contains([]string{"http", "https", "mailto", "tel"}, m[1])
 }

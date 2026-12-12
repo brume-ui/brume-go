@@ -481,3 +481,24 @@ func TestReservedFilterKeyPanics(t *testing.T) {
 	})
 	envelope(t, g, "filter[a]=x")
 }
+
+// A disabled option cannot be picked: its value from the URL is dropped like an unknown one, by
+// a single choice, a list choice and a selector.
+func TestDisabledOptionValueDropped(t *testing.T) {
+	opts := []Option{{Value: "a", Label: "A"}, {Value: "b", Label: "B", Disabled: true}}
+	g, _ := filterGrid(func(f *Filters) {
+		f.Equal("st", "State").Select(opts...)
+		f.In("cat", "Category").Checkbox(opts...)
+		f.Selector("stage", "Stage", true, opts...)
+		f.Selector("one", "One", false, opts...)
+	})
+	st := g.ParseState(url.Values{"filter[st]": {"b"}, "filter[cat][]": {"a", "b"}, "filter[stage][]": {"b", "a"}, "filter[one]": {"b"}})
+	want := map[string]any{"cat": []string{"a"}, "stage": []string{"a"}}
+	if !reflect.DeepEqual(st.Filters, want) {
+		t.Errorf("filters %#v, want %#v", st.Filters, want)
+	}
+	st = g.ParseState(url.Values{"filter[st]": {"a"}, "filter[one]": {"a"}})
+	if !reflect.DeepEqual(st.Filters, map[string]any{"st": "a", "one": "a"}) {
+		t.Errorf("enabled: %#v", st.Filters)
+	}
+}

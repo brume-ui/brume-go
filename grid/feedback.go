@@ -41,7 +41,7 @@ func Toast(kind, message string) *Feedback {
 func (f *Feedback) Refresh() *Feedback { f.refresh = true; return f }
 
 // Redirect visits url after the action. Only http, https, mailto, tel or relative URLs are kept;
-// any other (javascript:, data:...) is dropped.
+// any other (javascript:, data:..., or a protocol-relative //host) is dropped.
 func (f *Feedback) Redirect(url string) *Feedback {
 	f.redirect = ""
 	if safeHref(url) {

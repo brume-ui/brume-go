@@ -21,16 +21,18 @@ func (r *Refusal) Error() string { return r.Message }
 // Deletable adds a "delete" action to the rows and to the selection, after the declared ones.
 // It needs the "delete" ability. The optional hook runs first with the rows about to go: a
 // *Refusal refuses with its message; any other error is logged and answered with a 500. Then
-// the Source deletes the keys, and the page is told how many rows went.
+// the Source deletes the keys, and the page is told how many rows went. A second call panics.
 func (g *Grid) Deletable(hook ...func(ctx context.Context, rows []source.Record) error) *Grid {
 	if len(hook) > 1 {
 		panic("brume: Deletable takes at most one hook")
+	}
+	if g.deletable {
+		panic("brume: Deletable already declared")
 	}
 	if g.findDeclared(targetRow, deleteKey) != nil || g.findDeclared(targetBatch, deleteKey) != nil {
 		panic("brume: Deletable adds the action \"delete\", which the grid already declares")
 	}
 	g.deletable = true
-	g.deleteHook = nil
 	if len(hook) == 1 {
 		g.deleteHook = hook[0]
 	}

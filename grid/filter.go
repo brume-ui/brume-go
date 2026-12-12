@@ -13,7 +13,10 @@ import (
 	"github.com/brume-ui/brume-go/source"
 )
 
-// Option is one choice of a choice input or a selector. Disabled shows it but cannot be picked.
+// Option is one choice of a choice input, a selector or a choice editor. Disabled shows it but it
+// cannot be picked: a filter or selector drops a disabled value read from the URL, as it drops a
+// value it does not offer. (A choice editor only shows it disabled; its value check does not
+// refuse it.)
 type Option struct {
 	Value, Label string
 	Disabled     bool
@@ -373,8 +376,9 @@ func (in filterInput) valueKind() string {
 	return ""
 }
 
+// allows reports whether v is one of the input's options that can be picked (not Disabled).
 func (in filterInput) allows(v string) bool {
-	return v != "" && slices.ContainsFunc(in.options, func(o Option) bool { return o.Value == v })
+	return v != "" && slices.ContainsFunc(in.options, func(o Option) bool { return o.Value == v && !o.Disabled })
 }
 
 // --- Reading values -------------------------------------------------------------------------
