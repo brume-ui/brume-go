@@ -269,14 +269,22 @@ func (g *Grid) readActionRequest(locale string, r *http.Request) (string, []stri
 		}
 	}
 
-	keys := []string{}
+	// Every id is checked, so the 422 names each bad one; the keys are only collected (each once,
+	// in linear time) when nothing failed.
 	k := g.src.Key()
+	keys := []string{}
+	seen := map[string]struct{}{}
 	for i, v := range list {
 		id, ok := normalizeID(k, v)
-		if !ok {
+		switch {
+		case !ok:
 			errs.add("ids."+strconv.Itoa(i), i18n.T(locale, "grid.invalid_id", nil))
-		} else if !slices.Contains(keys, id) {
-			keys = append(keys, id)
+		case len(errs.keys) > 0:
+		default:
+			if _, dup := seen[id]; !dup {
+				seen[id] = struct{}{}
+				keys = append(keys, id)
+			}
 		}
 	}
 	if len(errs.keys) > 0 {
@@ -310,11 +318,15 @@ func (g *Grid) lookupRows(ctx context.Context, keys []string) ([]source.Record, 
 		return nil, err
 	}
 	k := g.src.Key()
+	asked := make(map[string]bool, len(keys))
+	for _, id := range keys {
+		asked[id] = true
+	}
 	seen := map[string]bool{}
 	rows := []source.Record{}
 	for _, row := range res.Rows {
 		id, ok := source.NormalizeKey(k, row[k.Field])
-		if !ok || seen[id] || !slices.Contains(keys, id) {
+		if !ok || seen[id] || !asked[id] {
 			continue
 		}
 		seen[id] = true

@@ -261,6 +261,28 @@ func TestGridActionAbilities(t *testing.T) {
 	}
 }
 
+// A guest's action request is refused with a 401 ErrorResponse before the grid is built.
+func TestGridActionGuestIs401(t *testing.T) {
+	a := newTestAdmin(t, testConfig(nil))
+	built := false
+	a.Grid("orders", "Orders", func(r *http.Request, g *grid.Grid) error {
+		built = true
+		g.Source(newFakeSource(1))
+		g.RowAction("close", "Close").Handle(func(context.Context, *grid.ActionCall) (*grid.Feedback, error) { return nil, nil })
+		return nil
+	})
+	// The page posts as JSON (Laravel's postJson; a plain POST is redirected to sign in, as by
+	// Laravel's Authenticate middleware).
+	w := withTokenBody(a, "POST", "/admin/orders/_brume/actions/close", `{"target":"row","ids":[1]}`, jsonHdr)
+	if w.Code != 401 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("guest: %d %q %s", w.Code, w.Header().Get("Content-Type"), w.Body)
+	}
+	contract.Assert(t, jsonBody(t, w), "ErrorResponse")
+	if built {
+		t.Error("the build func ran for a guest")
+	}
+}
+
 func TestPagePastEndRedirectsKeepingRawQuery(t *testing.T) {
 	a := newTestAdmin(t, testConfig(admin))
 	src := newFakeSource(15) // 2 pages of 10

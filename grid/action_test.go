@@ -10,8 +10,10 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/brume-ui/brume-go/internal/contract"
 	"github.com/brume-ui/brume-go/source"
@@ -387,6 +389,29 @@ func TestBatchCap(t *testing.T) {
 	}
 	if status, _ := post(t, g, testEnv, "close", map[string]any{"target": "batch", "ids": dup}); status != 422 {
 		t.Errorf("51 duplicate ids: %d", status)
+	}
+}
+
+// A huge batch is refused in linear time: one request cannot burn the CPU de-duplicating ids.
+func TestBatchCapHugeBodyIsFast(t *testing.T) {
+	g := New("Orders").Source(actionRows())
+	g.BatchAction("close", "Close").Handle(noop)
+	var b strings.Builder
+	b.WriteString(`{"target":"batch","ids":[`)
+	for i := range 50_000 {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.WriteString(strconv.Itoa(i + 1))
+	}
+	b.WriteString(`]}`)
+	start := time.Now()
+	status, body := post(t, g, testEnv, "close", b.String())
+	if took := time.Since(start); took > 2*time.Second {
+		t.Errorf("50k ids took %v", took)
+	}
+	if status != 422 || !reflect.DeepEqual(body["errors"], map[string]any{"ids": []any{"You can act on at most 100 rows at once."}}) {
+		t.Errorf("%d %v", status, body["errors"])
 	}
 }
 
