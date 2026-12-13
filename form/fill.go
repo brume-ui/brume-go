@@ -21,7 +21,9 @@ import (
 //   - A datetime "2006-01-02T15:04" is written "2006-01-02 15:04:00"; a two-bound field (date,
 //     datetime, decimal or time range) writes its bounds to its two columns (a null one nulls
 //     both), a range's bounds as canonical decimals and a time range's as times are.
-//   - Multiple selects, checkboxes and tags are written as a JSON array string; a switch as a bool.
+//   - Multiple selects (a listbox too), checkboxes, tags and lists are written as a JSON array
+//     string; a key-value field as a JSON object string, its keys in submitted order ("{}" when
+//     it has none, a null too); a switch as a bool.
 //   - A rate is written as a decimal is; a slider as a number; a time "HH:mm" as "HH:mm:00"; a
 //     month "7" as the int 7.
 //   - A password is written as Hash(value), and not at all when blank.
@@ -100,6 +102,12 @@ func (fld *Field) fill(out source.Record, v any) error {
 			}
 			v = string(b)
 		}
+	case "keyValue", "list":
+		stored, err := storedStructural(fld.typ, v)
+		if err != nil {
+			return err
+		}
+		v = stored
 	case "color", "tel", "ip", "icon":
 		if s, ok := v.(string); ok {
 			v = fld.canonicalText(s)

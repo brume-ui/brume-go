@@ -68,7 +68,7 @@ func TestFieldSchemasMatchDigest(t *testing.T) {
 		{"multipleImage", func(f *Form) *Field { return f.MultipleImage("gallery", "相簿") },
 			`{"defaultValue":[],"type":"upload","name":"gallery","label":"相簿","kind":"image","multiple":true,` + images + `}`},
 		{"multipleFile", func(f *Form) *Field {
-			return f.MultipleFile("files", "附件").MaxFiles(3).Sortable().MaxSize(2048).Accept("application/pdf")
+			return f.MultipleFile("files", "附件").MaxFiles(3).Sortable(true).MaxSize(2048).Accept("application/pdf")
 		},
 			`{"defaultValue":[],"rules":[{"rule":"maxFiles","value":3,"message":"附件 不得超過 3 個項目。"}],"type":"upload","name":"files","label":"附件","kind":"file","multiple":true,"accept":["application/pdf"],"maxSize":2097152,"maxFiles":3,"sortable":true}`},
 	}

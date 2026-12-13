@@ -27,6 +27,9 @@ import (
 // is refused. Remote tags and autocompletes take any string; the source only suggests. A remote
 // field cannot be in an action form or quick create.
 func (fld *Field) Remote(src *source.OptionSource, dependsOn map[string]string) *Field {
+	if fld.isListbox() {
+		panic("brume: A listbox takes static options only.")
+	}
 	if !slices.Contains([]string{"select", "multipleSelect", "tags", "autocomplete"}, fld.typ) {
 		panic("brume: Remote source requires a form select, multipleSelect, tags or autocomplete (" + fld.name + ").")
 	}

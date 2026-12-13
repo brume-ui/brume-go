@@ -80,6 +80,16 @@ func (fld *Field) compiled(src string) *regexp.Regexp {
 func (fld *Field) impliedRules() []ruleSpec {
 	var rules []ruleSpec
 	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
+	if fld.isStructural() {
+		// KeyValue and ListField::impliedRules: required first; counts, keys, values and items
+		// are checked after validation (structuralErrors).
+		if fld.schema.has("required") {
+			add("required")
+		}
+		add("array")
+		add("list")
+		return rules
+	}
 	switch fld.typ {
 	case "email":
 		add("email")

@@ -183,6 +183,14 @@ func (fld *Field) Width(width int) *Field {
 
 // MinLength refuses a shorter text.
 func (fld *Field) MinLength(n int) *Field {
+	switch {
+	case fld.typ == "keyValue":
+		panic("brume: A keyValue has no minimum length.")
+	case fld.typ == "list":
+		panic("brume: A list has no minimum item length.")
+	case fld.isListbox():
+		panic("brume: A listbox has no minimum length.")
+	}
 	if n < 0 {
 		panic("brume: Min length must be non-negative.")
 	}
@@ -193,8 +201,22 @@ func (fld *Field) MinLength(n int) *Field {
 	return fld
 }
 
-// MaxLength refuses a longer text; on tags, a longer tag.
+// MaxLength refuses a longer text; on tags, a longer tag; on a list, a longer item (255 by
+// default).
 func (fld *Field) MaxLength(n int) *Field {
+	switch {
+	case fld.typ == "keyValue":
+		panic("brume: A keyValue has no maximum length.")
+	case fld.isListbox():
+		panic("brume: A listbox has no maximum length.")
+	case fld.typ == "list":
+		// Checked with the list's other limits after validation, not by a rule.
+		if n < 1 {
+			panic("brume: Max length must be positive.")
+		}
+		fld.schema.set("maxLength", n)
+		return fld
+	}
 	if n < 0 {
 		panic("brume: Max length must be non-negative.")
 	}
@@ -309,13 +331,69 @@ func (fld *Field) Searchable() *Field {
 	return fld
 }
 
-// MaxItems limits how many tags may be entered.
+// MaxItems limits how many tags may be entered, or how many items a list holds (0 to 500).
 func (fld *Field) MaxItems(n int) *Field {
-	fld.only("MaxItems", "tags")
+	fld.only("MaxItems", "tags", "list")
+	if fld.typ == "list" {
+		// Checked with the list's other limits after validation, not by a rule.
+		if n < 0 || n > listMaxItems {
+			panic("brume: Max items must be between 0 and 500.")
+		}
+		fld.schema.set("max", n)
+		return fld
+	}
 	if n < 1 {
 		panic("brume: Max tags must be positive.")
 	}
 	fld.maxItems = &n
+	fld.schema.set("max", n)
+	return fld
+}
+
+// MinItems is the fewest items a list may hold; an empty list is refused too, a missing one is
+// not (use Required).
+func (fld *Field) MinItems(n int) *Field {
+	fld.only("MinItems", "list")
+	if n < 0 {
+		panic("brume: Minimum must be nonnegative.")
+	}
+	fld.schema.set("min", n)
+	return fld
+}
+
+// MaxSelections limits how many choices a listbox takes.
+func (fld *Field) MaxSelections(n int) *Field {
+	if !fld.isListbox() {
+		fld.only("MaxSelections")
+	}
+	if n < 1 {
+		panic("brume: Max selections must be positive.")
+	}
+	fld.maxItems = &n
+	fld.schema.set("max", n)
+	return fld
+}
+
+// KeyLabel is the heading of a key-value field's keys.
+func (fld *Field) KeyLabel(label string) *Field {
+	fld.only("KeyLabel", "keyValue")
+	fld.schema.set("keyLabel", label)
+	return fld
+}
+
+// ValueLabel is the heading of a key-value field's values.
+func (fld *Field) ValueLabel(label string) *Field {
+	fld.only("ValueLabel", "keyValue")
+	fld.schema.set("valueLabel", label)
+	return fld
+}
+
+// MaxPairs limits how many pairs a key-value field holds, 1 to 200.
+func (fld *Field) MaxPairs(n int) *Field {
+	fld.only("MaxPairs", "keyValue")
+	if n < 1 || n > keyValueMaxPairs {
+		panic("brume: Max pairs must be between 1 and 200.")
+	}
 	fld.schema.set("max", n)
 	return fld
 }
@@ -412,10 +490,11 @@ func (fld *Field) MaxFiles(n int) *Field {
 	return fld
 }
 
-// Sortable lets the user reorder a multiple upload's files.
-func (fld *Field) Sortable() *Field {
-	fld.only("Sortable", "upload")
-	fld.schema.set("sortable", true)
+// Sortable lets the user reorder a multiple upload's files or a list's items (on by default for a
+// list); Sortable(false) sends "sortable":false.
+func (fld *Field) Sortable(on bool) *Field {
+	fld.only("Sortable", "upload", "list")
+	fld.schema.set("sortable", on)
 	return fld
 }
 
@@ -546,8 +625,17 @@ func (fld *Field) isLong() bool {
 	if s, _ := fld.schema.get("span"); s == "full" {
 		return true
 	}
-	return fld.isPair() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox"}, fld.typ)
+	return fld.isPair() || fld.isListbox() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "keyValue", "list"}, fld.typ)
 }
+
+// isListbox reports whether the field is a Listbox: a multiple select shown as two lists.
+func (fld *Field) isListbox() bool {
+	a, _ := fld.schema.get("appearance")
+	return fld.typ == "multipleSelect" && a == "listbox"
+}
+
+// isStructural reports whether the field is a keyValue or list (Structural::TYPES).
+func (fld *Field) isStructural() bool { return fld.typ == "keyValue" || fld.typ == "list" }
 
 // isPair reports whether the field is a two-bound one: its value is {start, end}, each bound in
 // its own column (DateRange).
@@ -651,6 +739,10 @@ func (fld *Field) normalize(v any) (any, error) {
 		return scalarString(v)
 	case "multipleSelect", "checkbox", "tags":
 		return listValue(v)
+	case "keyValue":
+		return keyValuePairs(v), nil
+	case "list":
+		return listItems(v), nil
 	case "switch":
 		return truthy(v), nil
 	case "upload":

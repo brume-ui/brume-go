@@ -102,6 +102,16 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 			}
 		}
 	}
+	// Field::normalizeBlank of the keyValue and list fields (Structural::normalize), for the
+	// editable fields submitted.
+	for _, fld := range f.fields {
+		if !fld.isStructural() || !fld.isEditable(vd.rec) {
+			continue
+		}
+		if v, ok := lookup(vd.values, fld.path()); ok {
+			replaceAt(vd.values, fld.path(), normalizeStructural(fld.typ, v))
+		}
+	}
 	if err := vd.findInvalidControllers(); err != nil {
 		return nil, err
 	}
@@ -456,17 +466,36 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 	return okFirst && okSecond && !first.Before(second)
 }
 
-// afterChecks are the validator's after hooks, in order: a multi-value field must be a list of
-// strings ("array"), then each choice must be a declared option, exactly ("in").
+// afterChecks are the validator's after hooks, in order: a multi-value, keyValue or list field
+// must have its shape ("array"), then a keyValue or list without an error so far gets its count,
+// key, value and item checks (structuralErrors), then each choice must be a declared option,
+// exactly ("in").
 func (vd *validation) afterChecks() {
 	locale := vd.env.Locale
 	for _, fld := range vd.form.fields {
-		if !vd.active[fld] || !slices.Contains([]string{"multipleSelect", "checkbox", "tags"}, fld.typ) {
+		if !vd.active[fld] || !slices.Contains([]string{"multipleSelect", "checkbox", "tags", "keyValue", "list"}, fld.typ) {
 			continue
 		}
 		v, _ := lookup(vd.values, fld.path())
 		if ok, _ := canonical(fld, v); !ok {
 			vd.errs.add(fld.path(), fld.message(locale, "array", "array", nil))
+		}
+	}
+	for _, fld := range vd.form.fields {
+		if !vd.active[fld] || !fld.isStructural() || vd.errs.has(fld.path()) {
+			continue
+		}
+		v, _ := lookup(vd.values, fld.path())
+		rows, ok := v.([]any)
+		if !ok {
+			continue
+		}
+		for _, e := range structuralErrors(fld, locale, rows) {
+			key := fld.path()
+			if e.suffix != "" {
+				key += "." + e.suffix
+			}
+			vd.errs.add(key, e.message)
 		}
 	}
 	for _, fld := range vd.form.fields {
@@ -584,6 +613,12 @@ func (vd *validation) eval(c Condition, values map[string]any) bool {
 	}
 	fld, raw := vd.byPath[c.field.path], values[c.field.path]
 	if c.op == "empty" {
+		if fld.isStructural() {
+			// A keyValue or list is judged normalized: blank rows and items are not there.
+			if ok, v := canonical(fld, raw); ok {
+				raw = v
+			}
+		}
 		return raw == nil || raw == "" || isArray(raw) && reflect.ValueOf(raw).Len() == 0
 	}
 	_, v := canonical(fld, raw)
@@ -607,6 +642,13 @@ func (vd *validation) eval(c Condition, values map[string]any) bool {
 // canonical is Conditions::canonical: whether v has the shape fld's type needs, and v as compared
 // (a decimal's canonical string, a number's number).
 func canonical(fld *Field, v any) (bool, any) {
+	if fld.isStructural() && v != nil {
+		// null is a valid empty value; a string, even "", is a wrong shape.
+		if !hasShape(fld.typ, v) {
+			return false, v
+		}
+		return true, normalizeStructural(fld.typ, v)
+	}
 	if v == nil || v == "" {
 		return true, v
 	}
@@ -923,6 +965,20 @@ func lookup(root map[string]any, path string) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+// replaceAt sets the value at a dotted path that lookup found, when its parent is an object.
+func replaceAt(root map[string]any, path string, v any) {
+	parent, last := root, path
+	if i := strings.LastIndex(path, "."); i >= 0 {
+		p, _ := lookup(root, path[:i])
+		m, ok := p.(map[string]any)
+		if !ok {
+			return
+		}
+		parent, last = m, path[i+1:]
+	}
+	parent[last] = v
 }
 
 // errorList collects messages per key in the order the keys first fail; a key keeps a message

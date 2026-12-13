@@ -225,6 +225,30 @@ func (f *Form) Switch(name, label string) *Field { return f.add(newField("switch
 // Tags is a list of free-text tags (Options are suggestions), stored as a JSON array.
 func (f *Form) Tags(name, label string) *Field { return f.add(newField("tags", name, label)) }
 
+// KeyValue is an ordered list of key and value pairs, the wire value [{"key","value"}...]. Keys
+// are JS-trimmed and must be unique and non-empty; a row with neither key nor value is dropped.
+// It is stored as one JSON object string with the keys in submitted order ("{}" when empty), so a
+// numeric-looking key stays a key. At most 200 pairs (see MaxPairs), keys of 255 characters and
+// values of 65535.
+func (f *Form) KeyValue(name, label string) *Field { return f.add(newField("keyValue", name, label)) }
+
+// List is an ordered list of free-text items (duplicates allowed), stored as a JSON array string.
+// Blank items are dropped; the others are kept as sent. At most 500 items (see MinItems and
+// MaxItems) of 255 characters (see MaxLength); the user may reorder them (see Sortable).
+func (f *Form) List(name, label string) *Field {
+	fld := newField("list", name, label)
+	fld.schema.set("sortable", true)
+	return f.add(fld)
+}
+
+// Listbox is a multiple select shown as two lists (available and chosen), with static Options
+// only, stored as a JSON array string. MaxSelections limits the choices.
+func (f *Form) Listbox(name, label string) *Field {
+	fld := choiceField("multipleSelect", name, label)
+	fld.schema.set("appearance", "listbox")
+	return f.add(fld)
+}
+
 // Image is one uploaded image (JPEG, PNG, WebP or GIF by default).
 func (f *Form) Image(name, label string) *Field {
 	return f.add(uploadField(name, label, "image", false))

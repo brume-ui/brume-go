@@ -191,6 +191,21 @@ func (c Condition) MarshalJSON() ([]byte, error) {
 	return o.MarshalJSON()
 }
 
+// leaves lists the condition's comparisons (eq, ne, in, empty), in order.
+func (c Condition) leaves() []Condition {
+	switch c.op {
+	case "all", "any":
+		var out []Condition
+		for _, sub := range c.conditions {
+			out = append(out, sub.leaves()...)
+		}
+		return out
+	case "not":
+		return c.condition.leaves()
+	}
+	return []Condition{c}
+}
+
 // paths lists every field path the condition reads, in order.
 func (c Condition) paths() []string {
 	switch c.op {
@@ -248,18 +263,25 @@ func combined(own *Condition) *Condition {
 }
 
 // checkDependencies is DeclarationRegistry's check: every path a showWhen reads names a declared
-// field, and no field's activity depends on itself. It panics otherwise.
+// field, a keyValue or list field is only tested by Empty, and no field's activity depends on
+// itself. It panics otherwise.
 func checkDependencies(fields []*Field) {
-	byPath := map[string]bool{}
+	byPath := map[string]*Field{}
 	for _, f := range fields {
-		byPath[f.path()] = true
+		byPath[f.path()] = f
 	}
 	edges := map[string][]string{}
 	for _, f := range fields {
 		if c := f.effectiveShowWhen(); c != nil {
-			for _, dep := range c.paths() {
-				if !byPath[dep] {
+			for _, leaf := range c.leaves() {
+				dep := leaf.field.path
+				target := byPath[dep]
+				if target == nil {
 					panic("brume: Unknown declaration dependency: " + dep)
+				}
+				// These values only have an "is empty" test; there is nothing to compare with.
+				if leaf.op != "empty" && target.isStructural() {
+					panic("brume: Only an empty condition can test a " + target.typ + " field: " + dep)
 				}
 				edges[f.path()] = append(edges[f.path()], dep)
 			}

@@ -275,6 +275,13 @@ func (f *Form) check(resource bool) {
 	r := f.root()
 	checkDependencies(r.fields)
 	checkRemoteDependencies(r.fields)
+	for _, fld := range r.fields {
+		lo, hasMin := fld.schema.get("min")
+		hi, hasMax := fld.schema.get("max")
+		if fld.typ == "list" && hasMin && hasMax && lo.(int) > hi.(int) {
+			panic("brume: List minimum exceeds maximum.")
+		}
+	}
 	if resource {
 		for _, fld := range r.fields {
 			if fld.typ == "password" && fld.hash == nil {
