@@ -179,3 +179,16 @@ func TestG4NumericKeys(t *testing.T) {
 		}
 	}
 }
+
+// G4a's range order line, verbatim from brume-laravel lang/*/form.php.
+func TestG4RangeKeys(t *testing.T) {
+	for _, c := range []struct{ locale, key, want string }{
+		{"zh_TW", "form.range_order", "結束值不可小於起始值。"},
+		{"zh_CN", "form.range_order", "结束值不可小于起始值。"},
+		{"en", "form.range_order", "The end must not be before the start."},
+	} {
+		if got := catalogs[c.locale][c.key]; got != c.want {
+			t.Errorf("%s %s = %q, want %q", c.locale, c.key, got, c.want)
+		}
+	}
+}

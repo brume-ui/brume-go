@@ -169,6 +169,23 @@ func (f *Form) DatetimeRange(name, label, startColumn, endColumn string) *Field 
 	return f.add(rangeField("datetimeRange", name, label, startColumn, endColumn))
 }
 
+// Range is a pair of decimals stored in two columns, each bound optional, the end never below the
+// start. The bounds have no fraction digits by default (see Decimals) and are stored as canonical
+// decimal strings ("1.5" with Decimals(2) is "1.50").
+func (f *Form) Range(name, label, startColumn, endColumn string) *Field {
+	fld := rangeField("range", name, label, startColumn, endColumn)
+	fld.schema.set("decimals", 0)
+	return f.add(fld)
+}
+
+// TimeRange is a pair of 24-hour times stored in two columns as Time stores one ("HH:mm:ss"). The
+// end may be before the start: an overnight range such as 22:00–06:00 is allowed.
+func (f *Form) TimeRange(name, label, startColumn, endColumn string) *Field {
+	return f.add(rangeField("timeRange", name, label, startColumn, endColumn))
+}
+
+// rangeField is a two-bound field of type typ: its value is {start, end}, each bound stored in its
+// own column.
 func rangeField(typ, name, label, start, end string) *Field {
 	if label == "" {
 		panic("brume: a " + typ + " field needs a label (" + name + ")")

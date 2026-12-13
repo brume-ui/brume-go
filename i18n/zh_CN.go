@@ -115,6 +115,7 @@ var zhCN = map[string]string{
 
 	// G4a: brume-laravel lang/zh_CN/form.php.
 	"form.slider_step": ":attribute 必须是 :step 的倍数（自 :min 起算）。",
+	"form.range_order": "结束值不可小于起始值。",
 	"form.months.1":    "一月",
 	"form.months.2":    "二月",
 	"form.months.3":    "三月",

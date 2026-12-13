@@ -18,8 +18,9 @@ import (
 //
 //   - Decimal and currency values are canonical strings with the declared fraction digits,
 //     rounded half up on the digits.
-//   - A datetime "2006-01-02T15:04" is written "2006-01-02 15:04:00"; a date range writes its
-//     bounds to its two columns (a null range nulls both).
+//   - A datetime "2006-01-02T15:04" is written "2006-01-02 15:04:00"; a two-bound field (date,
+//     datetime, decimal or time range) writes its bounds to its two columns (a null one nulls
+//     both), a range's bounds as canonical decimals and a time range's as times are.
 //   - Multiple selects, checkboxes and tags are written as a JSON array string; a switch as a bool.
 //   - A rate is written as a decimal is; a slider as a number; a time "HH:mm" as "HH:mm:00"; a
 //     month "7" as the int 7.
@@ -57,15 +58,16 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 
 // fill writes v to out's columns.
 func (fld *Field) fill(out source.Record, v any) error {
-	switch fld.typ {
-	case "dateRange", "datetimeRange":
+	if fld.isPair() {
 		bounds, _ := v.(map[string]any)
 		for bound, column := range map[string]string{"start": fld.startColumn, "end": fld.endColumn} {
-			if err := writeColumn(out, column, fld.storedDate(bounds[bound])); err != nil {
+			if err := writeColumn(out, column, fld.storedBound(bounds[bound])); err != nil {
 				return err
 			}
 		}
 		return nil
+	}
+	switch fld.typ {
 	case "password":
 		s, _ := v.(string)
 		if s == "" {
@@ -110,21 +112,46 @@ func (fld *Field) fill(out source.Record, v any) error {
 			v = nil
 		}
 	case "time":
-		// Time::storage: "HH:mm" gets ":00", a blank string is null.
-		if s, ok := v.(string); ok {
-			switch {
-			case phpval.PHPTrim(s) == "":
-				v = nil
-			case len(s) == 5:
-				v = s + ":00"
-			}
-		}
+		v = timeStorage(v)
 	case "select":
 		if s, ok := v.(string); ok && fld.variant == "month" {
 			v = monthInput(s)
 		}
 	}
 	return writeColumn(out, fld.columnName(), v)
+}
+
+// timeStorage is a time as stored (Time::storage): "HH:mm" gets ":00", a blank string is null.
+func timeStorage(v any) any {
+	if s, ok := v.(string); ok {
+		switch {
+		case phpval.PHPTrim(s) == "":
+			return nil
+		case len(s) == 5:
+			return s + ":00"
+		}
+	}
+	return v
+}
+
+// storedBound is a bound of a two-bound field as written (DateRange::fill and storedBound): a
+// datetime's "2006-01-02T15:04" as "2006-01-02 15:04:00", a range's as a canonical decimal (nil
+// when blank), a time range's as Time stores it; a date as submitted.
+func (fld *Field) storedBound(v any) any {
+	switch fld.typ {
+	case "range":
+		if s, ok := v.(string); ok {
+			if phpval.PHPTrim(s) == "" {
+				return nil
+			}
+			d, _ := fld.schema.get("decimals")
+			return phpval.CanonicalDecimal(s, d.(int))
+		}
+		return v
+	case "timeRange":
+		return timeStorage(v)
+	}
+	return fld.storedDate(v)
 }
 
 // monthPattern is a month as a Month field takes it: 1 to 12, unpadded.

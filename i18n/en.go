@@ -115,6 +115,7 @@ var en = map[string]string{
 
 	// G4a: brume-laravel lang/en/form.php.
 	"form.slider_step": ":attribute must be a multiple of :step from :min.",
+	"form.range_order": "The end must not be before the start.",
 	"form.months.1":    "January",
 	"form.months.2":    "February",
 	"form.months.3":    "March",

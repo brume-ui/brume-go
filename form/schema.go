@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/internal/phpval"
@@ -51,11 +52,19 @@ var builtinPatterns = func() map[string]*regexp.Regexp {
 	return m
 }()
 
-// compiled is the regexp of src, the field's own pattern or one of the built-in ones. A built-in
-// pattern missing from builtinPatterns is a bug in this package, and panics.
+// compiled is the regexp of src, the field's own pattern, a range's bound pattern or one of the
+// built-in ones. A built-in pattern missing from builtinPatterns is a bug in this package, and
+// panics.
 func (fld *Field) compiled(src string) *regexp.Regexp {
 	if fld.pattern != nil && src == fld.patternSrc {
 		return fld.pattern
+	}
+	if fld.typ == "range" && src == fld.boundPattern() {
+		re, ok := boundPatterns.Load(src)
+		if !ok {
+			re, _ = boundPatterns.LoadOrStore(src, regexp.MustCompile(src))
+		}
+		return re.(*regexp.Regexp)
 	}
 	re, ok := builtinPatterns[src]
 	if !ok {
@@ -67,7 +76,7 @@ func (fld *Field) compiled(src string) *regexp.Regexp {
 // impliedRules are the rules a field's type and settings imply, in Laravel's order: the type's
 // rules, required, the sizes (minLength, maxLength, min, max, maxFiles), then regex, then the
 // rules some types add after (Field::impliedRules, Decimal::impliedRules, Upload::impliedRules,
-// Icon, Ip, Time, Slider and Timezone::impliedRules).
+// Icon, Ip, Time, Slider, Timezone, Range and TimeRange::impliedRules).
 func (fld *Field) impliedRules() []ruleSpec {
 	var rules []ruleSpec
 	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
@@ -101,7 +110,7 @@ func (fld *Field) impliedRules() []ruleSpec {
 		add("date_format", dateFormat)
 	case "datetime":
 		add("date_format", datetimeFormat)
-	case "dateRange", "datetimeRange":
+	case "dateRange", "datetimeRange", "range", "timeRange":
 		add("array", "start", "end")
 	case "switch":
 		add("boolean")
@@ -154,6 +163,10 @@ func (fld *Field) impliedRules() []ruleSpec {
 		add("string")
 	case "slider":
 		add("sliderStep")
+	case "range", "timeRange":
+		if fld.schema.has("required") {
+			add("boundsBlank")
+		}
 	}
 	if fld.variant == "timezone" {
 		add("timezone", "all")
@@ -202,6 +215,20 @@ func (fld *Field) validationPattern() string {
 		return iconPatternSrc
 	}
 	return ""
+}
+
+// boundPatterns are the compiled bound patterns of range fields, by source.
+var boundPatterns sync.Map
+
+// boundPattern is the pattern a range bound must match (Range::boundPattern): an optionally
+// negative decimal with at most `decimals` fraction digits. Unlike a decimal's, it takes no "+"
+// and no trailing ".".
+func (fld *Field) boundPattern() string {
+	d, _ := fld.schema.get("decimals")
+	if d.(int) == 0 {
+		return `^-?[0-9]+$`
+	}
+	return `^-?[0-9]+(?:\.[0-9]{1,` + strconv.Itoa(d.(int)) + `})?$`
 }
 
 // strictPattern is the pattern a decimal value must match (Decimal::strictPattern).
@@ -317,7 +344,7 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 	if err != nil {
 		return nil, err
 	}
-	if bounds, ok := def.(map[string]any); ok && (fld.typ == "dateRange" || fld.typ == "datetimeRange") {
+	if bounds, ok := def.(map[string]any); ok && fld.isPair() {
 		def = newObj().set("start", bounds["start"]).set("end", bounds["end"])
 	}
 	if def != nil {

@@ -176,6 +176,18 @@ func (vd *validation) ruleSets(fld *Field) (plain, items []ruleSet) {
 			end = append(end, ruleSpec{"after_or_equal", []string{path + ".start"}})
 		}
 		plain = append(plain, ruleSet{path + ".start", fld, bound, true}, ruleSet{path + ".end", fld, end, true})
+	case "range", "timeRange":
+		// Range and TimeRange::boundRules; only a range checks the order, on its end.
+		pattern := timePattern
+		if fld.typ == "range" {
+			pattern = fld.boundPattern()
+		}
+		bound := []ruleSpec{{name: "string"}, {"regex", []string{pattern}}}
+		end := slices.Clone(bound)
+		if fld.typ == "range" {
+			end = append(end, ruleSpec{"rangeOrder", []string{path + ".start"}})
+		}
+		plain = append(plain, ruleSet{path + ".start", fld, bound, true}, ruleSet{path + ".end", fld, end, true})
 	}
 	return plain, items
 }
@@ -309,6 +321,35 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 			}), nil
 		}
 		return "", nil
+	case "boundsBlank":
+		// DateRange::allBoundsBlankRule: a required range with every bound null or blank is
+		// missing; an empty or non-array value is left to the other rules (a list has no bounds).
+		var bounds map[string]any
+		switch x := v.(type) {
+		case map[string]any:
+			bounds = x
+		case []any:
+			bounds = map[string]any{}
+		}
+		if bounds == nil || reflect.ValueOf(v).Len() == 0 {
+			return "", nil
+		}
+		for _, b := range []string{"start", "end"} {
+			if s, isString := bounds[b].(string); isString && phpval.PHPTrim(s) != "" || !isString && bounds[b] != nil {
+				return "", nil
+			}
+		}
+		return fld.message(locale, "required", kind, nil), nil
+	case "rangeOrder":
+		// Range::boundRules' closure on the end: both bounds plain decimals and the end below the
+		// start, compared exactly. The form line, never the field's own message.
+		start, _ := lookup(vd.values, r.params[0])
+		a, aString := start.(string)
+		b, bString := v.(string)
+		if aString && bString && plainDecimal.MatchString(a) && plainDecimal.MatchString(b) && compareDecimal(a, b) > 0 {
+			return i18n.T(locale, "form.range_order", nil), nil
+		}
+		return "", nil
 	case "host":
 		i, _ := strconv.Atoi(r.params[0])
 		return fld.rules[i](locale, fld.label, v), nil
@@ -347,6 +388,45 @@ func (vd *validation) unique(fld *Field, v any) (string, error) {
 		return fld.message(vd.env.Locale, "unique", "string", nil), nil
 	}
 	return "", nil
+}
+
+// plainDecimal is a decimal the range order check compares: an optional "-", digits, and digits
+// after a point if there is one.
+var plainDecimal = regexp.MustCompile(`^-?[0-9]+(?:\.[0-9]+)?$`)
+
+// compareDecimal is Range::compare: -1, 0 or 1 as the plain decimal a is below, equal to or above
+// b, compared as strings, so no float rounding: leading zeros of the whole part and trailing zeros
+// of the fraction do not count, and -0 is 0.
+func compareDecimal(a, b string) int {
+	part := func(text string) (whole, fraction string, negative bool) {
+		negative = strings.HasPrefix(text, "-")
+		whole, fraction, _ = strings.Cut(strings.TrimLeft(text, "-"), ".")
+		if w := strings.TrimLeft(whole, "0"); w != "" {
+			whole = w
+		} else if whole != "" {
+			whole = "0"
+		}
+		fraction = strings.TrimRight(fraction, "0")
+		return whole, fraction, negative && !(whole == "0" && fraction == "")
+	}
+	aWhole, aFraction, aNegative := part(a)
+	bWhole, bFraction, bNegative := part(b)
+	if aNegative != bNegative {
+		if aNegative {
+			return -1
+		}
+		return 1
+	}
+	width := max(len(aWhole), len(bWhole))
+	length := max(len(aFraction), len(bFraction))
+	pad := func(whole, fraction string) string {
+		return strings.Repeat("0", width-len(whole)) + whole + fraction + strings.Repeat("0", length-len(fraction))
+	}
+	magnitude := strings.Compare(pad(aWhole, aFraction), pad(bWhole, bFraction))
+	if aNegative {
+		return -magnitude
+	}
+	return magnitude
 }
 
 // afterOrEqual is Laravel's after_or_equal:<other> with a date_format rule: both dates read with
@@ -546,6 +626,18 @@ func canonical(fld *Field, v any) (bool, any) {
 	case "switch":
 		_, ok := v.(bool)
 		return ok, v
+	case "range", "timeRange":
+		// An object of string or null bounds.
+		bounds, ok := v.(map[string]any)
+		if !ok || len(bounds) == 0 {
+			return false, v
+		}
+		for _, b := range bounds {
+			if _, isString := b.(string); !isString && b != nil {
+				return false, v
+			}
+		}
+		return true, v
 	case "multipleSelect", "checkbox", "tags":
 		switch x := v.(type) {
 		case []string:

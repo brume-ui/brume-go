@@ -115,6 +115,7 @@ var zhTW = map[string]string{
 
 	// G4a: brume-laravel lang/zh_TW/form.php.
 	"form.slider_step": ":attribute 必須是 :step 的倍數（自 :min 起算）。",
+	"form.range_order": "結束值不可小於起始值。",
 	"form.months.1":    "一月",
 	"form.months.2":    "二月",
 	"form.months.3":    "三月",

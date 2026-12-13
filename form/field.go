@@ -58,7 +58,7 @@ type Field struct {
 	monthLabels    bool   // a Month whose options are still the months, labelled per locale
 	minSet, maxSet bool   // a slider bound declared with Min or Max
 
-	startColumn, endColumn string // dateRange / datetimeRange
+	startColumn, endColumn string // the two-bound types (isPair)
 	directory              string // upload
 	hash                   func(string) (string, error)
 
@@ -254,9 +254,9 @@ func (fld *Field) Step(n float64) *Field {
 	return fld
 }
 
-// Decimals is the number of fraction digits (decimal: 2, currency and rate: 0 by default).
+// Decimals is the number of fraction digits (decimal: 2, currency, rate and range: 0 by default).
 func (fld *Field) Decimals(n int) *Field {
-	fld.only("Decimals", "decimal", "currency", "rate")
+	fld.only("Decimals", "decimal", "currency", "rate", "range")
 	if n < 0 {
 		panic("brume: Decimals must be non-negative.")
 	}
@@ -366,8 +366,8 @@ func (fld *Field) Column(name string) *Field {
 	return fld
 }
 
-// Value computes the shown value from the edited record instead of reading the column. For a date
-// range it returns map[string]any{"start": …, "end": …}.
+// Value computes the shown value from the edited record instead of reading the column. For a
+// two-bound field (DateRange, Range, TimeRange…) it returns map[string]any{"start": …, "end": …}.
 func (fld *Field) Value(fn func(source.Record) any) *Field { fld.value = fn; return fld }
 
 // ShowWhen shows the field (and takes its value) only while c holds.
@@ -457,10 +457,10 @@ func (fld *Field) Swatches(hex ...string) *Field {
 	return fld
 }
 
-// Seconds lets a time field show and take seconds; Seconds(false) takes it back. Either way
-// "HH:mm" and "HH:mm:ss" are both accepted.
+// Seconds lets a time or time range field show and take seconds; Seconds(false) takes it back.
+// Either way "HH:mm" and "HH:mm:ss" are both accepted.
 func (fld *Field) Seconds(on bool) *Field {
-	fld.only("Seconds", "time")
+	fld.only("Seconds", "time", "timeRange")
 	if on {
 		fld.schema.set("seconds", true)
 	} else {
@@ -546,7 +546,13 @@ func (fld *Field) isLong() bool {
 	if s, _ := fld.schema.get("span"); s == "full" {
 		return true
 	}
-	return slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "dateRange", "datetimeRange"}, fld.typ)
+	return fld.isPair() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox"}, fld.typ)
+}
+
+// isPair reports whether the field is a two-bound one: its value is {start, end}, each bound in
+// its own column (DateRange).
+func (fld *Field) isPair() bool {
+	return slices.Contains([]string{"dateRange", "datetimeRange", "range", "timeRange"}, fld.typ)
 }
 
 // effectiveShowWhen is the condition the client and the server judge (with any section's).
@@ -562,10 +568,10 @@ func (fld *Field) gate(section Condition) {
 // valueFor is the field's value for rec: the default on create, else the Value closure or the
 // stored attribute, normalized for the type (Field::valueFor).
 func (fld *Field) valueFor(rec source.Record) (any, error) {
-	switch fld.typ {
-	case "password":
+	switch {
+	case fld.typ == "password":
 		return "", nil
-	case "dateRange", "datetimeRange":
+	case fld.isPair():
 		var v any
 		switch {
 		case rec == nil:
@@ -619,8 +625,15 @@ func (fld *Field) normalize(v any) (any, error) {
 	switch fld.typ {
 	case "number", "slider":
 		return numberValue(v), nil
-	case "time":
+	case "time", "timeRange":
 		return timeDisplay(v, fld.schema.has("seconds")), nil
+	case "range":
+		// Range::normalizeValue: "" is null too.
+		if v == nil || v == "" {
+			return nil, nil
+		}
+		d, _ := fld.schema.get("decimals")
+		return phpval.CanonicalDecimal(phpval.String(v), d.(int)), nil
 	case "decimal", "currency", "rate":
 		if v == nil {
 			return nil, nil
