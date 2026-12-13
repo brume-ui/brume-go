@@ -869,12 +869,11 @@ needs an id, which a Resource form always has (`brume.<uri>`).
 - **Permanent at once**: an editor image is stored when it is uploaded, not when the form is saved,
   so one the user then discards stays in storage. Nothing sweeps them.
 - **It needs a public URL**: the editor inserts `Storage.URL(path)` into the document. The URL goes
-  through `page.SafeHref`, which accepts an `http(s)` URL or a path starting with a single `/`.
-  **A protocol-relative `Storage.URL` (`//cdn.acme.test/...`) is refused**, although Laravel accepts
+  through `page.SafeHref`. **A protocol-relative `Storage.URL` (`//cdn.acme.test/...`) is refused**, although Laravel accepts
   it: the file is deleted again and the upload answers 422 `rich_text_no_public_url`. Use an
   absolute URL or a root-relative path.
 - **Request size**: an upload's body may be the largest `MaxSize` of the form's file-taking fields
-  plus 1 MiB. **On a form whose only file-taking field is an editor with images off, that is 0 plus
+  plus 1 MiB, on the upload endpoint. **On a form whose only file-taking field is an editor with images off, that is 0 plus
   1 MiB, so a request body over 1 MiB gets 413.**
 - **Not plain fields**: action forms, quick create and upload `extra` refuse editors, maps and
   captchas with the usual `PlainFields` panic, as Laravel's `Form::plainFields` does.
@@ -926,7 +925,7 @@ or broken service degrades to a message. Implement `geocode.Geocoder`
 (`Search(ctx, query, locale string) ([]geocode.Result, error)`) for any service;
 `&geocode.Nominatim{...}` is built in and follows Nominatim's usage policy: `UserAgent` is
 required and must identify your application (a request without one fails), requests are limited
-to one a second per process (the next one is `ErrThrottled`), results are cached for 24 hours
+to one a second per `Nominatim` value (the next one is `ErrThrottled`), results are cached for 24 hours
 (`CacheTTL`), a request times out after `Timeout` (5 seconds), and search runs on submit, never as
 you type (the public service forbids autocomplete). For heavy use, run your own Nominatim and
 set `URL`.
@@ -987,15 +986,26 @@ func (captchaProvider) Generate(ctx context.Context, config string) (brume.Captc
 }
 
 func (captchaProvider) Verify(ctx context.Context, config, id, answer string) bool {
-	if answer == "" {
-		answer = "0" // wrong for a 5-digit code, but it still consumes the id
+	// VerifyString returns false for any non-digit character before it touches the store, so
+	// an answer such as "abc" or "" would leave the id alive. Keep only the digits and
+	// substitute "0" when none remain: a wrong guess, but it consumes the id.
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, answer)
+	if digits == "" {
+		digits = "0"
 	}
-	return captcha.VerifyString(id, answer) // clears the id, right or wrong
+	return captcha.VerifyString(id, digits) // clears the id, right or wrong
 }
 ```
 
-Check, for the version you use, that a wrong answer clears the id and that a blank answer would
-not (the `"0"` above is there for that); the one-shot rule is what stops replays.
+The digit filter matters: dchest/captcha v1.1.0 rejects an answer with a non-digit character
+before it looks the id up, so `VerifyString(id, "abc")` or `VerifyString(id, "")` would leave the
+id valid and the one-shot rule would be broken. Whatever package you use, test that a wrong,
+non-digit and blank answer each make a second `Verify` of the same id fail.
 
 **G4b-R5: a captcha field without `Config.Captcha` is a 500, not "disabled".** brume-laravel's
 `captcha.disable` omits the field; in Go a forgotten provider must not silently remove a

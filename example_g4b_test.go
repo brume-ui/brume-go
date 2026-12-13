@@ -29,6 +29,8 @@ func ExampleConfig_richText() {
 	})
 }
 
+// sanitize is an identity stub so the example compiles: replace it with a real sanitiser such
+// as a bluemonday policy. Never return the input unchanged in a real configuration.
 func sanitize(html string) string { return html }
 
 func ExampleForm_RichText() {
