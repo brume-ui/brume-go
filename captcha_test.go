@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"slices"
 	"strings"
@@ -28,6 +29,7 @@ type fakeCaptcha struct {
 	configs     []string
 	contentType string
 	genErr      error
+	noImage     bool
 	seq         int
 	live        map[string]string // id → answer, until verified
 	generated   []string          // configs
@@ -49,6 +51,9 @@ func (p *fakeCaptcha) Generate(_ context.Context, config string) (CaptchaChallen
 	p.seq++
 	id := fmt.Sprintf("c%d", p.seq)
 	p.live[id] = "7777"
+	if p.noImage {
+		return CaptchaChallenge{ID: id}, nil
+	}
 	return CaptchaChallenge{ID: id, Image: captchaPNG, ContentType: p.contentType}, nil
 }
 
@@ -182,6 +187,15 @@ func TestCaptchaImageRoute(t *testing.T) {
 	b, _ := captchaAdmin(t, broken, &logs)
 	if w = do(b, "GET", "/admin/_brume/captcha", jsonHdr); w.Code != 500 || !strings.Contains(logs.String(), "font missing") {
 		t.Errorf("generate error: %d %s", w.Code, logs.String())
+	}
+
+	// A challenge without an image is a 500 too, not an empty 200.
+	logs.Reset()
+	blank := newFakeCaptcha()
+	blank.noImage = true
+	bl, _ := captchaAdmin(t, blank, &logs)
+	if w = do(bl, "GET", "/admin/_brume/captcha", jsonHdr); w.Code != 500 || !strings.Contains(logs.String(), "without an image") {
+		t.Errorf("empty image: %d %s", w.Code, logs.String())
 	}
 }
 
@@ -332,5 +346,39 @@ func TestCaptchaNeedsProvider(t *testing.T) {
 	contract.Assert(t, jsonBody(t, w), "ErrorResponse")
 	if len(src.rows) != 1 {
 		t.Errorf("written without a provider: %v", src.rows)
+	}
+}
+
+func TestCaptchaOneShotOnUpdate(t *testing.T) {
+	p := newFakeCaptcha()
+	a, src := captchaAdmin(t, p, nil)
+	c := newClient(t, a)
+	c.get("/admin/notes", nil)
+	put := func(values map[string]any) *httptest.ResponseRecorder {
+		return c.do("PUT", "/admin/notes/1", saveBody(values), formHdr)
+	}
+
+	c.get("/admin/_brume/captcha", nil)
+	replay := maps.Clone(c.jar)
+	w := put(map[string]any{"title": "changed", "__captcha__": "1234"})
+	body := jsonBody(t, w)
+	if w.Code != 422 {
+		t.Fatalf("wrong answer: %d %s", w.Code, w.Body)
+	}
+	contract.Assert(t, body, "ErrorResponse")
+	if want := map[string]any{"__captcha__": []any{"驗證碼 不正確。"}}; !reflect.DeepEqual(body["errors"], want) {
+		t.Errorf("errors %v", body["errors"])
+	}
+	if src.row(1)["title"] != "first" {
+		t.Errorf("row written: %v", src.row(1))
+	}
+
+	// The id is consumed: the same cookie with the right answer fails too.
+	c.jar = replay
+	if w = put(map[string]any{"title": "changed", "__captcha__": "7777"}); w.Code != 422 {
+		t.Fatalf("replay: %d %s", w.Code, w.Body)
+	}
+	if src.row(1)["title"] != "first" || len(p.live) != 0 {
+		t.Errorf("replay wrote %v live %v", src.row(1), p.live)
 	}
 }

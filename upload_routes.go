@@ -167,6 +167,10 @@ func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id str
 		refusal.Write(w)
 		return
 	}
+	if slot.RichText && a.cfg.RichText.Sanitize == nil {
+		serverError("brume: editor image upload", errors.New("brume: RichText fields need Config.RichText.Sanitize"))
+		return
+	}
 	if a.uploads.Storage == nil {
 		serverError("brume: upload", errors.New("brume: upload fields need Config.Storage"))
 		return

@@ -89,6 +89,8 @@ func (a *Admin) serveCaptcha(w *sessionWriter, r *http.Request, rest string) {
 		return
 	case err == nil && ch.ID == "":
 		err = errors.New("brume: the captcha provider returned a challenge without an ID")
+	case err == nil && len(ch.Image) == 0:
+		err = errors.New("brume: the captcha provider returned a challenge without an image")
 	}
 	if err != nil {
 		a.logger.Error("brume: captcha", "err", err, "path", r.URL.Path)

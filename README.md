@@ -1105,6 +1105,7 @@ admin, err := brume.New(brume.Config{
 	Map: form.MapSettings{
 		Center: &form.LatLng{Lat: 24.1477, Lng: 120.6736},
 		Zoom:   13,
+		Google: form.MapGoogle{Key: os.Getenv("GOOGLE_MAPS_KEY")}, // for the one field below on "google"
 		Tiles: form.MapTiles{
 			URL:         "https://tiles.acme.test/{z}/{x}/{y}.png",
 			Attribution: "© Acme Maps",
@@ -1131,7 +1132,7 @@ centred on `{25.0339, 121.5645}` at zoom 15 over OpenStreetMap's tiles, attribut
 `© OpenStreetMap contributors`, maximum zoom 19. A field's `Provider`, `Center` and `Zoom` override
 them. **Setting `Tiles.URL` replaces the whole tiles default, so set `Attribution` (and `MaxZoom`)
 too**: Brume does not mix your URL with OpenStreetMap's attribution. The `google` provider needs
-`Config.Map.Google.Key` (and takes an optional `MapID`); without it a form holding a google map
+`Config.Map.Google.Key` (and takes an optional `MapID`); without it its form page
 answers 500 with `The google map provider needs Config.Map.Google.Key.`.
 
 **Address search.** A Leaflet map shows its search box only when `Config.Geocoder` is set and the

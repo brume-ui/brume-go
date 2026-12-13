@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/gif"
 	"image/png"
+	"log/slog"
 	"os"
 	"reflect"
 	"regexp"
@@ -209,5 +210,31 @@ func TestEditorImageConfig(t *testing.T) {
 		if code == 422 && !reflect.DeepEqual(errorsOf(t, w), map[string]any{"file": []any{"圖片任一邊超過 100 像素。"}}) {
 			t.Errorf("%d px: %s", size, w.Body)
 		}
+	}
+}
+
+func TestEditorImageNeedsSanitizer(t *testing.T) {
+	var logs bytes.Buffer
+	e := newEditorEnv(t, func(f *form.Form) {
+		f.Text("name", "名稱")
+		f.RichText("body", "內容")
+		f.Markdown("notes", "備註").Images()
+	}, func(cfg *Config) {
+		cfg.RichText.Sanitize = nil
+		cfg.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	})
+	png := string(pngFile(t, 0))
+	w := postUpload(e.a, "/admin/products/_brume/upload", part{name: "field", content: "body"}, part{name: "file", filename: "a.png", content: png})
+	if w.Code != 500 || !strings.Contains(logs.String(), "brume: RichText fields need Config.RichText.Sanitize") {
+		t.Fatalf("%d %s | %s", w.Code, w.Body, logs.String())
+	}
+	contract.Assert(t, jsonBody(t, w), "ErrorResponse")
+	if files := e.storedFiles(t); len(files) != 0 {
+		t.Errorf("stored %v", files)
+	}
+	// Markdown needs no sanitiser.
+	w = postUpload(e.a, "/admin/products/_brume/upload", part{name: "field", content: "notes"}, part{name: "file", filename: "a.png", content: png})
+	if w.Code != 200 {
+		t.Errorf("markdown: %d %s", w.Code, w.Body)
 	}
 }

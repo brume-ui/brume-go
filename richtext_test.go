@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -170,5 +171,27 @@ func TestRichTextNeedsSanitizer(t *testing.T) {
 	}
 	if src.row(1)["title"] != "a" || src.row(1)["body"] != hostileHTML {
 		t.Errorf("written without a sanitiser: %v", src.row(1))
+	}
+}
+
+func TestRichTextOverLimitSave(t *testing.T) {
+	var logs bytes.Buffer
+	a, src := postsAdmin(t, richSanitize, &logs)
+	over := "<p>" + strings.Repeat("a", 300001-len("<p>")) + ""
+	if len(over) != 300001 {
+		t.Fatalf("len %d", len(over))
+	}
+	w := withTokenBody(a, "PUT", "/admin/posts/1", saveBody(map[string]any{"title": "z", "body": over}), formHdr)
+	if w.Code != 422 {
+		t.Fatalf("%d %.200s", w.Code, w.Body)
+	}
+	body := jsonBody(t, w)
+	contract.Assert(t, body, "ErrorResponse")
+	want := map[string]any{"body": []any{"內容 的內容過大，無法儲存。"}}
+	if !reflect.DeepEqual(body["errors"], want) {
+		t.Errorf("errors %v, want %v", body["errors"], want)
+	}
+	if src.row(1)["title"] != "a" || src.row(1)["body"] != hostileHTML {
+		t.Errorf("written: %.100v", src.row(1))
 	}
 }

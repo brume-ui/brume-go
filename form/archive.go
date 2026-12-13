@@ -38,6 +38,7 @@ type UploadSlot struct {
 	MaxSize  int64    // bytes
 	Editable bool     // not read-only, disabled or locked for the form's record
 	Editor   bool     // a markdown or rich text field
+	RichText bool     // the editor is a rich text field (its HTML needs Config.RichText.Sanitize)
 	Images   bool     // an editor whose images are uploaded
 	fld      *Field
 }
@@ -71,7 +72,7 @@ func (f *Form) UploadSlot(path string) (UploadSlot, bool) {
 		case fld.isEditor():
 			im := fld.images
 			return UploadSlot{Path: path, Accept: slices.Clone(im.accept), MaxSize: im.maxBytes, Editable: fld.isEditable(r.record),
-				Editor: true, Images: im.on, fld: fld}, true
+				Editor: true, RichText: fld.typ == "richText", Images: im.on, fld: fld}, true
 		}
 	}
 	return UploadSlot{}, false
