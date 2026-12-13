@@ -95,12 +95,17 @@ func TestStructuralSchemas(t *testing.T) {
 			"keyValue": func(f *Form) { f.KeyValue("kv", "") },
 			"list":     func(f *Form) { f.List("l", "") },
 			"listbox":  func(f *Form) { f.Listbox("b", "").Options(Option{Value: "a", Label: "A"}) },
+			// Form::plainFields refuses excludeSelectedIn too.
+			"exclude": func(f *Form) {
+				f.Select("a", "").Options(Option{Value: "x", Label: "X"}).ExcludeSelectedIn("b")
+				f.Select("b", "").Options(Option{Value: "x", Label: "X"})
+			},
 		} {
 			t.Run(name, func(t *testing.T) {
 				f := New("")
 				build(f)
 				defer func() {
-					if r := recover(); r != "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name or remote options)" {
+					if r := recover(); r != "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)" {
 						t.Errorf("panic %v", r)
 					}
 				}()

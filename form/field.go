@@ -65,6 +65,7 @@ type Field struct {
 
 	startColumn, endColumn string // the two-bound types (isPair)
 	directory              string // upload
+	extra                  *Form  // upload: the form of each file's extra (Extra), nil without one
 	hash                   func(string) (string, error)
 
 	remote      *source.OptionSource // select, multipleSelect, tags, autocomplete
@@ -532,6 +533,40 @@ func (fld *Field) Sortable(on bool) *Field {
 	fld.only("Sortable", "upload", "list")
 	fld.schema.set("sortable", on)
 	return fld
+}
+
+// Extra gives each file of an image or file field (single or multiple) a small form of its own,
+// declared by fields on a fresh Form: a caption or a link per image, say. The children must be
+// flat plain fields, as an action form's (no layout, upload, keyValue, list, listbox, remote
+// options, ExcludeSelectedIn or dotted name); anything else panics.
+//
+// Each file's value is then {path, url, extra}, extra an object of every child's value. A
+// submitted extra is validated when the record is saved, its errors under
+// "<field>.<i>.extra.<child>" ("<field>.extra.<child>" for a single file), and stored with the
+// file: the column holds a JSON array of {path, extra} objects (a JSON object for a single file).
+// A kept file starts from its stored extra; only the editable children sent replace it, and keys
+// no child declares are dropped.
+func (fld *Field) Extra(fields func(f *Form)) *Field {
+	fld.only("Extra", "upload")
+	if fields == nil {
+		panic("brume: Extra needs a func")
+	}
+	ef := New("")
+	fields(ef)
+	for _, n := range ef.nodes {
+		if c, ok := n.(*Field); !ok || !c.isPlain() {
+			panic("brume: Upload extras must be flat non-upload fields.")
+		}
+	}
+	fld.extra = ef
+	return fld
+}
+
+// isPlain reports whether the field may sit in a flat plain form (Form::plainFields): an action
+// form, quick create or an upload's Extra.
+func (fld *Field) isPlain() bool {
+	return slices.Contains(plainTypes, fld.typ) && !fld.isListbox() && !strings.Contains(fld.name, ".") &&
+		fld.remote == nil && !fld.schema.has("excludeSelectedIn")
 }
 
 // Directory is where stored files go (brume/<form id> by default).

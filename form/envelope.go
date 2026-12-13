@@ -10,7 +10,7 @@ import (
 	"github.com/brume-ui/brume-go/source"
 )
 
-// plainTypes are the field types an action form or quick create may hold.
+// plainTypes are the field types an action form, quick create or upload Extra may hold.
 var plainTypes = []string{"text", "textarea", "email", "url", "password", "hidden", "display", "number", "decimal", "currency",
 	"date", "datetime", "dateRange", "datetimeRange", "select", "multipleSelect", "radio", "checkbox", "switch", "tags",
 	"mobile", "color", "tel", "ip", "icon", "autocomplete", "rate", "slider", "time", "range", "timeRange"}
@@ -146,7 +146,7 @@ func dataSet(m map[string]any, path string, v any) {
 
 // PlainFields is the protocol's PlainFieldDef list of a flat form, as an action form or quick
 // create sends it (for a new record). It panics on a layout node, an upload, a listbox, a keyValue
-// or list, a dotted name or a remote select.
+// or list, a dotted name, a remote select or an ExcludeSelectedIn field.
 //
 // Plumbing used by package grid; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -154,9 +154,8 @@ func (f *Form) PlainFields(env Env) []map[string]any {
 	r := f.root()
 	out := make([]map[string]any, 0, len(r.nodes))
 	for _, n := range r.nodes {
-		fld, ok := n.(*Field)
-		if !ok || !slices.Contains(plainTypes, fld.typ) || fld.isListbox() || strings.Contains(fld.name, ".") || fld.remote != nil {
-			panic("brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name or remote options)")
+		if fld, ok := n.(*Field); !ok || !fld.isPlain() {
+			panic("brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)")
 		}
 	}
 	r.check(false)

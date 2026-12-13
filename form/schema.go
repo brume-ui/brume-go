@@ -386,6 +386,18 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)
 	}
+	if fld.extra != nil {
+		// Upload::toSchema: after readOnly, each child as its own FieldDef for the same record.
+		children := []any{}
+		for _, c := range fld.extra.root().fields {
+			def, err := c.schemaFor(locale, rec, edit, optionsURL)
+			if err != nil {
+				return nil, err
+			}
+			children = append(children, def)
+		}
+		o.set("extra", children)
+	}
 	if fld.suggestions != nil {
 		o.set("options", fld.suggestions)
 	}

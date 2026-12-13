@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,8 +20,9 @@ import (
 )
 
 // archived is an upload field's value once Archive has stored its files: what Fill writes (a
-// path or nil for a single field, a JSON array string of paths for a multiple one). Fill writes
-// no other upload value, so nothing the client sent reaches a column unchecked.
+// path or nil for a single field, a JSON array string of paths for a multiple one; with Extra, a
+// JSON object string {path, extra} or a JSON array string of them). Fill writes no other upload
+// value, so nothing the client sent reaches a column unchecked.
 type archived struct{ value any }
 
 // errNoStorage is a form with upload fields on an Admin without Config.Storage.
@@ -87,10 +89,26 @@ func (f *Form) StoredFiles(rec source.Record) []string {
 	return out
 }
 
-// storedPaths are the safe paths stored in rec for the field: a path string (single), or a list
-// (multiple) as a JSON array string, []any or []string; an item is a path or an object with a
-// "path" (Upload::archivedValue).
+// storedPaths are the safe paths stored in rec for the field (storedItems).
 func (fld *Field) storedPaths(rec source.Record) []string {
+	var out []string
+	for _, it := range fld.storedItems(rec) {
+		out = append(out, it.path)
+	}
+	return out
+}
+
+// storedItem is one stored file: its path and the extra stored with it (empty when none is).
+type storedItem struct {
+	path  string
+	extra map[string]any
+}
+
+// storedItems are the files stored in rec for the field whose path is safe: a path string or a
+// {path, extra} object (a JSON object string too for a field with Extra) when single, or a list
+// of them (a JSON array string, []any or []string) when multiple (Upload::archivedValue). An
+// extra that is not an object reads as empty.
+func (fld *Field) storedItems(rec source.Record) []storedItem {
 	if rec == nil {
 		return nil
 	}
@@ -101,6 +119,12 @@ func (fld *Field) storedPaths(rec source.Record) []string {
 	var items []any
 	switch {
 	case !fld.multiple():
+		if s, ok := v.(string); ok && fld.extra != nil {
+			var m map[string]any
+			if json.Unmarshal([]byte(s), &m) == nil && m != nil {
+				v = m
+			}
+		}
 		items = []any{v}
 	default:
 		switch x := v.(type) {
@@ -114,31 +138,51 @@ func (fld *Field) storedPaths(rec source.Record) []string {
 			}
 		}
 	}
-	var out []string
+	var out []storedItem
 	for _, item := range items {
+		extra := map[string]any{}
 		if m, ok := item.(map[string]any); ok {
 			item = m["path"]
+			if e, ok := m["extra"].(map[string]any); ok {
+				extra = e
+			}
 		}
 		if p, ok := item.(string); ok && upload.SafePath(p) {
-			out = append(out, p)
+			out = append(out, storedItem{p, extra})
 		}
 	}
 	return out
 }
 
 // uploadValue is the field's value on the edit form: {path, url} for each stored file, single
-// or a list (Upload::archivedValue). A file whose URL is not a safe link (page.SafeHref: a
-// scheme other than http, https, mailto or tel, or protocol-relative) is left out. name and size are never sent: they are not stored.
+// or a list (Upload::archivedValue), and with Extra its extra: every child's value read from the
+// stored extra as from a column of its own (extraValue). A file whose URL is not a safe link
+// (page.SafeHref: a scheme other than http, https, mailto or tel, or protocol-relative) is left
+// out. name and size are never sent: they are not stored.
 func (fld *Field) uploadValue(rec source.Record, env Env) (any, error) {
-	paths := fld.storedPaths(rec)
-	if len(paths) > 0 && (env.Uploads == nil || env.Uploads.Storage == nil) {
+	stored := fld.storedItems(rec)
+	if len(stored) > 0 && (env.Uploads == nil || env.Uploads.Storage == nil) {
 		return nil, errNoStorage
 	}
 	items := []any{}
-	for _, p := range paths {
-		if u := env.Uploads.Storage.URL(p); page.SafeHref(u) {
-			items = append(items, map[string]any{"path": p, "url": u})
+	for _, it := range stored {
+		u := env.Uploads.Storage.URL(it.path)
+		if !page.SafeHref(u) {
+			continue
 		}
+		item := map[string]any{"path": it.path, "url": u}
+		if fld.extra != nil {
+			extra := map[string]any{}
+			for _, c := range fld.extra.root().fields {
+				v, err := c.valueFor(c.extraRecord(it.extra[c.name]))
+				if err != nil {
+					return nil, err
+				}
+				extra[c.name] = v
+			}
+			item["extra"] = extra
+		}
+		items = append(items, item)
 	}
 	if fld.multiple() {
 		return items, nil
@@ -158,11 +202,12 @@ type archivePlan struct {
 }
 
 // archiveItem is one file of the new value: a kept stored path, or a claimed token's temp file
-// and the path it is stored at.
+// and the path it is stored at, and the extra it is stored with (nil without Extra).
 type archiveItem struct {
 	key   string // the value path errors are reported at
 	final string
 	temp  string // "" for a kept path
+	extra map[string]any
 }
 
 // Archive stores the files of the upload values in clean (Validate's result) and replaces each
@@ -179,6 +224,10 @@ type archiveItem struct {
 // and size are ignored. A multiple value must be a list of at most MaxFiles items. Any refusal
 // is a 422 with brume's form.foreign_upload text at the value's key ("cover", "files.2"). A
 // token whose temp file another save claims first is refused the same way.
+//
+// An item's "extra" must be an object, and only for a field with Extra (else the same 422 at
+// "<key>.extra"; a null is no extra). Its editable children are validated as a form's fields,
+// errors at "<key>.extra.<child>", and stored as their columns would be; see Field.Extra.
 //
 // Fields that are absent from clean, not editable, or inactive (Validate dropped them) keep
 // their stored files. An error that is not a *page.ValidationError (no Storage, an unsafe
@@ -198,7 +247,7 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 		if !ok {
 			continue
 		}
-		plan, err := fld.archivePlan(env, r.record, input, used)
+		plan, err := fld.archivePlan(ctx, env, r.record, input, used)
 		if err != nil {
 			return err
 		}
@@ -245,7 +294,6 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 	})
 
 	for _, p := range plans {
-		var paths []string
 		for _, it := range p.items {
 			if it.temp != "" {
 				if err := store(ctx, u, it.temp, it.final); err != nil {
@@ -253,17 +301,16 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 				}
 				written = append(written, it.final)
 			}
-			paths = append(paths, it.final)
 		}
 		removed = append(removed, p.deleted...)
-		dataSet(clean, p.fld.path(), archived{p.fld.archivedValue(paths)})
+		dataSet(clean, p.fld.path(), archived{p.fld.archivedValue(p.items)})
 	}
 	return nil
 }
 
 // archivePlan checks the field's submitted value and plans its items; tokens already used in
 // this submit are in used.
-func (fld *Field) archivePlan(env Env, rec source.Record, input any, used map[string]bool) (archivePlan, error) {
+func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, input any, used map[string]bool) (archivePlan, error) {
 	u := env.Uploads
 	if u == nil || u.Storage == nil || u.Tokens == nil {
 		return archivePlan{}, errNoStorage
@@ -292,7 +339,11 @@ func (fld *Field) archivePlan(env Env, rec source.Record, input any, used map[st
 	case input != nil:
 		items = []any{input}
 	}
-	owned := fld.storedPaths(rec)
+	stored := fld.storedItems(rec)
+	owned := make([]string, len(stored))
+	for i, it := range stored {
+		owned[i] = it.path
+	}
 	plan := archivePlan{fld: fld}
 	var kept []string
 	for i, item := range items {
@@ -312,15 +363,25 @@ func (fld *Field) archivePlan(env Env, rec source.Record, input any, used map[st
 			}
 			used[token.(string)] = true
 			ext := c.Temp[strings.LastIndexByte(c.Temp, '.')+1:]
-			plan.items = append(plan.items, archiveItem{key: key, final: dir + "/" + newUUID() + "." + ext, temp: c.Temp})
+			extra, err := fld.itemExtra(ctx, env, rec, key, m, nil)
+			if err != nil {
+				return archivePlan{}, err
+			}
+			plan.items = append(plan.items, archiveItem{key: key, final: dir + "/" + newUUID() + "." + ext, temp: c.Temp, extra: extra})
 			continue
 		}
 		s, ok := kept1.(string)
-		if !ok || !slices.Contains(owned, s) {
+		i := slices.Index(owned, s)
+		if !ok || i < 0 {
 			return archivePlan{}, foreignUpload(env, key)
 		}
+		// A stored extra is trusted only once the path matches a stored file.
+		extra, err := fld.itemExtra(ctx, env, rec, key, m, stored[i].extra)
+		if err != nil {
+			return archivePlan{}, err
+		}
 		kept = append(kept, s)
-		plan.items = append(plan.items, archiveItem{key: key, final: s})
+		plan.items = append(plan.items, archiveItem{key: key, final: s, extra: extra})
 	}
 	for _, p := range owned {
 		if !slices.Contains(kept, p) && !slices.Contains(plan.deleted, p) {
@@ -349,20 +410,112 @@ func (fld *Field) claims(env Env, token any, used map[string]bool) (upload.Claim
 	return c, true
 }
 
-// archivedValue is what Fill writes for the field's stored paths.
-func (fld *Field) archivedValue(paths []string) any {
+// itemExtra is the extra item is stored with (UploadArchiver): nil for a field without Extra,
+// else stored (a kept file's, nil for a new one) with each editable child item's extra sends
+// replaced by its validated value as stored (Field::storeExtraValue). Children not sent keep
+// their stored value; keys no child declares are dropped.
+func (fld *Field) itemExtra(ctx context.Context, env Env, rec source.Record, key string, item map[string]any, stored map[string]any) (map[string]any, error) {
+	raw := item["extra"]
+	if fld.extra == nil {
+		if raw != nil {
+			return nil, foreignUpload(env, key+".extra")
+		}
+		return nil, nil
+	}
+	input := map[string]any{}
+	if raw != nil {
+		m, ok := raw.(map[string]any)
+		if !ok {
+			return nil, foreignUpload(env, key+".extra")
+		}
+		input = m
+	}
+	ef := fld.extra.ForRecord(rec)
+	clean, err := ef.Validate(ctx, env, input)
+	if err != nil {
+		var verr *page.ValidationError
+		if !errors.As(err, &verr) {
+			return nil, err
+		}
+		out := &page.ValidationError{}
+		for _, k := range verr.Order() {
+			for _, msg := range verr.Errors[k] {
+				out.Add(key+".extra."+k, msg)
+			}
+		}
+		return nil, out
+	}
+	extra := maps.Clone(stored) // every stored key, as UploadArchiver starts from it
+	if extra == nil {
+		extra = map[string]any{}
+	}
+	for _, c := range ef.root().fields {
+		v, ok := clean[c.name]
+		if !ok {
+			continue
+		}
+		if extra[c.name], err = c.storeExtra(v, stored[c.name]); err != nil {
+			return nil, fmt.Errorf("%w (field %s)", err, key+".extra."+c.name)
+		}
+	}
+	return extra, nil
+}
+
+// extraRecord is a record holding stored, a child's value in an upload item's extra, in the
+// child's own columns (Field::extraRecord): a two-bound child's bounds in its two columns.
+func (c *Field) extraRecord(stored any) source.Record {
+	if c.isPair() {
+		bounds, _ := stored.(map[string]any)
+		return source.Record{c.startColumn: bounds["start"], c.endColumn: bounds["end"]}
+	}
+	return source.Record{c.columnName(): stored}
+}
+
+// storeExtra is a child's validated value v as an upload item's extra holds it
+// (Field::storeExtraValue): written over stored as fill writes its column, then read back; a
+// two-bound child as {start, end}. A list (multiple select, checkbox, tags) stays a list.
+func (c *Field) storeExtra(v, stored any) (any, error) {
+	if slices.Contains([]string{"multipleSelect", "checkbox", "tags"}, c.typ) {
+		return v, nil
+	}
+	rec := c.extraRecord(stored)
+	if err := c.fill(rec, v); err != nil {
+		return nil, err
+	}
+	if c.isPair() {
+		return map[string]any{"start": rec[c.startColumn], "end": rec[c.endColumn]}, nil
+	}
+	return rec[c.columnName()], nil
+}
+
+// archivedValue is what Fill writes for the field's new items: their paths, or with Extra their
+// {path, extra} objects; a single one as is (a JSON object string with Extra), a list as a JSON
+// array string.
+func (fld *Field) archivedValue(items []archiveItem) any {
+	values := []any{}
+	for _, it := range items {
+		if fld.extra == nil {
+			values = append(values, it.final)
+			continue
+		}
+		values = append(values, newObj().set("path", it.final).set("extra", it.extra))
+	}
 	if !fld.multiple() {
-		if len(paths) == 0 {
+		if len(values) == 0 {
 			return nil
 		}
-		return paths[0]
+		if fld.extra == nil {
+			return values[0]
+		}
+		return jsonString(values[0])
 	}
-	if paths == nil {
-		paths = []string{}
-	}
-	b, err := json.Marshal(paths)
+	return jsonString(values)
+}
+
+func jsonString(v any) string {
+	b, err := json.Marshal(v)
 	if err != nil {
-		panic(err) // strings: unreachable
+		panic(err) // strings and validated values: unreachable
 	}
 	return string(b)
 }

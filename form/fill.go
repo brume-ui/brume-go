@@ -15,7 +15,8 @@ import (
 // Fill is the column → value map to write for clean, the values Validate returned (Field::fill
 // per type, A§4.2, and ruling G3-R7). A field whose path is absent from clean is not written, nor
 // is a display, read-only or disabled field, nor an upload whose files Archive has not stored
-// (an upload is written as Archive left it: a path or null, or a JSON array string of paths).
+// (an upload is written as Archive left it: a path or null, or a JSON array string of paths; with
+// Extra, a JSON object string {path, extra} or a JSON array string of them, ruling G4-R6).
 //
 //   - Decimal and currency values are canonical strings with the declared fraction digits,
 //     rounded half up on the digits.
