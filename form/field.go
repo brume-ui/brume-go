@@ -48,7 +48,12 @@ type Field struct {
 	column       string
 	value        func(source.Record) any
 	showWhen     *Condition
+	enableWhen   *Condition
 	idField      bool
+
+	scope          *Form     // the scope the field was declared in (a when() branch runs there)
+	cascades       []cascade // the when() branches the field sits in, outermost first
+	cascadeChecked []any     // the when() operands, checked again against the options by check
 
 	minLength, maxLength *int
 	min, max             *float64
@@ -455,6 +460,37 @@ func (fld *Field) ShowWhen(c Condition) *Field {
 	return fld
 }
 
+// EnableWhen keeps the field editable only while c holds. While c does not hold the field is
+// disabled: its submitted value is ignored, it is not validated and its stored value is kept. The
+// condition is sent as declared, never combined with a section or when() branch.
+func (fld *Field) EnableWhen(c Condition) *Field {
+	fld.enableWhen = &c
+	fld.schema.set("enableWhen", c)
+	return fld
+}
+
+// ExcludeSelectedIn refuses a choice that one of the fields at paths has chosen too (a
+// "distinct" failure on this field). It is not a condition: the fields stay active either way.
+// Choice fields only (select, multipleSelect, tags, radio, checkbox).
+func (fld *Field) ExcludeSelectedIn(paths ...string) *Field {
+	if !slices.Contains([]string{"select", "multipleSelect", "tags", "radio", "checkbox"}, fld.typ) {
+		panic("brume: Exclusions require a choice field.")
+	}
+	list := make([]Path, len(paths))
+	for i, p := range paths {
+		list[i] = Root(p)
+	}
+	fld.schema.set("excludeSelectedIn", list)
+	return fld
+}
+
+// exclusions are the paths ExcludeSelectedIn names.
+func (fld *Field) exclusions() []Path {
+	v, _ := fld.schema.get("excludeSelectedIn")
+	list, _ := v.([]Path)
+	return list
+}
+
 // Hash stores a password as fn(value). A password field needs it.
 func (fld *Field) Hash(fn func(string) (string, error)) *Field {
 	fld.only("Hash", "password")
@@ -643,8 +679,14 @@ func (fld *Field) isPair() bool {
 	return slices.Contains([]string{"dateRange", "datetimeRange", "range", "timeRange"}, fld.typ)
 }
 
-// effectiveShowWhen is the condition the client and the server judge (with any section's).
-func (fld *Field) effectiveShowWhen() *Condition { return combined(fld.showWhen) }
+// effectiveShowWhen is the condition the client and the server judge: each when() branch the
+// field sits in (its source's gate, then the branch), then the field's own (with any section's).
+func (fld *Field) effectiveShowWhen() *Condition { return combined(fld.cascades, fld.showWhen) }
+
+// gateWhen decides whether a when() branch of this field is shown: the field's own effective
+// showWhen, so a hidden source hides its branches. It is read when the schema is built, so a
+// ShowWhen declared after When() counts.
+func (fld *Field) gateWhen() *Condition { return fld.effectiveShowWhen() }
 
 // gate puts a section's condition in front of the field's own.
 func (fld *Field) gate(section Condition) {

@@ -9,7 +9,7 @@ import (
 // node is a *Field or a *layoutNode.
 type node any
 
-// layoutNode is a section, fieldset, row, columns, column or divider.
+// layoutNode is a section, fieldset, row, columns, column, divider or group (a when() branch).
 type layoutNode struct {
 	kind        string
 	key         string
@@ -20,6 +20,7 @@ type layoutNode struct {
 	collapsed   bool
 	width       int
 	children    []node
+	cascades    []cascade // group only: the branches it stands for, outermost first
 }
 
 // SectionOption configures a Section.
@@ -157,6 +158,9 @@ func (n *layoutNode) schema(locale string, rec source.Record, edit bool, options
 		return newObj().set("type", "columns").set("columns", children), nil
 	case "row":
 		return newObj().set("type", "row").set("children", children), nil
+	case "group":
+		// Presentation only: every field in it carries the same condition.
+		return newObj().set("type", "group").set("showWhen", *combined(n.cascades, nil)).set("children", children), nil
 	}
 	o := newObj().set("type", n.kind).set("key", n.key).set("title", n.title)
 	if n.kind == "section" {

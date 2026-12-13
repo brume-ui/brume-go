@@ -366,19 +366,22 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 		}
 	}
 	o.set("type", fld.typ).set("name", fld.name).set("label", fld.label)
+	showWhen := fld.effectiveShowWhen()
 	for _, k := range fld.schema.keys {
 		v := fld.schema.vals[k]
-		if k == "showWhen" {
-			c := fld.effectiveShowWhen()
-			if c == nil { // ShowWhen(All()): always shown, no key
-				continue
-			}
-			v = *c
+		// The effective showWhen replaces the declared one in place; ShowWhen(All()) alone is sent
+		// as declared (ruling G4-R8).
+		if k == "showWhen" && showWhen != nil {
+			v = *showWhen
 		}
 		if k == "options" && fld.monthLabels {
 			v = monthOptions(locale)
 		}
 		o.set(k, v)
+	}
+	// A field in a when() branch without a showWhen of its own: after every other setting.
+	if showWhen != nil && !o.has("showWhen") {
+		o.set("showWhen", *showWhen)
 	}
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)

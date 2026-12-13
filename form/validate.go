@@ -3,6 +3,7 @@ package form
 import (
 	"context"
 	"errors"
+	"maps"
 	"math"
 	"net"
 	"net/mail"
@@ -61,7 +62,9 @@ func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (ma
 			vd.errs.add(rs.key, m)
 		}
 	}
-	vd.afterChecks()
+	if err := vd.afterChecks(); err != nil {
+		return nil, err
+	}
 	if len(vd.errs.order) > 0 {
 		return nil, vd.errs.result()
 	}
@@ -96,9 +99,11 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 	}
 	for _, fld := range f.fields {
 		vd.byPath[fld.path()] = fld
-		if c := fld.effectiveShowWhen(); c != nil {
-			for _, p := range c.paths() {
-				vd.controllers[p] = true
+		for _, c := range []*Condition{fld.effectiveShowWhen(), fld.enableWhen} {
+			if c != nil {
+				for _, p := range c.paths() {
+					vd.controllers[p] = true
+				}
 			}
 		}
 	}
@@ -125,7 +130,7 @@ type validation struct {
 	rec         source.Record
 	values      map[string]any // the normalized submitted values
 	byPath      map[string]*Field
-	controllers map[string]bool // the paths some showWhen reads
+	controllers map[string]bool // the paths some showWhen or enableWhen reads
 	invalid     map[string]bool // controllers whose own rules refuse their submitted value
 	active      map[*Field]bool
 	evaluated   map[*Field]any
@@ -469,8 +474,8 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 // afterChecks are the validator's after hooks, in order: a multi-value, keyValue or list field
 // must have its shape ("array"), then a keyValue or list without an error so far gets its count,
 // key, value and item checks (structuralErrors), then each choice must be a declared option,
-// exactly ("in").
-func (vd *validation) afterChecks() {
+// exactly ("in"), then no choice may be one an ExcludeSelectedIn field holds ("distinct").
+func (vd *validation) afterChecks() error {
 	locale := vd.env.Locale
 	for _, fld := range vd.form.fields {
 		if !vd.active[fld] || !slices.Contains([]string{"multipleSelect", "checkbox", "tags", "keyValue", "list"}, fld.typ) {
@@ -513,6 +518,52 @@ func (vd *validation) afterChecks() {
 			}
 		}
 	}
+	return vd.exclusionChecks()
+}
+
+// exclusionChecks fail an active field ("distinct") when one of its submitted choices is held by
+// a field its ExcludeSelectedIn names, as a condition reads that field (FormValidator's
+// excludeSelectedIn hook). A field never excludes itself.
+func (vd *validation) exclusionChecks() error {
+	for _, fld := range vd.form.fields {
+		if !vd.active[fld] {
+			continue
+		}
+		own, _ := lookup(vd.values, fld.path())
+		for _, p := range fld.exclusions() {
+			if p.path == fld.path() {
+				continue
+			}
+			other, err := vd.value(vd.byPath[p.path])
+			if err != nil {
+				return err
+			}
+			others := selectionIDs(other)
+			for _, selected := range selectionIDs(own) {
+				if selected != nil && selected != "" && slices.ContainsFunc(others, func(o any) bool { return reflect.DeepEqual(o, selected) }) {
+					vd.errs.add(fld.path(), fld.message(vd.env.Locale, "distinct", "", nil))
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// selectionIDs are the choices a value holds: a list's items, else the value itself.
+func selectionIDs(v any) []any {
+	switch x := v.(type) {
+	case []any:
+		return x
+	case []string:
+		out := make([]any, len(x))
+		for i, s := range x {
+			out[i] = s
+		}
+		return out
+	case map[string]any:
+		return slices.Collect(maps.Values(x))
+	}
+	return []any{v}
 }
 
 // findInvalidControllers marks the condition controllers whose own rules refuse their submitted
@@ -536,18 +587,19 @@ func (vd *validation) findInvalidControllers() error {
 	return nil
 }
 
-// isActive reports whether fld takes its submitted value: editable, and its showWhen holds
-// (A§6.3).
+// isActive reports whether fld takes its submitted value: editable, its showWhen holds (A§6.3,
+// with the when() branches it sits in) and its enableWhen holds (B§2.2).
 func (vd *validation) isActive(fld *Field) (bool, error) {
 	if active, ok := vd.active[fld]; ok {
 		return active, nil
 	}
 	active := fld.isEditable(vd.rec)
-	if c := fld.effectiveShowWhen(); active && c != nil {
-		var err error
-		active, err = vd.holds(*c)
-		if err != nil {
-			return false, err
+	for _, c := range []*Condition{fld.effectiveShowWhen(), fld.enableWhen} {
+		if active && c != nil {
+			var err error
+			if active, err = vd.holds(*c); err != nil {
+				return false, err
+			}
 		}
 	}
 	vd.active[fld] = active

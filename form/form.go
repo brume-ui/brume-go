@@ -38,6 +38,7 @@ type Form struct {
 	recordLabel  func(source.Record) string
 	sectionSeq   int
 	fieldsetSeq  int
+	branchDepth  int // how many when() branches are being declared
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
@@ -179,11 +180,14 @@ func (f *Form) add(fld *Field) *Field {
 	p := fld.path()
 	for _, other := range r.fields {
 		q := other.path()
+		if r.branchDepth > 0 && q == p {
+			panic(`brume: Field "` + p + `" is already declared. A when() branch cannot declare a name that exists elsewhere in the form; declare the field once and share it between branches with showWhen(Conditions::in(...)).`)
+		}
 		if q == p || hasPathPrefix(q, p) || hasPathPrefix(p, q) {
 			panic("brume: Duplicate or conflicting form field path: " + p)
 		}
 	}
-	fld.form = r
+	fld.form, fld.scope = r, f
 	r.fields = append(r.fields, fld)
 	f.nodes = append(f.nodes, fld)
 	return fld
@@ -203,6 +207,54 @@ func (f *Form) capture(context string, fn func(*Form)) []node {
 		fn(child)
 	}
 	return child.nodes
+}
+
+// cascade declares a when() branch of source in this scope (Form::cascade): fn runs here, every
+// field it declares gets cond, and its nodes are wrapped in one group (except directly in a row,
+// which holds fields only). If fn panics, the form is left as it was before.
+func (f *Form) cascade(source *Field, cond Condition, fn func(*Form)) {
+	r := f.root()
+	before := len(f.nodes)
+	fields, sectionSeq, fieldsetSeq := slices.Clone(r.fields), r.sectionSeq, r.fieldsetSeq
+	done := false
+	r.branchDepth++
+	defer func() {
+		r.branchDepth--
+		if !done {
+			r.fields, r.sectionSeq, r.fieldsetSeq = fields, sectionSeq, fieldsetSeq
+			f.nodes = f.nodes[:before]
+		}
+	}()
+	fn(f)
+	added := slices.Clone(f.nodes[before:])
+	if len(added) > 0 && f.context != "row" {
+		group := &layoutNode{kind: "group", children: added}
+		addCascade(group, source, cond)
+		added = []node{group}
+	} else {
+		for _, n := range added {
+			addCascade(n, source, cond)
+		}
+	}
+	f.nodes = append(f.nodes[:before], added...)
+	done = true
+}
+
+// addCascade puts a when() branch in front of the branches n sits in: on every field below n,
+// however deep, and on every group node, so a group names the same condition as its fields.
+func addCascade(n node, source *Field, cond Condition) {
+	c := cascade{source, cond}
+	if fld, ok := n.(*Field); ok {
+		fld.cascades = append([]cascade{c}, fld.cascades...)
+		return
+	}
+	l := n.(*layoutNode)
+	if l.kind == "group" {
+		l.cascades = append([]cascade{c}, l.cascades...)
+	}
+	for _, child := range l.children {
+		addCascade(child, source, cond)
+	}
 }
 
 // fieldCount is every declared field, display fields included (the presentation and size rules).

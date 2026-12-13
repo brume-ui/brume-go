@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"math"
 	"reflect"
+	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/brume-ui/brume-go/internal/phpval"
 )
 
 // Path names the value a condition tests: a field of the form, by its path ("kind", "meta.color").
@@ -230,27 +234,44 @@ func gated(section Condition, own *Condition) Condition {
 	return All(section, *own)
 }
 
-// combined is the one condition a field carries: an `all` is spliced in and a repeated term kept
-// once, so the output stays flat; a single term stays unwrapped (FormNode::combined).
-func combined(own *Condition) *Condition {
-	if own == nil {
-		return nil
-	}
-	terms := []Condition{*own}
-	if own.op == "all" {
-		terms = own.conditions
-	}
+// cascade is one when() branch a field or group sits in: its source field and the branch's
+// condition.
+type cascade struct {
+	source *Field
+	cond   Condition
+}
+
+// combined is the one condition for a list of when() branches plus an optional own condition:
+// for each branch the source's gate and the branch condition, then own. An `all` is spliced in
+// and a repeated term kept once (in first-seen order), so the output stays flat; a single term
+// stays unwrapped (FormNode::combined).
+func combined(cascades []cascade, own *Condition) *Condition {
 	var parts []Condition
 	seen := map[string]bool{}
-	for _, t := range terms {
-		b, err := json.Marshal(t)
-		if err != nil {
-			panic(err)
+	add := func(c Condition) {
+		terms := []Condition{c}
+		if c.op == "all" {
+			terms = c.conditions
 		}
-		if k := string(b); !seen[k] {
-			seen[k] = true
-			parts = append(parts, t)
+		for _, t := range terms {
+			b, err := json.Marshal(t)
+			if err != nil {
+				panic(err)
+			}
+			if k := string(b); !seen[k] {
+				seen[k] = true
+				parts = append(parts, t)
+			}
 		}
+	}
+	for _, c := range cascades {
+		if gate := c.source.gateWhen(); gate != nil {
+			add(*gate)
+		}
+		add(c.cond)
+	}
+	if own != nil {
+		add(*own)
 	}
 	switch len(parts) {
 	case 0:
@@ -262,7 +283,8 @@ func combined(own *Condition) *Condition {
 	return &all
 }
 
-// checkDependencies is DeclarationRegistry's check: every path a showWhen reads names a declared
+// checkDependencies is DeclarationRegistry's check: the when() operands are options of their
+// source, every path a showWhen, an enableWhen or an ExcludeSelectedIn reads names a declared
 // field, a keyValue or list field is only tested by Empty, and no field's activity depends on
 // itself. It panics otherwise.
 func checkDependencies(fields []*Field) {
@@ -272,7 +294,12 @@ func checkDependencies(fields []*Field) {
 	}
 	edges := map[string][]string{}
 	for _, f := range fields {
-		if c := f.effectiveShowWhen(); c != nil {
+		// Options may be declared after when(), so the operands are checked again here.
+		f.checkCascadeOperands(f.cascadeChecked)
+		for _, c := range []*Condition{f.effectiveShowWhen(), f.enableWhen} {
+			if c == nil {
+				continue
+			}
 			for _, leaf := range c.leaves() {
 				dep := leaf.field.path
 				target := byPath[dep]
@@ -284,6 +311,12 @@ func checkDependencies(fields []*Field) {
 					panic("brume: Only an empty condition can test a " + target.typ + " field: " + dep)
 				}
 				edges[f.path()] = append(edges[f.path()], dep)
+			}
+		}
+		// Not an activity dependency: no edge.
+		for _, p := range f.exclusions() {
+			if byPath[p.path] == nil {
+				panic("brume: Unknown declaration dependency: " + p.path)
 			}
 		}
 	}
@@ -305,5 +338,124 @@ func checkDependencies(fields []*Field) {
 	}
 	for _, f := range fields {
 		visit(f.path())
+	}
+}
+
+// When declares fields that exist only while this field equals value: WhenOp("=", value, fields).
+func (fld *Field) When(value any, fields func(f *Form)) *Field {
+	return fld.WhenOp("=", value, fields)
+}
+
+// WhenOp declares a when() branch (Dcat's cascade): fields declares, on the scope this field was
+// declared in, fields that are shown, validated and written only while this field's value
+// compares with value by op: "=", "!=", "in" or "notIn" (value a slice for the last two). Each of
+// them gets the condition (after this field's own showWhen), and the nodes are wrapped in one
+// group node, except directly in a Row. Only a Select, Radio or Switch can be the source.
+//
+// A select or radio compares with a string, an integer or a float (and any type whose kind is
+// one of those), as its string form; each must be one of the options, when there are static
+// options. A switch compares with true or false (or 1 and 0). The calls chain.
+func (fld *Field) WhenOp(op string, value any, fields func(f *Form)) *Field {
+	if !slices.Contains([]string{"select", "radio", "switch"}, fld.typ) {
+		panic(fmt.Sprintf(`brume: when() is only available on a single select, a radio or a switch, not on %s field "%s".`, fld.typ, fld.name))
+	}
+	if fields == nil {
+		panic("brume: when() needs a closure that declares the fields of the branch.")
+	}
+	if fld.scope == nil {
+		panic("brume: when() needs a field declared on a form: $form->select(...)->when(...).")
+	}
+	if !slices.Contains([]string{"=", "!=", "in", "notIn"}, op) {
+		panic(`brume: when() operator "` + op + `" is not supported; use "=", "!=", "in" or "notIn", or declare the field with showWhen(Conditions::...) for anything else.`)
+	}
+	path := Root(fld.path())
+	var cond Condition
+	var operands []any
+	switch op {
+	case "=", "!=":
+		operands = []any{fld.cascadeOperand(value)}
+		if op == "=" {
+			cond = Eq(path, operands[0])
+		} else {
+			cond = Ne(path, operands[0])
+		}
+	default:
+		operands = fld.cascadeOperands(value)
+		cond = In(path, operands...)
+		if op == "notIn" {
+			cond = Not(cond)
+		}
+	}
+	fld.checkCascadeOperands(operands)
+	fld.scope.cascade(fld, cond, fields)
+	fld.cascadeChecked = append(fld.cascadeChecked, operands...)
+	return fld
+}
+
+// cascadeOperands are the operands of an "in" or "notIn" branch.
+func (fld *Field) cascadeOperands(values any) []any {
+	rv := reflect.ValueOf(values)
+	if values == nil || rv.Kind() != reflect.Slice && rv.Kind() != reflect.Array {
+		panic(`brume: when() with "in" or "notIn" takes a list of values.`)
+	}
+	out := make([]any, rv.Len())
+	for i := range out {
+		out[i] = fld.cascadeOperand(rv.Index(i).Interface())
+	}
+	return out
+}
+
+// cascadeOperand is v in the form the source's value has on the wire: a string (PHP's string
+// form) or null for a select or radio, a bool for a switch.
+func (fld *Field) cascadeOperand(v any) any {
+	rv := reflect.ValueOf(v)
+	if fld.typ == "switch" {
+		switch {
+		case v != nil && rv.Kind() == reflect.Bool:
+			return rv.Bool()
+		case v != nil && rv.CanInt() && (rv.Int() == 0 || rv.Int() == 1):
+			return rv.Int() == 1
+		case v != nil && rv.CanUint() && rv.Uint() <= 1:
+			return rv.Uint() == 1
+		}
+		panic("brume: A switch when() compares with true or false.")
+	}
+	if v == nil {
+		return nil
+	}
+	switch {
+	case rv.Kind() == reflect.String:
+		return rv.String()
+	case rv.CanInt():
+		return strconv.FormatInt(rv.Int(), 10)
+	case rv.CanUint():
+		return strconv.FormatUint(rv.Uint(), 10)
+	case rv.CanFloat():
+		return phpval.Float(rv.Float())
+	}
+	panic("brume: when() on a select or radio compares with a string, an integer or a backed enum.")
+}
+
+// checkCascadeOperands panics unless every operand is one of the field's static options. A
+// switch, a remote select and a field without options take any operand.
+func (fld *Field) checkCascadeOperands(operands []any) {
+	if len(operands) == 0 || fld.remote != nil || fld.typ != "select" && fld.typ != "radio" {
+		return
+	}
+	values := fld.optionValues()
+	if len(values) == 0 {
+		return
+	}
+	for _, o := range operands {
+		if s, ok := o.(string); ok && slices.Contains(values, s) {
+			continue
+		}
+		msg := `brume: when() operand ` + phpJSONEncode(o) + ` is not an option of field "` + fld.name + `"`
+		if o == nil {
+			msg += "; use showWhen(Conditions::empty(...)) to test for no value."
+		} else {
+			msg += "."
+		}
+		panic(msg)
 	}
 }
