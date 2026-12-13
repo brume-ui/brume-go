@@ -5,8 +5,10 @@ renders for the same declarations, rows and permissions:
 
 - `orders-*.json`, `products-*.json`: grid envelopes, against `Admin.Grid`
   (`dbtest/parity_test.go`, see "Grids" below);
-- `form-*.json`: Resource lists, form pages and form dialogs, against `Admin.Resource`
-  (`dbtest/parity_form_test.go`, see "Forms" below).
+- `form-orders-*.json`, `form-products-*.json`: Resource lists, form pages and form dialogs, against `Admin.Resource`
+  (`dbtest/parity_form_test.go`, see "Forms" below);
+- `form-fields-*.json`, `validate-fields.json`: every G4a field type, its pages and its
+  validation answers (`dbtest/parity_fields_test.go`, see "G4a fields" below).
 
 ## Grids
 
@@ -90,3 +92,45 @@ The grid rules above (`gridId`, endpoint URLs under the page path), and:
    under any other prefix is left as is and fails the diff.
 
 Nothing else is masked.
+
+## G4a fields
+
+- **Source**: brume-laravel `tests/Feature/GoParity/GoParityFieldTest.php`, commit `89596f3`
+  (branch `feat/go-parity-fields`, from `main` at `7c2afa4`). The `form-fields-*.json` and
+  `validate-fields.json` files here are its `tests/fixtures/go-parity/` files, copied unchanged.
+  The same run leaves the grid and form fixtures above byte-identical.
+- **Command**: as above; `vendor/bin/pest tests/Feature/GoParity` writes all three sets.
+- **Setup**: time frozen at `2026-12-01 10:00:00` (UTC). `GoParityFieldResource` at
+  `parity-form-fields` (欄位) over `parity_form_fields` (2 rows), compared by
+  `dbtest/parity_fields_test.go`. Its form declares one field of every G4a type with builder variety
+  (colour with alpha and swatches, ip and `v4`, icon with and without a list, autocomplete, month,
+  year, timezone, rate, slider, time with and without seconds, range, time range, datetime range,
+  keyValue, two lists, listbox), a select with two `when()` branches, an `enableWhen` field, `block`,
+  `html` and two `button` nodes (literal and closure), a multiple image with an `extra` URL child and
+  a multiple file with `sortable(false)`. Row 1 stores the values hydration must keep: `09:05:30` on
+  a time without seconds, the unknown icon `zzz-not-real`, keyValue keys `__proto__` then `1`, month
+  `3`, range bounds `1.5`/`3`, gallery items with `extra`. `editableRows` refuses row 2.
+
+| File | Request |
+| --- | --- |
+| `form-fields-index.json` | `/admin/parity-form-fields` (row 2 has no `_meta.editUrl`, the list no `resource.editUrl`) |
+| `form-fields-create.json` | `/admin/parity-form-fields/create` |
+| `form-fields-edit.json` | `/admin/parity-form-fields/1/edit` |
+| `validate-fields.json` | `PUT /admin/parity-form-fields/1`, once per case, in order |
+
+`validate-fields.json` is a list of `{label, payload, status, errors}`: `payload` is row 1's
+complete form values (as the edit dialog serves them) with only the case's values replaced, `status`
+is 200 or 422 and `errors` the 422 body's `errors` (null on 200). The cases are fields-4's
+`serverCases` plus the Task 3–7 ones (ip forms `filter_var` refuses, colour, tel, mobile, icon list,
+rate decimals, time seconds, keyValue/list/listbox limits and shapes, `when()` branches, `enableWhen`,
+upload `extra`). Cases that pass are written, so Go replays them in the same order on the same rows,
+compares the status and, for a 422, every key and message.
+
+The page masking is the form masking above. One documented difference is asserted, not masked:
+Laravel's zh_TW catalog has no `validation.list` text and falls back to English
+(`The 規格 field must be a list.`); Go has `規格 必須是清單。` (README "Validation texts"). The test
+rewrites that one English text into Go's before comparing.
+
+Kept out of the fixtures, as recorded rulings where Go deliberately differs from Laravel (each has
+its own Go test): a stored `extra` key no child declares (Go drops it on save), `extra` sent for an
+upload that declares none (Go answers 422, Laravel ignores it), and `Rate.Step` (Go panics).

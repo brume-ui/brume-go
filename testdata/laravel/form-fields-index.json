@@ -1,0 +1,84 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "欄位",
+        "gridId": "brume.parity-form-fields.index",
+        "columns": [
+            {
+                "key": "name",
+                "label": "名稱",
+                "hideable": false,
+                "primary": true
+            }
+        ],
+        "rows": [
+            {
+                "id": 1,
+                "name": "Alpha",
+                "_meta": {
+                    "editUrl": "/admin/parity-form-fields/1/edit"
+                }
+            },
+            {
+                "id": 2,
+                "name": "Beta"
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 20,
+            "total": 2,
+            "lastPage": 1
+        },
+        "query": {
+            "perPage": 20,
+            "filters": {}
+        },
+        "perPageOptions": [
+            10,
+            20,
+            50,
+            100
+        ],
+        "appliedFilters": [],
+        "actions": {
+            "row": [
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除這筆資料？",
+                        "description": "刪除後無法復原。",
+                        "confirmLabel": "刪除"
+                    }
+                }
+            ],
+            "batch": [
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除所選的 {count} 筆資料？",
+                        "confirmLabel": "刪除 {count} 筆"
+                    }
+                }
+            ],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-form-fields/_brume/actions/{action}",
+            "cell": "/admin/parity-form-fields/_brume/cells/{id}",
+            "options": "/admin/parity-form-fields/_brume/options/{source}"
+        },
+        "resource": {
+            "name": "欄位",
+            "createUrl": "/admin/parity-form-fields/create",
+            "presentation": "page"
+        }
+    }
+}

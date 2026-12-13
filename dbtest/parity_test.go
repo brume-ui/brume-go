@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -313,7 +314,8 @@ func maskURLs(v any, pagePath string) any {
 	return v
 }
 
-// jsonDiff lists where got differs from want, by JSON path; object key order is not compared.
+// jsonDiff lists where got differs from want, by JSON path; object key order is not compared, and
+// numbers compare by value (G4-R3: PHP's 25.0 equals Go's 25).
 func jsonDiff(path string, want, got any) []string {
 	switch w := want.(type) {
 	case map[string]any:
@@ -359,6 +361,11 @@ func jsonDiff(path string, want, got any) []string {
 		}
 		return out
 	}
+	if wn, ok := want.(json.Number); ok {
+		if gn, ok := got.(json.Number); ok && sameNumber(wn, gn) {
+			return nil
+		}
+	}
 	if !reflect.DeepEqual(want, got) {
 		return []string{fmt.Sprintf("%s: want %s, got %s", path, show(want), show(got))}
 	}
@@ -377,5 +384,21 @@ func TestMaskURLsOnlyPagePath(t *testing.T) {
 	want := map[string]any{"a": "_brume/export", "b": []any{"/other/_brume/export", "/admin/parity-orders-x/_brume/export", "/admin/parity-orders/x"}}
 	if got := maskURLs(in, "/admin/parity-orders"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %v", got)
+	}
+}
+
+// sameNumber reports whether two JSON numbers have the same value, whatever their spelling.
+func sameNumber(a, b json.Number) bool {
+	x, okA := new(big.Rat).SetString(string(a))
+	y, okB := new(big.Rat).SetString(string(b))
+	return okA && okB && x.Cmp(y) == 0
+}
+
+func TestSameNumber(t *testing.T) {
+	if !sameNumber("25.0", "25") || !sameNumber("1.50", "1.5") || sameNumber("1.5", "1.05") {
+		t.Error("sameNumber")
+	}
+	if d := jsonDiff("$", map[string]any{"n": json.Number("25.0")}, map[string]any{"n": json.Number("25")}); d != nil {
+		t.Error(d)
 	}
 }

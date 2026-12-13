@@ -1,0 +1,4372 @@
+[
+    {
+        "label": "complete",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "ip",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "256.1.1.1",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "server_ip": [
+                "伺服器 IP 必須是有效的 IP 位址。"
+            ]
+        }
+    },
+    {
+        "label": "ip with a port",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "10.0.0.1:80",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "server_ip": [
+                "伺服器 IP 必須是有效的 IP 位址。"
+            ]
+        }
+    },
+    {
+        "label": "ip leading zero",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "010.0.0.1",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "server_ip": [
+                "伺服器 IP 必須是有效的 IP 位址。"
+            ]
+        }
+    },
+    {
+        "label": "ip zone id",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "fe80::1%eth0",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "server_ip": [
+                "伺服器 IP 必須是有效的 IP 位址。"
+            ]
+        }
+    },
+    {
+        "label": "ip brackets",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "[::1]",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "server_ip": [
+                "伺服器 IP 必須是有效的 IP 位址。"
+            ]
+        }
+    },
+    {
+        "label": "ip cidr",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "10.0.0.0/8",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "server_ip": [
+                "伺服器 IP 必須是有效的 IP 位址。"
+            ]
+        }
+    },
+    {
+        "label": "ip mapped v4",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "::ffff:1.2.3.4",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "ipv4 only",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "::1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "ipv4": [
+                "IPv4 必須是有效的 IPv4 位址。"
+            ]
+        }
+    },
+    {
+        "label": "colour",
+        "payload": {
+            "name": "Alpha",
+            "accent": "zzz",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "accent": [
+                "強調色 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "colour short",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#ABC",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "tel",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "abc",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "phone": [
+                "電話 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "mobile",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "abc",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "mobile": [
+                "手機 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "icon",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "Bad Name",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "icon": [
+                "圖示 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "icon outside the list",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "star",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "icon2": [
+                "精選圖示 選擇的值無效。"
+            ]
+        }
+    },
+    {
+        "label": "autocomplete free text",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Zeta",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "rate above max",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "101",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "discount_rate": [
+                "折扣率 不得超過 100。"
+            ]
+        }
+    },
+    {
+        "label": "rate decimals",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.345",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "discount_rate": [
+                "折扣率 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "slider off the grid",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 36,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "volume": [
+                "音量 必須是 5 的倍數（自 0 起算）。"
+            ]
+        }
+    },
+    {
+        "label": "slider below min",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": -5,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "volume": [
+                "音量 至少 0。"
+            ]
+        }
+    },
+    {
+        "label": "slider above max",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 105,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "volume": [
+                "音量 不得超過 100。"
+            ]
+        }
+    },
+    {
+        "label": "slider text",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": "abc",
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "volume": [
+                "音量 必須是數字。"
+            ]
+        }
+    },
+    {
+        "label": "range order",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "5",
+                "end": "1"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "weight.end": [
+                "結束值不可小於起始值。"
+            ]
+        }
+    },
+    {
+        "label": "range bound",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.5",
+                "end": "abc"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "weight.end": [
+                "重量範圍 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "time 24:00",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "24:00",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "reminder_at": [
+                "提醒時間 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "time 9:5",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "9:5",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "reminder_at": [
+                "提醒時間 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "time without seconds",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "time range bound",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "25:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "business_hours.start": [
+                "營業時間 格式不正確。"
+            ]
+        }
+    },
+    {
+        "label": "time range overnight",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "month 13",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "13",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "birth_month": [
+                "生日月份 選擇的值無效。"
+            ]
+        }
+    },
+    {
+        "label": "month padded 07",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "07",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "birth_month": [
+                "生日月份 選擇的值無效。"
+            ]
+        }
+    },
+    {
+        "label": "year above max",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 3000,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "founded_year": [
+                "創立年份 不得超過 2100。"
+            ]
+        }
+    },
+    {
+        "label": "unknown time zone",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Mars/Base",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "timezone": [
+                "時區 選擇的值無效。",
+                "時區 必須是有效的時區。"
+            ]
+        }
+    },
+    {
+        "label": "key empty",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "",
+                    "value": "x"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "specs.0.key": [
+                "請輸入鍵"
+            ]
+        }
+    },
+    {
+        "label": "key duplicate after trim",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "1",
+                    "value": "a"
+                },
+                {
+                    "key": "  1  ",
+                    "value": "b"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "specs.1.key": [
+                "鍵不可重複"
+            ]
+        }
+    },
+    {
+        "label": "key value as a string",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": "abc",
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "specs": [
+                "規格 必須是陣列。",
+                "The 規格 field must be a list."
+            ]
+        }
+    },
+    {
+        "label": "key value pairs above max",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "k1",
+                    "value": "v"
+                },
+                {
+                    "key": "k2",
+                    "value": "v"
+                },
+                {
+                    "key": "k3",
+                    "value": "v"
+                },
+                {
+                    "key": "k4",
+                    "value": "v"
+                },
+                {
+                    "key": "k5",
+                    "value": "v"
+                },
+                {
+                    "key": "k6",
+                    "value": "v"
+                },
+                {
+                    "key": "k7",
+                    "value": "v"
+                },
+                {
+                    "key": "k8",
+                    "value": "v"
+                },
+                {
+                    "key": "k9",
+                    "value": "v"
+                },
+                {
+                    "key": "k10",
+                    "value": "v"
+                },
+                {
+                    "key": "k11",
+                    "value": "v"
+                },
+                {
+                    "key": "k12",
+                    "value": "v"
+                },
+                {
+                    "key": "k13",
+                    "value": "v"
+                },
+                {
+                    "key": "k14",
+                    "value": "v"
+                },
+                {
+                    "key": "k15",
+                    "value": "v"
+                },
+                {
+                    "key": "k16",
+                    "value": "v"
+                },
+                {
+                    "key": "k17",
+                    "value": "v"
+                },
+                {
+                    "key": "k18",
+                    "value": "v"
+                },
+                {
+                    "key": "k19",
+                    "value": "v"
+                },
+                {
+                    "key": "k20",
+                    "value": "v"
+                },
+                {
+                    "key": "k21",
+                    "value": "v"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "specs": [
+                "最多 20 組"
+            ]
+        }
+    },
+    {
+        "label": "list above max",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "a",
+                "b",
+                "c",
+                "d",
+                "e",
+                "f",
+                "g"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "selling_points": [
+                "最多 6 項"
+            ]
+        }
+    },
+    {
+        "label": "list item too long",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "selling_points.0": [
+                "每項不可超過 40 個字"
+            ]
+        }
+    },
+    {
+        "label": "list as an object",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": {
+                "a": "x"
+            },
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "selling_points": [
+                "The 賣點 field must be a list.",
+                "賣點 必須是陣列。"
+            ]
+        }
+    },
+    {
+        "label": "list item not a string",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                1
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "selling_points": [
+                "賣點 必須是陣列。"
+            ]
+        }
+    },
+    {
+        "label": "listbox unknown option",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "nope"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "badges.0": [
+                "標章 選擇的值無效。"
+            ]
+        }
+    },
+    {
+        "label": "listbox above max",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot",
+                "sale"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "badges": [
+                "標章 不得超過 2 個項目。"
+            ]
+        }
+    },
+    {
+        "label": "branch field required",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "home",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "delivery_slot": [
+                "配送時段 為必填。"
+            ]
+        }
+    },
+    {
+        "label": "other branch field required",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "store_name": [
+                "門市名稱 為必填。"
+            ]
+        }
+    },
+    {
+        "label": "inactive branch ignored",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "home",
+            "delivery_slot": "am",
+            "store_name": "",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "disabled field ignored",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null
+    },
+    {
+        "label": "enabled field checked",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": true,
+            "gift_note": "字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "https://example.com/1"
+                    }
+                },
+                {
+                    "path": "brume/parity/g2.jpg",
+                    "url": "/storage/brume/parity/g2.jpg",
+                    "extra": {
+                        "link": null
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "gift_note": [
+                "贈品備註 不得超過 100 個字元。"
+            ]
+        }
+    },
+    {
+        "label": "extra not an object",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": "x"
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "gallery.0.extra": [
+                "這個檔案不屬於這筆資料，請重新上傳。"
+            ]
+        }
+    },
+    {
+        "label": "extra child invalid",
+        "payload": {
+            "name": "Alpha",
+            "accent": "#aabbccdd",
+            "plain_color": null,
+            "phone": "02-2345-6789#123",
+            "mobile": "0912345678",
+            "server_ip": "2001:db8::8a2e:370:7334",
+            "ipv4": "10.0.0.1",
+            "icon": "zzz-not-real",
+            "icon2": "home",
+            "brand": "Acme",
+            "birth_month": "3",
+            "founded_year": 1999,
+            "timezone": "Asia/Tokyo",
+            "discount_rate": "12.50",
+            "volume": 20,
+            "reminder_at": "09:05:30",
+            "alarm_at": "07:45:00",
+            "weight": {
+                "start": "1.50",
+                "end": "3.00"
+            },
+            "business_hours": {
+                "start": "22:00",
+                "end": "06:00"
+            },
+            "event_period": {
+                "start": "2026-12-10T09:00",
+                "end": "2026-12-12T18:00"
+            },
+            "specs": [
+                {
+                    "key": "__proto__",
+                    "value": "x"
+                },
+                {
+                    "key": "1",
+                    "value": "one"
+                }
+            ],
+            "selling_points": [
+                "輕量",
+                "防潑水"
+            ],
+            "notes": [],
+            "badges": [
+                "new",
+                "hot"
+            ],
+            "shipping_method": "store",
+            "delivery_slot": null,
+            "store_name": "台北店",
+            "has_gift": false,
+            "gift_note": "stale",
+            "memo": "m",
+            "gallery": [
+                {
+                    "path": "brume/parity/g1.jpg",
+                    "url": "/storage/brume/parity/g1.jpg",
+                    "extra": {
+                        "link": "not a url"
+                    }
+                }
+            ],
+            "documents": [
+                {
+                    "path": "brume/parity/doc1.pdf",
+                    "url": "/storage/brume/parity/doc1.pdf"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "gallery.0.extra.link": [
+                "連結 必須是有效的網址。"
+            ]
+        }
+    }
+]
