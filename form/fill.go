@@ -31,6 +31,8 @@ import (
 //   - A markdown text is written with its line endings as "\n", and null when JS-trim blank.
 //   - A rich text value is written as Env.Sanitize cleaned it (null when empty); an empty value
 //     leaves a stored value over the limits as it is.
+//   - A map writes its bounds to its two columns as FormatCoordinate gives them (a blank one
+//     null), leaving out a column whose stored value formats the same.
 //   - A password is written as Hash(value), and not at all when blank.
 //
 // An error is a password hash that failed, or a field whose column is a dotted path (stored JSON
@@ -65,6 +67,9 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 
 // fill writes v to out's columns.
 func (fld *Field) fill(out source.Record, v any) error {
+	if fld.typ == "map" {
+		return fld.mapFill(out, v)
+	}
 	if fld.isPair() {
 		bounds, _ := v.(map[string]any)
 		for bound, column := range map[string]string{"start": fld.startColumn, "end": fld.endColumn} {

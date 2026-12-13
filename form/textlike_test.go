@@ -83,7 +83,7 @@ func TestTextLikeSchemas(t *testing.T) {
 		f := New("x")
 		f.Text("region", "地區")
 		fld := f.Autocomplete("customer", "客戶").Remote(customersBy(customerRows(), nil), map[string]string{"region": "region"}).Default("Ann").Placeholder("輸入")
-		def, err := fld.schemaFor(zh, nil, false, optionsURL)
+		def, err := fld.schemaFor(render{locale: zh, optionsURL: optionsURL})
 		if err != nil {
 			t.Fatal(err)
 		}

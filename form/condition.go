@@ -307,7 +307,7 @@ func checkDependencies(fields []*Field) {
 					panic("brume: Unknown declaration dependency: " + dep)
 				}
 				// These values only have an "is empty" test; there is nothing to compare with.
-				if leaf.op != "empty" && target.isStructural() {
+				if leaf.op != "empty" && (target.isStructural() || target.typ == "map") {
 					panic("brume: Only an empty condition can test a " + target.typ + " field: " + dep)
 				}
 				edges[f.path()] = append(edges[f.path()], dep)

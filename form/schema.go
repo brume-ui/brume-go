@@ -11,7 +11,6 @@ import (
 
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/internal/phpval"
-	"github.com/brume-ui/brume-go/source"
 )
 
 // ruleSpec is one of a field's implied server rules, named as Laravel names them.
@@ -76,7 +75,7 @@ func (fld *Field) compiled(src string) *regexp.Regexp {
 // impliedRules are the rules a field's type and settings imply, in Laravel's order: the type's
 // rules, required, the sizes (minLength, maxLength, min, max, maxFiles), then regex, then the
 // rules some types add after (Field::impliedRules, Decimal::impliedRules, Upload::impliedRules,
-// Icon, Ip, Time, Slider, Timezone, Range, TimeRange and Markdown::impliedRules).
+// Icon, Ip, Time, Slider, Timezone, Range, TimeRange, Markdown and Map::impliedRules).
 func (fld *Field) impliedRules() []ruleSpec {
 	var rules []ruleSpec
 	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
@@ -182,6 +181,10 @@ func (fld *Field) impliedRules() []ruleSpec {
 	case "range", "timeRange":
 		if fld.schema.has("required") {
 			add("boundsBlank")
+		}
+	case "map":
+		if fld.schema.has("required") {
+			add("mapBlank")
 		}
 	}
 	if fld.variant == "timezone" {
@@ -332,9 +335,10 @@ func (fld *Field) clientRules(locale string) []any {
 
 // schemaFor is the protocol's FieldDef for rec (nil on create), in Laravel's key order:
 // remote, defaultValue, rules, type, name, label, the settings in call order, readOnly, then an
-// autocomplete's options (Field::toSchema, Autocomplete::toSchema). optionsURL is the form's
-// options endpoint, which a remote field needs.
-func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, optionsURL string) (*obj, error) {
+// autocomplete's options (Field::toSchema, Autocomplete::toSchema). r.optionsURL is the form's
+// options endpoint, which a remote field needs; a map reads r.mapSettings and r.geocodeURL.
+func (fld *Field) schemaFor(r render) (*obj, error) {
+	locale, rec, edit, optionsURL := r.locale, r.rec, r.edit, r.optionsURL
 	if fld.typ == "color" && !fld.schema.has("alpha") {
 		// Checked here, as Color::toSchema does, so Swatches and Alpha may come in either order.
 		sw, _ := fld.schema.get("swatches")
@@ -392,6 +396,12 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)
 	}
+	if fld.typ == "map" {
+		// Map::toSchema: the map keys after readOnly, those Zoom and Center set kept in place.
+		if err := fld.mapSchema(o, r); err != nil {
+			return nil, err
+		}
+	}
 	if images := fld.imagesSchema(); images != nil {
 		// RichText and Markdown::toSchema: after readOnly, only while images are on.
 		o.set("images", images)
@@ -400,7 +410,7 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 		// Upload::toSchema: after readOnly, each child as its own FieldDef for the same record.
 		children := []any{}
 		for _, c := range fld.extra.root().fields {
-			def, err := c.schemaFor(locale, rec, edit, optionsURL)
+			def, err := c.schemaFor(r)
 			if err != nil {
 				return nil, err
 			}

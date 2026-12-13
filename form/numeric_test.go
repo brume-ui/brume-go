@@ -61,7 +61,7 @@ func TestNumericSchemas(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			def, err := c.build(New("x")).schemaFor(c.locale, nil, false, "")
+			def, err := c.build(New("x")).schemaFor(render{locale: c.locale})
 			if err != nil {
 				t.Fatal(err)
 			}

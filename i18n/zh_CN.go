@@ -147,6 +147,12 @@ var zhCN = map[string]string{
 	"form.rich_text_images_disabled":  "此字段未开放上传图片。",
 	"form.rich_text_image_dimensions": "图片任一边超过 :max 像素。",
 	"form.rich_text_no_public_url":    "编辑器的上传磁盘没有公开网址，请联系管理员配置公开磁盘。",
+	"form.map_invalid":                ":attribute 的格式不正确。",
+	"form.map_lat_required":           "请输入纬度",
+	"form.map_lng_required":           "请输入经度",
+	"form.map_syntax":                 "请输入小数最多 7 位的数字，例如 25.0339",
+	"form.map_lat_range":              "纬度须介于 -90 到 90 之间",
+	"form.map_lng_range":              "经度须介于 -180 到 180 之间",
 
 	"grid.quick_create": "快速新增",
 }

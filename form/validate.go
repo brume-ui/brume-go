@@ -166,9 +166,9 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 	}
 	// Field::normalizeBlank of the keyValue and list fields (Structural::normalize) and of the
 	// markdown fields (line endings made "\n", a JS-trim-blank text null, so lengths count the
-	// text as stored), for the editable fields submitted.
+	// text as stored) and of the maps (a JS-trim blank bound nil), for the editable fields submitted.
 	for _, fld := range f.fields {
-		if !fld.isStructural() && fld.typ != "markdown" || !fld.isEditable(vd.rec) {
+		if !fld.isStructural() && fld.typ != "markdown" && fld.typ != "map" || !fld.isEditable(vd.rec) {
 			continue
 		}
 		v, ok := lookup(vd.values, fld.path())
@@ -176,6 +176,8 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 		case !ok:
 		case fld.typ == "markdown":
 			replaceAt(vd.values, fld.path(), markdownCanonical(v))
+		case fld.typ == "map":
+			replaceAt(vd.values, fld.path(), mapNormalizeBlank(v))
 		default:
 			replaceAt(vd.values, fld.path(), normalizeStructural(fld.typ, v))
 		}
@@ -448,6 +450,12 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 			}
 		}
 		return fld.message(locale, "required", kind, nil), nil
+	case "mapBlank":
+		// Map::allBlankRule: a required point with both bounds blank is missing.
+		if mapAllBlank(v) {
+			return fld.message(locale, "required", kind, nil), nil
+		}
+		return "", nil
 	case "rangeOrder":
 		// Range::boundRules' closure on the end: both bounds plain decimals and the end below the
 		// start, compared exactly. The form line, never the field's own message.
@@ -565,7 +573,8 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 }
 
 // afterChecks are the validator's after hooks, in order: a multi-value, keyValue or list field
-// must have its shape ("array"), then a keyValue or list without an error so far gets its count,
+// must have its shape ("array"), then a map without an error so far gets its point checks
+// (mapErrors), then a keyValue or list without an error so far gets its count,
 // key, value and item checks (structuralErrors), then each choice must be a declared option,
 // exactly ("in"), then no choice may be one an ExcludeSelectedIn field holds ("distinct").
 func (vd *validation) afterChecks() error {
@@ -577,6 +586,23 @@ func (vd *validation) afterChecks() error {
 		v, _ := lookup(vd.values, fld.path())
 		if ok, _ := canonical(fld, v); !ok {
 			vd.errs.add(fld.path(), fld.message(locale, "array", "array", nil))
+		}
+	}
+	for _, fld := range vd.form.fields {
+		// A point is judged bound by bound; required and a wrong shape keep the one field error.
+		if !vd.active[fld] || fld.typ != "map" || vd.errs.has(fld.path()) {
+			continue
+		}
+		v, ok := lookup(vd.values, fld.path())
+		if !ok {
+			continue
+		}
+		for _, e := range fld.mapErrors(locale, v) {
+			key := fld.path()
+			if e.suffix != "" {
+				key += "." + e.suffix
+			}
+			vd.errs.add(key, e.message)
 		}
 	}
 	for _, fld := range vd.form.fields {
@@ -802,6 +828,10 @@ func (vd *validation) eval(c Condition, values map[string]any) bool {
 	}
 	fld, raw := vd.byPath[c.field.path], values[c.field.path]
 	if c.op == "empty" {
+		if point, ok := raw.(map[string]any); ok && fld.typ == "map" {
+			// A map is empty when both coordinates are blank.
+			return mapBoundBlank(point["lat"]) && mapBoundBlank(point["lng"])
+		}
 		if fld.isStructural() {
 			// A keyValue or list is judged normalized: blank rows and items are not there.
 			if ok, v := canonical(fld, raw); ok {
@@ -857,10 +887,10 @@ func canonical(fld *Field, v any) (bool, any) {
 	case "switch":
 		_, ok := v.(bool)
 		return ok, v
-	case "range", "timeRange":
-		// An object of string or null bounds.
+	case "range", "timeRange", "map":
+		// An object of string or null bounds; a point's are lat and lng only.
 		bounds, ok := v.(map[string]any)
-		if !ok || len(bounds) == 0 {
+		if !ok || len(bounds) == 0 || fld.typ == "map" && !arrayKeysIn(bounds, []string{"lat", "lng"}) {
 			return false, v
 		}
 		for _, b := range bounds {

@@ -200,6 +200,9 @@ type render struct {
 	edit       bool
 	optionsURL string
 	logger     *slog.Logger // nil: slog's default
+
+	mapSettings MapSettings // the map defaults (Env.Map)
+	geocodeURL  string      // the address search endpoint of Leaflet maps; "" for none (Env.GeocodeURL)
 }
 
 // nodesSchema is the protocol's FormNode list for nodes. A node whose schema is nil (a button
@@ -211,7 +214,7 @@ func nodesSchema(nodes []node, r render) ([]any, error) {
 			if fld.idField && !r.edit {
 				continue
 			}
-			def, err := fld.schemaFor(r.locale, r.rec, r.edit, r.optionsURL)
+			def, err := fld.schemaFor(r)
 			if err != nil {
 				return nil, err
 			}

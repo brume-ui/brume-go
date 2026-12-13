@@ -246,12 +246,12 @@ func TestPasswordEditHelp(t *testing.T) {
 	f := New("帳號")
 	pw := f.Password("password", "密碼").Hash(hash)
 	other := f.Password("pin", "PIN").Hash(hash).Help("四位數")
-	def, _ := pw.schemaFor(zh, source.Record{"id": 1}, true, "")
+	def, _ := pw.schemaFor(render{locale: zh, rec: source.Record{"id": 1}, edit: true})
 	b, _ := json.Marshal(def)
 	if string(b) != `{"defaultValue":"","type":"password","name":"password","label":"密碼","help":"留空表示不修改"}` {
 		t.Errorf("edit: %s", b)
 	}
-	def, _ = other.schemaFor(zh, source.Record{"id": 1}, true, "")
+	def, _ = other.schemaFor(render{locale: zh, rec: source.Record{"id": 1}, edit: true})
 	if b, _ = json.Marshal(def); !strings.Contains(string(b), `"help":"四位數"`) || strings.Contains(string(b), "留空") {
 		t.Errorf("own help: %s", b)
 	}

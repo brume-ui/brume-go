@@ -12,7 +12,7 @@ const zh = "zh_TW"
 // fieldJSON is fld's FieldDef on a create page, encoded.
 func fieldJSON(t *testing.T, fld *Field) string {
 	t.Helper()
-	def, err := fld.schemaFor(zh, nil, false, "")
+	def, err := fld.schemaFor(render{locale: zh})
 	if err != nil {
 		t.Fatal(err)
 	}

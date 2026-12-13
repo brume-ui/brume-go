@@ -38,7 +38,7 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	}
 	edit := mode == "edit"
 
-	nodes, err := nodesSchema(r.nodes, render{locale: env.Locale, rec: rec, edit: edit, optionsURL: env.OptionsURL, logger: env.Logger})
+	nodes, err := nodesSchema(r.nodes, render{locale: env.Locale, rec: rec, edit: edit, optionsURL: env.OptionsURL, logger: env.Logger, mapSettings: env.Map, geocodeURL: env.GeocodeURL})
 	if err != nil {
 		return nil, err
 	}
@@ -168,7 +168,7 @@ func (f *Form) PlainFields(env Env) []map[string]any {
 	}
 	r.check(false)
 	for _, n := range r.nodes {
-		def, err := n.(*Field).schemaFor(env.Locale, nil, false, "")
+		def, err := n.(*Field).schemaFor(render{locale: env.Locale})
 		if err != nil {
 			panic(err)
 		}

@@ -63,7 +63,9 @@ type Field struct {
 	monthLabels    bool   // a Month whose options are still the months, labelled per locale
 	minSet, maxSet bool   // a slider bound declared with Min or Max
 
-	startColumn, endColumn string       // the two-bound types (isPair)
+	startColumn, endColumn string       // the two-bound types (isPair); a map's lat and lng columns
+	mapProvider            string       // map: Provider, "" for Config.Map.Provider
+	mapNoSearch            bool         // map: WithoutSearch
 	directory              string       // upload
 	extra                  *Form        // upload: the form of each file's extra (Extra), nil without one
 	images                 editorImages // markdown, richText
@@ -727,7 +729,7 @@ func (fld *Field) isLong() bool {
 	if s, _ := fld.schema.get("span"); s == "full" {
 		return true
 	}
-	return fld.isPair() || fld.isListbox() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "keyValue", "list", "markdown", "richText"}, fld.typ)
+	return fld.isPair() || fld.isListbox() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "keyValue", "list", "markdown", "richText", "map"}, fld.typ)
 }
 
 // isListbox reports whether the field is a Listbox: a multiple select shown as two lists.
@@ -767,6 +769,8 @@ func (fld *Field) valueFor(rec source.Record) (any, error) {
 	switch {
 	case fld.typ == "password":
 		return "", nil
+	case fld.typ == "map":
+		return fld.mapValue(rec), nil
 	case fld.isPair():
 		var v any
 		switch {

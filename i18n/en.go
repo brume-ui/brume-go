@@ -147,6 +147,12 @@ var en = map[string]string{
 	"form.rich_text_images_disabled":  "Image upload is not enabled for this field.",
 	"form.rich_text_image_dimensions": "The image is larger than :max pixels on a side.",
 	"form.rich_text_no_public_url":    "The upload disk of the editor has no public URL; ask an administrator to configure a public disk.",
+	"form.map_invalid":                ":attribute is invalid.",
+	"form.map_lat_required":           "Enter the latitude",
+	"form.map_lng_required":           "Enter the longitude",
+	"form.map_syntax":                 "Enter a decimal number with at most 7 decimal places, such as 25.0339",
+	"form.map_lat_range":              "Latitude must be between -90 and 90",
+	"form.map_lng_range":              "Longitude must be between -180 and 180",
 
 	"grid.quick_create": "Quick create",
 }

@@ -74,6 +74,11 @@ type Env struct {
 	// with a RichText field fails without it. HTMLLimits bound those values (Config.RichText.Limits).
 	Sanitize   func(html string) string
 	HTMLLimits HTMLLimits
+
+	// Map is the maps' defaults (Config.Map; the zero value is Laravel's). GeocodeURL is the
+	// address search endpoint Leaflet maps call; "" sends no search (ruling G4b-R3).
+	Map        MapSettings
+	GeocodeURL string
 }
 
 func (env Env) can(ability string) bool { return env.Can == nil || env.Can(ability) }

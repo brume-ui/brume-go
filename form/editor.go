@@ -51,10 +51,15 @@ func (f *Form) Markdown(name, label string) *Field {
 	return f.add(newEditorField("markdown", name, label, false))
 }
 
-// Height is an editor's height in pixels, 120 to 2000 (markdown, rich text).
+// Height is an editor's height in pixels, 120 to 2000 (markdown, rich text), or a map's, 160 to
+// 800.
 func (fld *Field) Height(px int) *Field {
-	fld.only("Height", "markdown", "richText")
-	if px < 120 || px > 2000 {
+	fld.only("Height", "markdown", "richText", "map")
+	if fld.typ == "map" {
+		if px < 160 || px > 800 {
+			panic("brume: Map height must be between 160 and 800.")
+		}
+	} else if px < 120 || px > 2000 {
 		panic("brume: Editor height must be between 120 and 2000.")
 	}
 	fld.schema.set("height", px)

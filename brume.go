@@ -76,6 +76,11 @@ type Config struct {
 	// answers 500.
 	RichText RichTextConfig
 
+	// Map is the defaults of map fields: provider, centre, zoom, Leaflet tiles and the google key.
+	// The zero value is leaflet over OpenStreetMap, centred on Taipei at zoom 15 (ruling G4b-R8);
+	// the google provider needs Map.Google.Key, or its forms answer 500.
+	Map form.MapSettings
+
 	Authorizer auth.Authorizer // default auth.AllowAll
 	CSPNonce   func(*http.Request) string
 	Logger     *slog.Logger // default slog.Default()

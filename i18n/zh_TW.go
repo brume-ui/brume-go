@@ -147,6 +147,12 @@ var zhTW = map[string]string{
 	"form.rich_text_images_disabled":  "這個欄位未開放上傳圖片。",
 	"form.rich_text_image_dimensions": "圖片任一邊超過 :max 像素。",
 	"form.rich_text_no_public_url":    "編輯器的上傳磁碟沒有公開網址，請聯絡管理員設定公開磁碟。",
+	"form.map_invalid":                ":attribute 的格式不正確。",
+	"form.map_lat_required":           "請輸入緯度",
+	"form.map_lng_required":           "請輸入經度",
+	"form.map_syntax":                 "請輸入小數最多 7 位的數字，例如 25.0339",
+	"form.map_lat_range":              "緯度須介於 -90 到 90 之間",
+	"form.map_lng_range":              "經度須介於 -180 到 180 之間",
 
 	"grid.quick_create": "快速新增",
 }

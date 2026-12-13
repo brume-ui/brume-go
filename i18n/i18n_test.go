@@ -192,3 +192,20 @@ func TestG4RangeKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestG4bMapKeys(t *testing.T) {
+	want := map[string][]string{
+		"zh_TW": {":attribute 的格式不正確。", "請輸入緯度", "請輸入經度", "請輸入小數最多 7 位的數字，例如 25.0339", "緯度須介於 -90 到 90 之間", "經度須介於 -180 到 180 之間"},
+		"zh_CN": {":attribute 的格式不正确。", "请输入纬度", "请输入经度", "请输入小数最多 7 位的数字，例如 25.0339", "纬度须介于 -90 到 90 之间", "经度须介于 -180 到 180 之间"},
+		"en": {":attribute is invalid.", "Enter the latitude", "Enter the longitude", "Enter a decimal number with at most 7 decimal places, such as 25.0339",
+			"Latitude must be between -90 and 90", "Longitude must be between -180 and 180"},
+	}
+	keys := []string{"form.map_invalid", "form.map_lat_required", "form.map_lng_required", "form.map_syntax", "form.map_lat_range", "form.map_lng_range"}
+	for locale, texts := range want {
+		for i, key := range keys {
+			if got := catalogs[locale][key]; got != texts[i] {
+				t.Errorf("%s %s = %q, want %q", locale, key, got, texts[i])
+			}
+		}
+	}
+}

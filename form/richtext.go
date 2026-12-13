@@ -87,9 +87,13 @@ func (fld *Field) ContentCSS(urls ...string) *Field {
 	return fld
 }
 
-// Attributes is brume-laravel's Field::attributes, which a rich text field refuses: it stores
-// one HTML string. No other field maps attributes in this version either.
+// Attributes is brume-laravel's Field::attributes, which a rich text field refuses (it stores
+// one HTML string) and a map too (Form.Map names its two columns). No other field maps attributes
+// in this version either.
 func (fld *Field) Attributes(attributes ...string) *Field {
+	if fld.typ == "map" {
+		panic("brume: Map fields name their two columns in Form::map().")
+	}
 	fld.only("Attributes", "richText")
 	panic("brume: Rich text fields store one HTML string and cannot map attributes.")
 }
