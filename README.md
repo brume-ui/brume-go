@@ -720,6 +720,299 @@ Behaviour worth knowing (rulings G4-R1 to G4-R8 and the differences from brume-l
   `RelationPlanner` skips the check for a field that is active only because a controller failed
   its own rules (a hidden required controller not sent); Go checks it.
 
+### Rich text, markdown, map and captcha
+
+G4b adds the editors, the map field and the form captcha. Their wire shapes are brume-laravel's;
+the server-side pieces that Laravel gets from packages (HTMLPurifier, Nominatim, mews/captcha) are
+the host's choice in Go, and the differences are listed under each. The declarations in these
+snippets compile in `example_g4b_test.go`; the bluemonday and dchest/captcha code is text only,
+because brume-go's core module depends on neither.
+
+#### Rich text
+
+```go
+admin, err := brume.New(brume.Config{
+	Secret:  secret,
+	Storage: upload.Local{Dir: "/var/www/storage/app/public", BaseURL: "/storage"},
+	RichText: brume.RichTextConfig{
+		Sanitize: sanitize, // required; see the policy below
+		Limits:   form.HTMLLimits{MaxBytes: 500000, MaxElements: -1}, // 0 keeps a default, -1 lifts a limit
+	},
+})
+
+func (p posts) Form(r *http.Request, f *form.Form) error {
+	f.RichText("body", "內文").Required().Height(480).ContentCSS("/css/article.css")
+	f.RichText("notes", "備註").WithoutImages()
+	f.Markdown("summary", "摘要").Images().MaxLength(20000)
+	return nil
+}
+```
+
+`RichText` stores one HTML string. A document with no content (empty paragraphs, whitespace,
+`&nbsp;`) is null, so `Required` reports it. `Height` is 120 to 2000 and `ContentCSS` takes http,
+https or relative stylesheet URLs. `Accept`, `MaxSize` and `ImageDirectory` configure the
+editor's images (see Editor images below).
+
+**Nothing reaches the browser or the database unsanitised.** The HTML goes through
+`Config.RichText.Sanitize` on every save and on every read: stored values, `Value` readers and
+defaults alike. A form with a RichText field and no `Sanitize` answers 500 and logs
+`brume: RichText fields need Config.RichText.Sanitize`; it never echoes the raw HTML. A sanitiser
+that panics answers 500 too. A stored value over the limits (below) is sent to the editor as
+`null`, with the warning `Brume rich text value over the brume.html limits was not sent to the
+editor.` in the log; a submitted one is refused with a 422.
+
+**The sanitiser is yours** (G4b-R1). `Sanitize func(html string) string` must return HTML that is
+safe to print raw and **well-formed**: the depth, element and attribute limits are measured on its
+output (G4b-R2), so a sanitiser that returns unbalanced or half-open markup is judged on that.
+Requests call it concurrently. This policy, for
+[bluemonday](https://github.com/microcosm-cc/bluemonday) (a dependency of your host, not of
+brume-go), is close to brume-laravel's whitelist (`HtmlSanitizer::ELEMENTS`, `ATTRIBUTES` and its
+CSS properties), with YouTube-only iframes:
+
+```go
+import (
+	"regexp"
+	"strings"
+
+	"github.com/microcosm-cc/bluemonday"
+)
+
+var youtubeEmbed = regexp.MustCompile(`^(?:https?:)?//(?:www\.)?youtube(?:-nocookie)?\.com/embed/[A-Za-z0-9_-]{11}(?:[?#][^\s"<>]*)?$`)
+
+func newSanitizer() func(string) string {
+	p := bluemonday.NewPolicy()
+	p.AllowElements("h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li",
+		"table", "caption", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col",
+		"br", "strong", "b", "em", "i", "u", "s", "sup", "sub",
+		"span", "div", "article", "blockquote", "pre", "code", "hr", "label")
+	p.AllowAttrs("class").Globally()
+
+	p.AllowURLSchemes("http", "https", "mailto", "tel")
+	p.AllowRelativeURLs(true)
+	p.AllowAttrs("href", "title", "target", "rel").OnElements("a")
+	p.AllowAttrs("src", "alt", "title", "width", "height", "loading").OnElements("img")
+	p.AllowAttrs("colspan", "rowspan").OnElements("th", "td")
+	p.AllowAttrs("data-th").OnElements("td")
+	p.AllowAttrs("border", "cellpadding", "cellspacing", "width").OnElements("table")
+	p.AllowAttrs("start", "type").OnElements("ol")
+	p.AllowAttrs("span", "width").OnElements("col")
+
+	// Only real YouTube embeds, as brume-laravel's default iframe pattern.
+	p.AllowElements("iframe")
+	p.AllowAttrs("src").Matching(youtubeEmbed).OnElements("iframe")
+	p.AllowAttrs("width", "height", "allowfullscreen", "frameborder", "title", "loading").OnElements("iframe")
+
+	// Task-list checkboxes, as Laravel's input.
+	p.AllowElements("input")
+	p.AllowAttrs("type", "checked").OnElements("input")
+
+	// Laravel's CSS properties, without background and background-image (their values can
+	// fetch URLs), and a value check that refuses url(), expressions, escapes and positioning.
+	p.AllowStyles("text-align", "color", "background-color", "width", "height", "max-width",
+		"min-width", "max-height", "min-height", "margin", "margin-top", "margin-right",
+		"margin-bottom", "margin-left", "padding", "padding-top", "padding-right",
+		"padding-bottom", "padding-left", "border", "border-width", "border-style",
+		"border-color", "border-collapse", "border-spacing", "border-top", "border-right",
+		"border-bottom", "border-left", "font-weight", "font-style", "text-decoration",
+		"vertical-align", "font-size", "font-family", "line-height", "letter-spacing",
+		"text-indent", "white-space", "list-style", "list-style-type", "list-style-position",
+		"float", "clear", "border-radius").MatchingHandler(func(v string) bool {
+		v = strings.ToLower(v)
+		return !strings.ContainsAny(v, `\@<>{}`) && !strings.Contains(v, "url(") &&
+			!strings.Contains(v, "expression") && !strings.Contains(v, "position")
+	}).Globally()
+
+	return p.Sanitize
+}
+```
+
+The policy is stricter than Laravel's in places. `id`, `input[name]` and `label[for]` are not
+allowed (Laravel keeps them except for its list of reserved DOM names,
+`HtmlSanitizer::RESERVED_NAMES`), and the per-side border and radius properties
+(`border-top-width`, `border-top-left-radius` and the like) are not listed. Add them, with value
+checks of your own, if your content needs them.
+
+**Limits** (`HTMLLimits`; 0 for the default, -1 for none): `MaxBytes` 300000, `MaxDepth` 250,
+`MaxElements` 20000, `MaxAttributeBytes` 8192 (one attribute value; a tag may also hold at most
+`max(256, MaxAttributeBytes/8)` words) and `MaxClasses` 200 per element. The messages are
+brume-laravel's.
+
+Parity with brume-laravel:
+
+- **G4b-R1: Go does not reproduce HTMLPurifier's output byte for byte.** The host's sanitiser
+  decides what is kept, so a policy may keep or drop different tags than Laravel's does. HTML that
+  both sanitisers leave unchanged (the parity fixtures) round-trips identically.
+- **G4b-R2: the limits are Go's own measurement.** `MaxBytes` is exact (the submitted HTML's length,
+  checked first). Depth, elements and attributes are measured on the sanitised result, not on
+  libxml's tree of the input, so an input near a limit can be judged differently from Laravel;
+  the messages are the same.
+
+#### Editor images
+
+A rich text field uploads pasted, dropped and toolbar images (`WithoutImages()` turns that off; the
+editor can still insert an image by URL). A Markdown field does so only after `Images()`. The form
+needs an id, which a Resource form always has (`brume.<uri>`).
+
+- **Accepted**: JPEG, PNG, GIF and WebP; `Accept("image/png", "image/webp")` narrows them. SVG is
+  never accepted, a type outside the four panics at declaration, and the type is sniffed from the
+  file's bytes, never taken from its name or `Content-Type`. The stored name is
+  `<uuid>.<sniffed ext>`; the answer's `name` (the alt text) is the client's base name.
+- **Size**: `MaxSize` (in kilobytes, 10240 by default as for other uploads) and
+  `Config.MaxImageDimension` (default 12000) for the width and height. Dimensions are read from the
+  file's header (JPEG, PNG and GIF through the standard library, WebP from its RIFF header), so an
+  unreadable header is a 422 `upload_type`, as PHP's `getimagesize` failing is (G4b-R6).
+- **Directories**: `brume/<form id>/editor` for rich text, `brume/<form id>/markdown` for Markdown,
+  or `ImageDirectory("uploads/terms")`: a relative path without `.` or `..` segments (anything
+  else panics when the form is declared).
+- **One storage** (G4b-R7): Laravel's per-editor `disk()` has no counterpart. Every editor image goes
+  to `Config.Storage`, under its directory.
+- **Permanent at once**: an editor image is stored when it is uploaded, not when the form is saved,
+  so one the user then discards stays in storage. Nothing sweeps them.
+- **It needs a public URL**: the editor inserts `Storage.URL(path)` into the document. The URL goes
+  through `page.SafeHref`, which accepts an `http(s)` URL or a path starting with a single `/`.
+  **A protocol-relative `Storage.URL` (`//cdn.acme.test/...`) is refused**, although Laravel accepts
+  it: the file is deleted again and the upload answers 422 `rich_text_no_public_url`. Use an
+  absolute URL or a root-relative path.
+- **Request size**: an upload's body may be the largest `MaxSize` of the form's file-taking fields
+  plus 1 MiB. **On a form whose only file-taking field is an editor with images off, that is 0 plus
+  1 MiB, so a request body over 1 MiB gets 413.**
+- **Not plain fields**: action forms, quick create and upload `extra` refuse editors, maps and
+  captchas with the usual `PlainFields` panic, as Laravel's `Form::plainFields` does.
+
+#### Map
+
+```go
+admin, err := brume.New(brume.Config{
+	Secret: secret,
+	Map: form.MapSettings{
+		Center: &form.LatLng{Lat: 24.1477, Lng: 120.6736},
+		Zoom:   13,
+		Tiles: form.MapTiles{
+			URL:         "https://tiles.acme.test/{z}/{x}/{y}.png",
+			Attribution: "© Acme Maps",
+			MaxZoom:     18,
+		},
+	},
+	Geocoder: &geocode.Nominatim{UserAgent: "Acme admin (ops@acme.test)", Countries: []string{"tw"}},
+})
+
+f.Map("location", "座標", "lat", "lng").Height(360).Zoom(16)
+f.Map("pickup", "取貨點", "pickup_lat", "pickup_lng").Center(25.0478, 121.5170).WithoutSearch()
+f.Map("branch", "分店", "branch_lat", "branch_lng").Provider("google")
+```
+
+`Map(name, label, latColumn, lngColumn)` edits a point as two decimal strings (`{lat, lng}`) stored
+in two columns. Both blank is no point (both columns null); one blank is an error on that bound. A
+bound has at most 7 fraction digits, the latitude within ±90 and the longitude within ±180. Stored
+and read-back text is canonical: `"+025.033900"` saves as `25.0339`, `-0` as `0`, and a stored
+`25.03390000000001` shows as `25.0339`. A point saved back unchanged writes neither column.
+`Height` is 160 to 800.
+
+**`Config.Map`** holds the defaults (G4b-R8). The zero value is Laravel's: the `leaflet` provider
+centred on `{25.0339, 121.5645}` at zoom 15 over OpenStreetMap's tiles, attribution
+`© OpenStreetMap contributors`, maximum zoom 19. A field's `Provider`, `Center` and `Zoom` override
+them. **Setting `Tiles.URL` replaces the whole tiles default, so set `Attribution` (and `MaxZoom`)
+too**: Brume does not mix your URL with OpenStreetMap's attribution. The `google` provider needs
+`Config.Map.Google.Key` (and takes an optional `MapID`); without it a form holding a google map
+answers 500 with `The google map provider needs Config.Map.Google.Key.`.
+
+**Address search.** A Leaflet map shows its search box only when `Config.Geocoder` is set and the
+field does not call `WithoutSearch()`. The browser asks `GET <prefix>/_brume/geocode?q=…`, for
+signed-in users, 30 requests a minute each. The route returns at most 5 places: blank, non-UTF-8
+or over-200-character labels are cut or dropped, and out-of-range coordinates dropped. Every answer
+carries `Cache-Control: private, no-store`. `geocode.ErrThrottled` is a 429 with `Retry-After: 1`;
+any other error is a 502 `geocode_failed` (logged unless it wraps `geocode.ErrFailed`), so a slow
+or broken service degrades to a message. Implement `geocode.Geocoder`
+(`Search(ctx, query, locale string) ([]geocode.Result, error)`) for any service;
+`&geocode.Nominatim{...}` is built in and follows Nominatim's usage policy: `UserAgent` is
+required and must identify your application (a request without one fails), requests are limited
+to one a second per process (the next one is `ErrThrottled`), results are cached for 24 hours
+(`CacheTTL`), a request times out after `Timeout` (5 seconds), and search runs on submit, never as
+you type (the public service forbids autocomplete). For heavy use, run your own Nominatim and
+set `URL`.
+
+**G4b-R3: there is no geocoder by default.** Laravel defaults to Nominatim; Go calls a third party
+only when the host opts in. A host porting from Laravel adds one line
+(`Geocoder: &geocode.Nominatim{...}`) to get the search back. TGOS address search is not built.
+
+#### Captcha
+
+```go
+admin, err := brume.New(brume.Config{Secret: secret, Captcha: captchaProvider{}})
+
+f.Text("name", "姓名").Required()
+f.Captcha("驗證碼") // always required; CaptchaConfig("login") picks a named config
+```
+
+`Config.Captcha` implements `brume.CaptchaProvider`:
+
+```go
+type CaptchaProvider interface {
+	Generate(ctx context.Context, config string) (brume.CaptchaChallenge, error)
+	Verify(ctx context.Context, config, id, answer string) bool
+}
+```
+
+`Generate` draws a challenge for the named config (`default` unless the field chose one) and
+returns its `ID`, the image bytes and their content type; `brume.ErrUnknownCaptchaConfig` answers
+the image route 404, and any other error is logged and answered 500. **`Verify` must be one-shot**
+(G4b-R4): its first call consumes the id, right or wrong, so a replayed session cookie cannot be
+answered twice. Brume also calls it with an empty answer to consume an id the submitted form did
+not answer. How answers are compared (case, spaces) is the provider's job.
+
+The image route is `GET <prefix>/_brume/captcha[/{config}]`, for signed-in users, sent with
+`Cache-Control: no-store, private`. It stores `{config, id}` (never the answer) in the session,
+replacing the previous one. Every save checks the answer **before** `Submitted` and any other
+validation, and removes the id whether the answer passes or fails. So a resubmit with the same
+answer fails, a POST with no image ever fetched fails, a wrong answer next to other invalid fields is
+a 422 on `__captcha__` alone, and a right answer shows those fields' errors. Nothing is written in
+any failing case. A form holds at most one captcha, outside `when()` branches.
+
+An adapter for [`github.com/dchest/captcha`](https://github.com/dchest/captcha) (digits; its store
+is in memory, so with several instances use `captcha.SetCustomStore`):
+
+```go
+type captchaProvider struct{}
+
+func (captchaProvider) Generate(ctx context.Context, config string) (brume.CaptchaChallenge, error) {
+	if config != "default" {
+		return brume.CaptchaChallenge{}, brume.ErrUnknownCaptchaConfig
+	}
+	id := captcha.NewLen(5)
+	var buf bytes.Buffer
+	if err := captcha.WriteImage(&buf, id, 160, 60); err != nil {
+		return brume.CaptchaChallenge{}, err
+	}
+	return brume.CaptchaChallenge{ID: id, Image: buf.Bytes(), ContentType: "image/png"}, nil
+}
+
+func (captchaProvider) Verify(ctx context.Context, config, id, answer string) bool {
+	if answer == "" {
+		answer = "0" // wrong for a 5-digit code, but it still consumes the id
+	}
+	return captcha.VerifyString(id, answer) // clears the id, right or wrong
+}
+```
+
+Check, for the version you use, that a wrong answer clears the id and that a blank answer would
+not (the `"0"` above is there for that); the one-shot rule is what stops replays.
+
+**G4b-R5: a captcha field without `Config.Captcha` is a 500, not "disabled".** brume-laravel's
+`captcha.disable` omits the field; in Go a forgotten provider must not silently remove a
+protection, so the form answers 500 (`brume: Captcha fields need Config.Captcha`). The image route
+answers 404 while no provider is set, as Laravel does without its package. The demo's provider
+accepts the fixed answer `7777`, as the Laravel workbench does.
+
+Differences from brume-laravel in this batch:
+
+- The sanitiser, geocoder and captcha provider are the host's (G4b-R1, R3, R4); Laravel bundles
+  HTMLPurifier, Nominatim and mews/captcha.
+- Limits are measured on the sanitised output (G4b-R2).
+- A missing captcha provider is a 500 (G4b-R5).
+- Image dimensions come from headers (G4b-R6); WebP's from the RIFF header (VP8, VP8L, VP8X).
+- One storage (G4b-R7) and map defaults in `Config.Map` (G4b-R8).
+- `//cdn…` image URLs are refused by `page.SafeHref`; Laravel accepts them.
+
 ### File type checks
 
 An upload's type is sniffed from its bytes, never taken from its name or the browser's
@@ -830,11 +1123,11 @@ workflow's `update-snapshots` dispatch.
 
 G4a adds the remaining small and structural fields, `when()` branches, `enableWhen`,
 `excludeSelectedIn`, the `block`, `html` and `button` nodes, upload `extra` sub-forms and
-per-row edit refusal to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in,
+per-row edit refusal, and G4b the rich text, markdown, map and captcha fields with editor images
+and address search, to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in,
 permissions, dashboards and error pages). Not built yet (each is a later batch, on request);
 there is no declaration for any of these in the Go API:
 
-- G4b: rich text, markdown (and its editor images), map and geocode, captcha;
 - G5: repeaters, relation pickers, `embeds`, tree fields and tree parents (`?_brume_parent`);
 - G6: form `widget()` nodes, `selectTable` grid filters, the extra grid editors, widgets and
   custom widget pages, metrics;
