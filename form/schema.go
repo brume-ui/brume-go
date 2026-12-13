@@ -122,7 +122,7 @@ func (fld *Field) impliedRules() []ruleSpec {
 		add("date_format", datetimeFormat)
 	case "dateRange", "datetimeRange", "range", "timeRange":
 		add("array", "start", "end")
-	case "markdown":
+	case "markdown", "richText":
 		add("string")
 	case "switch":
 		add("boolean")

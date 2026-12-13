@@ -41,6 +41,7 @@ type Form struct {
 	fieldsetSeq  int
 	branchDepth  int // how many when() branches are being declared
 	noSubmit     bool
+	rich         *richText // the rich text cleaning of this request (useRichText)
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
@@ -68,6 +69,11 @@ type Env struct {
 	RecordKey    string                    // the edited record's normalized key; "" on create (upload tokens)
 	Uploads      *upload.Uploads           // storage, temp files and tokens; nil without uploads
 	Logger       *slog.Logger              // where render problems are reported; nil = slog.Default()
+
+	// Sanitize cleans every rich text value saved and sent (Config.RichText.Sanitize); a form
+	// with a RichText field fails without it. HTMLLimits bound those values (Config.RichText.Limits).
+	Sanitize   func(html string) string
+	HTMLLimits HTMLLimits
 }
 
 func (env Env) can(ability string) bool { return env.Can == nil || env.Can(ability) }

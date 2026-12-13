@@ -33,6 +33,9 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 		return nil, errors.New("brume: the form has no Env.SubmitURL")
 	}
 	r.check(true)
+	if err := r.useRichText(env); err != nil {
+		return nil, err
+	}
 	edit := mode == "edit"
 
 	nodes, err := nodesSchema(r.nodes, render{locale: env.Locale, rec: rec, edit: edit, optionsURL: env.OptionsURL, logger: env.Logger})

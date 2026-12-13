@@ -127,6 +127,9 @@ func (vd *validation) run() (map[string]any, error) {
 // planner picks the view conditions read (see validation.planner).
 func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any, planner bool) (*validation, error) {
 	f.check(false)
+	if err := f.useRichText(env); err != nil {
+		return nil, err
+	}
 	vd := &validation{
 		ctx: ctx, env: env, form: f, rec: f.record, planner: planner,
 		values:      Normalize(values),
@@ -148,6 +151,17 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 					vd.controllers[p] = true
 				}
 			}
+		}
+	}
+	// FormValidator: an empty rich text document (RichText::isEmptyDocument) is null, so required
+	// and its kin report it. Over-limit input is left as submitted for the limit rule.
+	for _, fld := range f.fields {
+		if fld.typ != "richText" {
+			continue
+		}
+		v, _ := lookup(vd.values, fld.path())
+		if s, ok := v.(string); ok && f.rich.isEmptyDocument(s) {
+			replaceAt(vd.values, fld.path(), nil)
 		}
 	}
 	// Field::normalizeBlank of the keyValue and list fields (Structural::normalize) and of the
@@ -213,6 +227,10 @@ func (vd *validation) serverRules(fld *Field, withUnique bool) []ruleSpec {
 	}
 	if fld.unique && withUnique {
 		rules = append(rules, ruleSpec{name: "unique"})
+	}
+	if fld.typ == "richText" {
+		// RichText::serverRules: the limit rule after every other.
+		rules = append(rules, ruleSpec{name: "richTextLimit"})
 	}
 	if fld.typ == "switch" && vd.controllers[fld.path()] {
 		rules = append(rules, ruleSpec{name: "strictBool"})
@@ -329,6 +347,14 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 		// Markdown::encodingRule: the form line, never the field's own message.
 		if !validUTF8(v) {
 			return i18n.T(locale, "form.markdown_encoding", map[string]string{"attribute": fld.label}), nil
+		}
+		return "", nil
+	case "richTextLimit":
+		// RichText::limitRule: the form line, never the field's own message.
+		if s, isString := v.(string); isString {
+			if violation := vd.form.rich.clean(s).violation; violation != "" {
+				return i18n.T(locale, "form.rich_text_"+violation, map[string]string{"attribute": fld.label}), nil
+			}
 		}
 		return "", nil
 	case "string":
@@ -859,7 +885,7 @@ func canonical(fld *Field, v any) (bool, any) {
 		}
 		return false, v
 	case "text", "textarea", "email", "url", "password", "select", "radio", "date", "datetime",
-		"mobile", "tel", "color", "ip", "icon", "autocomplete", "time", "markdown":
+		"mobile", "tel", "color", "ip", "icon", "autocomplete", "time", "markdown", "richText":
 		_, ok := v.(string)
 		return ok, v
 	}

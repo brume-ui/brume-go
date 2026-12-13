@@ -852,7 +852,9 @@ func (fld *Field) normalize(v any) (any, error) {
 	case "list":
 		return listItems(v), nil
 	case "markdown":
-		return markdownValue(v), nil
+		return editorText(v), nil
+	case "richText":
+		return fld.richValue(v)
 	case "switch":
 		return truthy(v), nil
 	case "upload":

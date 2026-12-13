@@ -29,6 +29,8 @@ import (
 //   - A rate is written as a decimal is; a slider as a number; a time "HH:mm" as "HH:mm:00"; a
 //     month "7" as the int 7.
 //   - A markdown text is written with its line endings as "\n", and null when JS-trim blank.
+//   - A rich text value is written as Env.Sanitize cleaned it (null when empty); an empty value
+//     leaves a stored value over the limits as it is.
 //   - A password is written as Hash(value), and not at all when blank.
 //
 // An error is a password hash that failed, or a field whose column is a dotted path (stored JSON
@@ -113,6 +115,12 @@ func (fld *Field) fill(out source.Record, v any) error {
 		v = stored
 	case "color", "tel", "ip", "icon", "slider", "time", "select", "markdown":
 		v = fld.canonicalInput(v)
+	case "richText":
+		clean, write, err := fld.richFill(fld.form.record, v)
+		if err != nil || !write {
+			return err
+		}
+		v = clean
 	}
 	return writeColumn(out, fld.columnName(), v)
 }

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/brume-ui/brume-go/auth"
+	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/inertia"
@@ -68,9 +69,27 @@ type Config struct {
 	// default 24h. Admin.CleanUploads deletes older temp files.
 	UploadTTL time.Duration
 
+	// RichText cleans the HTML of RichText fields. Without Sanitize, a form with a RichText field
+	// answers 500.
+	RichText RichTextConfig
+
 	Authorizer auth.Authorizer // default auth.AllowAll
 	CSPNonce   func(*http.Request) string
 	Logger     *slog.Logger // default slog.Default()
+}
+
+// RichTextConfig is how rich text HTML is cleaned (ruling G4b-R1, G4b-R2).
+//
+// Sanitize is the security boundary: rich text HTML reaches the database and the browser only
+// through it, on every save and on every read (stored values, Value readers and defaults alike).
+// It must return HTML safe to print raw, such as a bluemonday policy's Sanitize (see the README
+// for one close to brume-laravel's whitelist). A sanitiser that panics answers 500.
+//
+// Limits bound the submitted HTML (bytes) and the sanitised HTML (bytes, depth, elements,
+// attribute sizes); the zero value is form.DefaultHTMLLimits, -1 in a limit lifts it.
+type RichTextConfig struct {
+	Sanitize func(html string) string
+	Limits   form.HTMLLimits
 }
 
 // Admin serves the admin pages under Config.Prefix. Mount it on both the

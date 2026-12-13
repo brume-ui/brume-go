@@ -147,6 +147,9 @@ const maxContextBytes = 65536
 func (f *Form) RemoteOptions(ctx context.Context, env Env, query url.Values) (map[string]any, error) {
 	r := f.root()
 	r.check(false)
+	if err := r.useRichText(env); err != nil {
+		return nil, err
+	}
 	params := optionParams(query)
 	var fld *Field
 	if name, ok := params.scalar("field"); ok {

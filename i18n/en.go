@@ -139,7 +139,11 @@ var en = map[string]string{
 	"form.list.item_length":        "Each item must not exceed :max characters",
 
 	// G4b: brume-laravel lang/en/form.php.
-	"form.markdown_encoding": "The :attribute text is not valid UTF-8.",
+	"form.markdown_encoding":    "The :attribute text is not valid UTF-8.",
+	"form.rich_text_bytes":      "The :attribute content is too large to save.",
+	"form.rich_text_depth":      "The :attribute content is nested too deeply to save.",
+	"form.rich_text_elements":   "The :attribute content has too many elements to save.",
+	"form.rich_text_attributes": "The :attribute content has an attribute that is too long, or too many classes on one element, to save.",
 
 	"grid.quick_create": "Quick create",
 }

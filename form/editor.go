@@ -164,10 +164,10 @@ func validUTF8(v any) bool {
 	return !ok || utf8.ValidString(s)
 }
 
-// markdownValue is a stored markdown value as the client gets it (Markdown::normalizeValue): a
+// editorText is an editor value as a string (Markdown::normalizeValue, RichText::string): a
 // string as stored, a number or a time (PHP DATE_ATOM) or a fmt.Stringer as a string, anything
-// else null.
-func markdownValue(v any) any {
+// else null. Markdown hydrates with it; rich text hydrates and fills with it.
+func editorText(v any) any {
 	switch x := v.(type) {
 	case string:
 		return x

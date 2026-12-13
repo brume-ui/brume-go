@@ -238,6 +238,8 @@ func (a *Admin) formEnv(r *http.Request, rt *route, src source.DataSource, id st
 		RecordKey:  id,
 		Uploads:    a.uploads,
 		Logger:     a.logger,
+		Sanitize:   a.cfg.RichText.Sanitize,
+		HTMLLimits: a.cfg.RichText.Limits,
 	}
 }
 

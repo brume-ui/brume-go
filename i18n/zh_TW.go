@@ -139,7 +139,11 @@ var zhTW = map[string]string{
 	"form.list.item_length":        "每項不可超過 :max 個字",
 
 	// G4b: brume-laravel lang/zh_TW/form.php.
-	"form.markdown_encoding": ":attribute 的文字不是有效的 UTF-8。",
+	"form.markdown_encoding":    ":attribute 的文字不是有效的 UTF-8。",
+	"form.rich_text_bytes":      ":attribute 的內容過大，無法儲存。",
+	"form.rich_text_depth":      ":attribute 的內容巢狀過深，無法儲存。",
+	"form.rich_text_elements":   ":attribute 的內容元素過多，無法儲存。",
+	"form.rich_text_attributes": ":attribute 的內容含有過長的屬性值，或單一元素的 class 過多，無法儲存。",
 
 	"grid.quick_create": "快速新增",
 }
