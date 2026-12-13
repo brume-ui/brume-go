@@ -508,6 +508,10 @@ func TestGridBuildErrors(t *testing.T) {
 			continue
 		}
 		contract.Assert(t, jsonBody(t, w), "ErrorResponse")
+		// A forbidden answer varies on the form dialog's header, as Laravel's forbidden() does.
+		if status == 403 && !varies(w) {
+			t.Errorf("%s endpoint: Vary %q", uri, w.Header().Values("Vary"))
+		}
 	}
 	if strings.Contains(do(a, "GET", "/admin/broken", nil).Body.String(), "db down") {
 		t.Error("the error text leaked into the page")

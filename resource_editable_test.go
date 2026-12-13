@@ -56,11 +56,11 @@ func TestEditableRowsGatesEditEndpoints(t *testing.T) {
 		}, 200},
 		{"record form-options", func(a *Admin, id string) (int, map[string]any, bool) {
 			w := do(a, "GET", "/admin/orders/"+id+"/_brume/form-options?field=customer_id", jsonHdr)
-			return w.Code, jsonBody(t, w), true
+			return w.Code, jsonBody(t, w), varies(w)
 		}, 200},
 		{"record upload", func(a *Admin, id string) (int, map[string]any, bool) {
 			w := postUpload(a, "/admin/orders/"+id+"/_brume/upload", uploadParts...)
-			return w.Code, jsonBody(t, w), true
+			return w.Code, jsonBody(t, w), varies(w)
 		}, 422}, // past the gate: the form has no upload field
 	}
 	for _, ep := range endpoints {

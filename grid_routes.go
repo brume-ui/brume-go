@@ -103,9 +103,26 @@ func (a *Admin) buildGrid(w http.ResponseWriter, r *http.Request, rt *route, asJ
 }
 
 // failJSON answers an error page as an ErrorResponse whatever the request accepts, as
-// brume-laravel answers its _brume endpoints.
+// brume-laravel answers its _brume endpoints. A 403 varies on the form dialog's header, as
+// Laravel's forbidden() sets it on every refusal.
 func failJSON(w http.ResponseWriter, _ *http.Request, page PageNode) {
-	writeJSONError(w, page["status"].(int), page["title"].(string))
+	status := page["status"].(int)
+	if status == http.StatusForbidden {
+		varyOnForm(w)
+	}
+	writeJSONError(w, status, page["title"].(string))
+}
+
+// varyOnForm adds X-Brume-Form to w's Vary header unless it is there already.
+func varyOnForm(w http.ResponseWriter) {
+	for _, v := range w.Header().Values("Vary") {
+		for _, part := range strings.Split(v, ",") {
+			if strings.EqualFold(strings.TrimSpace(part), formHeader) {
+				return
+			}
+		}
+	}
+	w.Header().Add("Vary", formHeader)
 }
 
 // serveGridPage renders the list page of rt (a GET or HEAD whose view permission passed). A page

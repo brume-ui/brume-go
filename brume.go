@@ -456,7 +456,7 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	esc, _ := a.within(r.URL.EscapedPath())
 	if hasFormHeader(r) || a.isResourcePath(esc) {
 		// A Resource's answers, its 401 and 403 included, differ for the dialog's X-Brume-Form.
-		w.Header().Add("Vary", formHeader)
+		varyOnForm(w)
 	}
 	if a.authenticate(w, r, rest) {
 		return
