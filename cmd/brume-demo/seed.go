@@ -4,10 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
+	"time"
 )
 
-// The 訂單 and 商品 tables and their demo rows: the values brume-laravel's workbench seeds
-// (DatabaseSeeder::seedOrders and CatalogSeeder), so the two demos show the same lists.
+// The 訂單, 商品 and 欄位示範 tables and their demo rows: the values brume-laravel's workbench
+// seeds (DatabaseSeeder::seedOrders, seedShowcaseItems and CatalogSeeder), so the two demos show
+// the same lists.
 var catalogSchema = []string{
 	`CREATE TABLE IF NOT EXISTS orders (
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -36,7 +39,9 @@ var catalogSchema = []string{
 		is_published BOOLEAN NOT NULL,
 		is_bundle    BOOLEAN NOT NULL DEFAULT 0,
 		category_id  INTEGER REFERENCES product_categories (id),
+		label_color       TEXT,
 		cover             TEXT,
+		gallery           TEXT,
 		is_preorder       BOOLEAN NOT NULL DEFAULT 0,
 		preorder_ships_at DATETIME,
 		preorder_note     TEXT,
@@ -47,6 +52,45 @@ var catalogSchema = []string{
 		erp_updated_at    DATETIME,
 		created_at   TIMESTAMP NOT NULL,
 		updated_at   TIMESTAMP NOT NULL
+	)`,
+	// showcase_items is 欄位示範. Its value columns hold what the fields store: month and year as
+	// integers, the rate and range bounds as decimal strings, times as "HH:mm:ss", key-value pairs
+	// as a JSON object string, lists, list boxes and uploads as JSON array strings.
+	`CREATE TABLE IF NOT EXISTS showcase_items (
+		id              INTEGER PRIMARY KEY AUTOINCREMENT,
+		name            TEXT NOT NULL,
+		sku             TEXT NOT NULL UNIQUE,
+		cover           TEXT,
+		gallery         TEXT,
+		documents       TEXT,
+		server_ip       TEXT,
+		discount_rate   TEXT,
+		volume          INTEGER,
+		weight_min      TEXT,
+		weight_max      TEXT,
+		icon            TEXT,
+		opens_at        TEXT,
+		closes_at       TEXT,
+		reminder_at     TEXT,
+		birth_month     INTEGER,
+		founded_year    INTEGER,
+		timezone        TEXT,
+		specs           TEXT,
+		selling_points  TEXT,
+		shipping_method TEXT,
+		delivery_slot   TEXT,
+		store_chain     TEXT,
+		pickup_note     TEXT,
+		badges          TEXT,
+		brand           TEXT,
+		internal_code   TEXT,
+		warranty_months INTEGER,
+		contact_email   TEXT,
+		contact_mobile  TEXT,
+		contact_tel     TEXT,
+		accent          TEXT,
+		created_at      TIMESTAMP NOT NULL,
+		updated_at      TIMESTAMP NOT NULL
 	)`,
 	// order_customers is one row per customer (its first order), for the 客戶 filter's choices.
 	`CREATE VIEW IF NOT EXISTS order_customers AS
@@ -148,9 +192,61 @@ var productCategories = []struct {
 	{3, 1, "外套", 1},
 }
 
-// seedCatalog creates the 訂單 and 商品 tables and fills each empty one with the demo rows, so
-// a kept database (-db) is not seeded twice. A database kept from before the forms (G3) lacks the
-// 商品 form's columns: delete it and let the demo create it again.
+// labelColors are the workbench's 標籤顏色 of DEMO-001 to DEMO-003.
+var labelColors = map[int]string{1: "#e53935", 2: "#1e88e5", 3: "#43a047"}
+
+// showcaseItems is how many 欄位示範 items are seeded. Items 1 to 3 carry the workbench's fixed
+// values (the screenshots read item 1); the e2e suite writes items 20 and 30 to 38.
+const showcaseItems = 40
+
+// showcaseNames are the workbench ShowcaseItemFactory's names, used in turn.
+var showcaseNames = []string{"霧面馬克杯", "亞麻餐墊", "木柄湯匙", "帆布托特包", "玻璃水瓶", "陶瓷小碟", "筆記本", "黃銅書籤", "棉麻抱枕", "桌燈", "香氛蠟燭", "竹製砧板"}
+
+// showcaseFixed are the values DatabaseSeeder::seedShowcaseItems writes on Grid 示範 items 1 to 3:
+// the telephones, the small fields and the structural fields.
+var showcaseFixed = []map[string]any{
+	{
+		"contact_tel": "02-2345-6789#123",
+		"server_ip":   "192.168.10.21", "discount_rate": "12.50", "volume": 35, "weight_min": "1.25", "weight_max": "3.50",
+		"icon": "package", "opens_at": "09:00:00", "closes_at": "18:30:00", "reminder_at": "08:45:00",
+		"birth_month": 3, "founded_year": 1998, "timezone": "Asia/Taipei",
+		"specs":           `{"材質":"陶瓷","容量":"350 毫升","產地":"台灣"}`,
+		"selling_points":  `["霧面釉不留指紋","可微波、可洗碗機","附贈木質杯墊"]`,
+		"shipping_method": "home", "delivery_slot": "afternoon",
+		"badges": `["hot","gift"]`, "brand": "霧島生活", "internal_code": "K-0301", "warranty_months": 12,
+	},
+	{
+		"contact_tel": "(04)2345-6789",
+		"server_ip":   "2001:db8::8a2e:370:7334", "discount_rate": "5.00", "volume": 70, "weight_min": "0.50", "weight_max": "0.50",
+		"icon": "lamp", "opens_at": "22:00:00", "closes_at": "06:00:00", "reminder_at": "21:30:00",
+		"birth_month": 11, "founded_year": 2005, "timezone": "Europe/Berlin",
+		"specs":           `{"材質":"亞麻","尺寸":"45 × 30 公分"}`,
+		"selling_points":  `["天然纖維","耐洗不縮水"]`,
+		"shipping_method": "store", "store_chain": "family",
+		"badges": `["eco"]`, "brand": "織田布行",
+	},
+	{
+		"contact_tel": "+886 2 8765 4321",
+		"server_ip":   "10.0.0.5", "discount_rate": "0.00", "volume": 0, "weight_min": "10.00", "weight_max": "25.75",
+		"icon": "coffee", "opens_at": "07:30:00", "closes_at": "15:00:00", "reminder_at": "07:00:00",
+		"birth_month": 12, "founded_year": 2020, "timezone": "America/New_York",
+		"specs": `{}`, "selling_points": `[]`,
+		"shipping_method": "pickup", "pickup_note": "週末下午到店",
+		"badges": `[]`,
+	},
+}
+
+// showcaseColumns are the columns showcaseFixed may set, in insert order.
+var showcaseColumns = []string{
+	"contact_tel", "server_ip", "discount_rate", "volume", "weight_min", "weight_max", "icon", "opens_at",
+	"closes_at", "reminder_at", "birth_month", "founded_year", "timezone", "specs", "selling_points",
+	"shipping_method", "delivery_slot", "store_chain", "pickup_note", "badges", "brand", "internal_code",
+	"warranty_months",
+}
+
+// seedCatalog creates the demo tables and fills each empty one with the demo rows, so a kept
+// database (-db) is not seeded twice. A database kept from before G4a lacks columns of the 商品
+// form and the 欄位示範 table: delete it and let the demo create it again.
 func seedCatalog(ctx context.Context, db *sql.DB) error {
 	for _, stmt := range catalogSchema {
 		if _, err := db.ExecContext(ctx, stmt); err != nil {
@@ -209,19 +305,55 @@ func seedCatalog(ctx context.Context, db *sql.DB) error {
 			if i == 3 || i == 5 {
 				total, remaining, sold, erpAt = 100, 100-i, i, at
 			}
+			var labelColor any
+			if c, ok := labelColors[i]; ok {
+				labelColor = c
+			}
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO products (identifier, name, price, stock, barcode, is_published, is_bundle, category_id,
-					is_preorder, preorder_ships_at, preorder_note, per_order_limit, total_limit, remaining_limit,
-					sold_count, erp_updated_at, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				fmt.Sprintf("DEMO-%03d", i), fmt.Sprintf("示範商品 %03d", i), 50+i*15, 100-i,
+				`INSERT INTO products (identifier, name, label_color, price, stock, barcode, is_published, is_bundle,
+					category_id, is_preorder, preorder_ships_at, preorder_note, per_order_limit, total_limit,
+					remaining_limit, sold_count, erp_updated_at, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				fmt.Sprintf("DEMO-%03d", i), fmt.Sprintf("示範商品 %03d", i), labelColor, 50+i*15, 100-i,
 				fmt.Sprintf("471000%07d", i), i%4 != 0, i == demoProducts, category,
 				i%10 == 0, shipsAt, preorderNote, perOrder, total, remaining, sold, erpAt, at, at); err != nil {
 				return fmt.Errorf("seed product %d: %w", i, err)
 			}
 		}
 	}
+
+	if empty, err := isEmpty(ctx, tx, "showcase_items"); err != nil {
+		return err
+	} else if empty {
+		if err := seedShowcase(ctx, tx); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+// seedShowcase writes the 欄位示範 items: a name, a SKU-nnnnn and a contact e-mail each (one a day
+// up to 2026-10-27), and the fixed field values on items 1 to 3.
+func seedShowcase(ctx context.Context, tx *sql.Tx) error {
+	last := time.Date(2026, 10, 27, 18, 0, 0, 0, time.UTC)
+	for i := 1; i <= showcaseItems; i++ {
+		at := last.AddDate(0, 0, i-showcaseItems).Format(time.DateTime)
+		cols := []string{"name", "sku", "contact_email", "created_at", "updated_at"}
+		args := []any{showcaseNames[(i-1)%len(showcaseNames)], fmt.Sprintf("SKU-%05d", 10000+i*137), "shop@example.test", at, at}
+		if i <= len(showcaseFixed) {
+			for _, c := range showcaseColumns {
+				if v, ok := showcaseFixed[i-1][c]; ok {
+					cols, args = append(cols, c), append(args, v)
+				}
+			}
+		}
+		// The column names are the constants above, never input.
+		stmt := "INSERT INTO showcase_items (" + strings.Join(cols, ", ") + ") VALUES (?" + strings.Repeat(", ?", len(cols)-1) + ")"
+		if _, err := tx.ExecContext(ctx, stmt, args...); err != nil {
+			return fmt.Errorf("seed showcase item %d: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // isEmpty reports whether table (a constant name) has no rows.

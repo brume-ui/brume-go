@@ -4,8 +4,8 @@
 //	go run . -demo                       # fixed demo secret, fresh database
 //	BRUME_SECRET=... go run . -db app.db # your own secret and database file
 //
-// Uploaded 商品 covers are stored in an uploads directory next to the database and served at
-// /uploads/.
+// Uploaded 商品 and 欄位示範 images and files are stored in an uploads directory next to the
+// database and served at /uploads/.
 package main
 
 import (
@@ -156,12 +156,14 @@ func newAdmin(secret []byte, db *sql.DB, storage upload.Storage) (*brume.Admin, 
 
 	admin.Resource("/orders", "訂單", orderResource{db: db}, brume.PermissionKey("orders"))
 	admin.Resource("/products", "商品", productResource{db: db}, brume.PermissionKey("products"))
+	admin.Resource("/field-showcase", "欄位示範", showcaseResource{db: db}, brume.PermissionKey("field-showcase"))
 
 	admin.Menu(
 		brume.MenuItem{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"},
 		brume.MenuItem{Title: "資料", Icon: "database", Children: []brume.MenuItem{
 			{Title: "訂單", Icon: "receipt", URL: "/orders"},
 			{Title: "商品", Icon: "package", URL: "/products"},
+			{Title: "欄位示範", Icon: "list-checks", URL: "/field-showcase"},
 		}},
 		brume.MenuItem{Title: "示範頁", Icon: "sparkles", Children: []brume.MenuItem{
 			{Title: "Hello", Icon: "hand", URL: "/hello"},

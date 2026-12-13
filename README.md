@@ -417,7 +417,8 @@ three sections or more than 16 fields, a modal otherwise.
 `Min`, `Max`, `Pattern`, `Unique`, `Rules`), `ReadOnly`/`ReadOnlyWhen`, and remote selects
 (`Select(...).Remote(src, nil)` over a `source.OptionSource`, with `Depth` for trees). Field,
 column, option and search names are Go strings you write; none comes from the request, and only
-declared, editable, shown fields are written.
+declared, editable, shown fields are written. The G4a fields and form nodes are in
+[More fields](#more-fields).
 
 **Hooks**: `Submitted` (before validation), `Saving` (after validation, before the write; it may
 change the record and the values, which are validated again), `Saved` (after the write), and
@@ -523,6 +524,178 @@ Behaviour worth knowing:
   return it; don't share one `*source.OptionSource` between uses that configure it differently.
   Declare it where it is used (in `Grid`/`Form`) or make one per use.
 
+### More fields
+
+G4a adds brume-laravel's remaining small and structural fields, `when()` branches, three
+display nodes, upload `extra` sub-forms and per-row edit refusal. The demo's 欄位示範 Resource
+(`cmd/brume-demo/showcase.go`) declares most of them:
+
+```go
+f.Section("其他欄位", func(f *form.Form) {
+	f.Ip("server_ip", "伺服器 IP")
+	f.Rate("discount_rate", "折扣率").Decimals(2).Min(0).Max(100)
+	f.Slider("volume", "音量").Min(0).Max(100).Step(5)
+	f.Range("weight", "重量範圍（kg）", "weight_min", "weight_max").Decimals(2)
+	f.Icon("icon", "圖示")
+	f.TimeRange("business_hours", "營業時間", "opens_at", "closes_at")
+	f.Time("reminder_at", "提醒時間")
+	f.Month("birth_month", "生日月份")
+	f.Year("founded_year", "創立年份")
+	f.Timezone("timezone", "時區")
+	f.ButtonFunc("查看商品列表", func(rec source.Record) string {
+		if rec == nil { // the create page
+			return "/admin/field-showcase"
+		}
+		return "/admin/field-showcase?" + url.Values{"q": {fmt.Sprint(rec["sku"])}}.Encode()
+	})
+})
+f.Section("結構型欄位", func(f *form.Form) {
+	f.KeyValue("specs", "商品規格").KeyLabel("項目").ValueLabel("內容").MaxPairs(20)
+	f.List("selling_points", "賣點").MaxItems(6).MaxLength(40)
+	f.Select("shipping_method", "運送方式").Options(methods...).
+		When("home", func(f *form.Form) { f.Select("delivery_slot", "配送時段").Options(slots...).Required() }).
+		When("store", func(f *form.Form) { f.Select("store_chain", "取貨超商").Options(chains...).Required() })
+	f.Listbox("badges", "商品標章").Options(badges...).MaxSelections(3)
+	f.Autocomplete("brand", "品牌").Suggestions("霧島生活", "森野工房").MaxLength(100)
+})
+f.Section("媒體", func(f *form.Form) {
+	f.MultipleImage("gallery", "相簿").Sortable(true).MaxFiles(6).
+		Extra(func(f *form.Form) { f.URL("link", "連結") })
+})
+```
+
+**Text-like fields**
+
+| Constructor | Value and builders |
+| --- | --- |
+| `Color` | `#rgb` or `#rrggbb`, stored lowercase and in full (`#ABC` is written `#aabbcc`). `Alpha(true)` also takes `#rgba` and `#rrggbbaa`; `Swatches(hex...)` offers up to 24 colours (one with transparency needs `Alpha`). |
+| `Tel` | A Taiwanese telephone, an extension allowed (`02-2345-6789#123`); `Pattern` replaces the check. |
+| `Mobile` | A Taiwanese mobile number, `09` and eight digits; `Pattern` replaces the check. |
+| `Ip` | An IPv4 or IPv6 address; `V4()` or `V6()` takes only one. Checked on the server only. |
+| `Icon` | A lucide icon name in kebab-case, at most 64 characters. An unknown name is kept, unless `Icons(names...)` (at most 200) restricts the choice. |
+| `Autocomplete` | Free text with suggestions: `Suggestions(s...)` (at most 500) or `Remote(src, dependsOn)`. Suggestions never restrict the value. |
+
+**Numbers and times**
+
+| Constructor | Value and builders |
+| --- | --- |
+| `Month` | A select of the months `"1"` to `"12"`, labelled in the page's locale (一月…十二月). |
+| `Year` | `Number(...).Min(1900).Max(2100)`; `Min` and `Max` change the bounds. |
+| `Timezone` | A searchable select of PHP's time-zone identifiers. |
+| `Rate` | A percentage: a decimal string shown with a `%` suffix, no fraction digits by default (`Decimals`, `Min`, `Max`). |
+| `Slider` | A number on the grid min + k×step, 0 to 100 in steps of 1 by default (`Min`, `Max`, `Step`). A value off the grid is refused, never rounded. |
+| `Time` | A 24-hour time; `Seconds(true)` shows and takes seconds. `"HH:mm"` and `"HH:mm:ss"` are both accepted. |
+| `Range` | Two decimal bounds, `{start, end}`, stored in two columns. Each bound is optional, and the end may not be below the start (the error is on `<name>.end`). `Decimals` applies to both. |
+| `TimeRange` | Two times in two columns (`Seconds` as `Time`). The end may be before the start: 22:00–06:00 is an overnight range. |
+
+**Structured fields**
+
+| Constructor | Value and builders |
+| --- | --- |
+| `KeyValue` | An ordered list of `{key, value}` pairs. Keys are trimmed and must be unique and non-empty; a row with neither is dropped. `KeyLabel`, `ValueLabel` and `MaxPairs(n)` (1 to 200; 200 by default). |
+| `List` | An ordered list of strings; blank items are dropped and duplicates are kept. `MinItems`, `MaxItems` (at most 500), `MaxLength` per item (255 by default) and `Sortable(bool)` (on by default). |
+| `Listbox` | A multiple select shown as two lists (available and chosen), static `Options` only, and `MaxSelections(n)`. |
+
+**Stored shapes.** Month is written as an int (`7`) and read back as the option's string
+(`"7"`). Rate and range bounds are canonical decimal strings with the declared fraction digits
+(`1.5` with `Decimals(2)` is `"1.50"`). Times are written `"HH:mm:ss"` and read back `"HH:mm"`
+without `Seconds`, unless that would lose something: a stored `"09:05:30"` stays as it is. A
+key-value field is written as one JSON **object** string with the keys in submitted order
+(`"{}"` when empty), so a key such as `1`, `0`, `__proto__` or `a.b` stays a key. A list is
+written as a JSON array string, a listbox as a multiple select is (a JSON array string). Range
+and time range write their two columns. Blank `Ip` and `Icon` values are written as null.
+
+**`when()` branches.** `When(value, fn)` on a `Select`, `Radio` or `Switch` declares fields that
+are shown, validated and written only while that field's value equals `value`;
+`WhenOp(op, value, fn)` takes `"="`, `"!="`, `"in"` or `"notIn"` (a slice for the last two). The
+branch's fields are declared in the same scope as the source field, wrapped in one group node.
+A value must be one of the source's options when it has static options.
+
+**`EnableWhen(cond)`** keeps a field editable only while `cond` holds. While it does not, the
+field is disabled: its submitted value is ignored, it is not validated and its stored value is
+kept.
+
+**`ExcludeSelectedIn(paths...)`** refuses a choice that one of the fields at `paths` has chosen
+too (a `distinct` failure on this field). It is not a condition: both fields stay active. Choice
+fields only (select, multiple select, tags, radio, checkbox).
+
+**Inactive fields are never written.** A field in a `when()` branch that is not taken, or whose
+`EnableWhen` is false, keeps its stored value whatever is sent for it, and its rules are not
+checked, so a `Required` field in a hidden branch does not block the save.
+
+**Conditions read the submitted values.** `ShowWhen`, `When` and `EnableWhen` are evaluated on
+the values sent for editable fields (a field that is not sent counts as null), and on the
+stored values only for read-only or disabled fields, as brume-laravel's `FormValidator` does. A
+condition whose source value is itself invalid fails open: the branches stay active, so their
+required fields report too. `ExcludeSelectedIn` compares the submitted values in the same way.
+
+**Display nodes.** None of them has a value; none may be in a `Row` or `Columns`.
+
+- `Block(title, fn)` groups nodes without a box, under `title` when it is not empty.
+- `HTML(html, label)` and `HTMLFunc(func(rec) string, label)` show markup. **The html is sent as
+  declared, never sanitised by Brume** (brume-laravel does not sanitise it either): the
+  renderer's whitelist is what keeps scripts out. Never build it from user data without escaping
+  it yourself.
+- `Button(label, href)` and `ButtonFunc(label, func(rec) string)` are links styled as buttons, with
+  `NewTab()` and `Secondary()`. The href must be an absolute `http(s)` URL or a path starting with
+  a single `/` (no `mailto:`, `javascript:` or `//host`). A literal `Button` href is checked when
+  it is declared and panics; a `ButtonFunc` URL that fails the check is logged and that button is
+  left out of the page.
+- `f.WithoutSubmit()` renders a form with no save button, no after-save choice and no
+  Ctrl+Enter, for a page the user may only view (mark its fields `ReadOnly` too).
+
+**Upload `extra`.** `Extra(fn)` on an `Image`, `File`, `MultipleImage` or `MultipleFile` declares
+a small form of plain fields per file. Each file's value becomes `{path, url, extra}`; the
+submitted `extra` is validated on save, with errors under `gallery.0.extra.link` (`cover.extra.link`
+for a single file), and stored with the file: the column holds a JSON array of `{path, extra}`
+objects (one object for a single file). Without `Extra` the G3 shapes stay. An `extra` that is
+not an object, or an `extra` sent for a field that declares none, is a 422; a key no child
+declares is dropped. `Sortable(bool)` lets the user reorder a multiple upload's files.
+
+**Per-row edit refusal.** A Resource may implement
+`EditableRows(r *http.Request) func(rec source.Record) bool`, as brume-laravel's
+`Resource::editableRows`. A nil func means every row. A refused row has no edit link in the
+list, and its edit page, record form-options, save and record upload answer 403. Delete, row
+actions, editable cells and create do not consult it. A `Form` that returns `brume.ErrForbidden`
+still refuses delete too.
+
+```go
+// Only drafts may be edited.
+func (o orders) EditableRows(*http.Request) func(rec source.Record) bool {
+	return func(rec source.Record) bool { return rec["status"] == "draft" }
+}
+```
+
+Behaviour worth knowing (rulings G4-R1 to G4-R8 and the differences from brume-laravel):
+
+- **Month and year are constructors, not types** (G4-R1). `Month` is a `select` and `Year` a
+  `number` on the wire, as in Laravel; month stores an int.
+- **The time zones are embedded** (G4-R2): `form/timezones.go` is PHP 8.5.4's
+  `DateTimeZone::listIdentifiers()` (tzdb 2025.3, 419 identifiers), not the host's tzdb. The file
+  says how to regenerate it:
+  `php -r 'foreach (DateTimeZone::listIdentifiers() as $id) echo "\t\"$id\",\n";'`.
+- **Numbers compare as numbers** (G4-R3). `Min`, `Max` and `Step` take Go numbers; PHP's `25.0`
+  and Go's `25` are the same value on the wire.
+- **Input is trimmed** (G4-R4), on top of which each field canonicalises its value: colours are
+  lowercased and expanded, times get `:00`, blank IPs and icons become null, key-value and list
+  values are normalised. Mobile and autocomplete values are trimmed too (Laravel skips them, but
+  its default middleware trims them anyway). Action-form handlers get the same canonical values.
+- **IP checks copy PHP's `filter_var`** (G4-R5): leading-zero octets (`010.0.0.1`), zone ids
+  (`fe80::1%eth0`), brackets, ports (`10.0.0.1:80`) and prefixes (`10.0.0.0/8`) are refused;
+  `::ffff:1.2.3.4` is accepted.
+- **Stored shapes** (G4-R6): as above. Laravel relies on Eloquent casts for them.
+- **`EditableRows` gates only the edit form endpoints** (G4-R7), as in Laravel.
+- **Empty condition groups are sent** (G4-R8): `ShowWhen(form.All())` sends
+  `{"op":"all","conditions":[]}`, as Laravel does (G3 left the key out).
+- **`in` is strict**, as in laravel/framework 13: `"07"` is not the option `"7"`.
+- **`Rate(...).Step(n)` panics.** Laravel accepts it but sends a `step` key the schema forbids
+  and checks nothing; Go sends what the schema allows, so there is nothing to send.
+- **`Autocomplete` needs a label** (and so do `Range` and `TimeRange`); an empty one panics.
+- **A literal `Button` href is checked at declaration**, not when the page renders.
+- **Upload `extra` storage keeps only declared children.** Laravel keeps a stored key whose child
+  declaration was removed; Go drops it on the next save. Go also refuses (422) an `extra` sent for
+  an upload without `Extra`, which Laravel ignores.
+
 ### File type checks
 
 An upload's type is sniffed from its bytes, never taken from its name or the browser's
@@ -555,7 +728,7 @@ separate module, so its dependencies (chi, SQLite, bcrypt) stay out of this modu
 keeps the database; otherwise each run starts fresh in a temporary directory. The disabled account
 `blocked` / `blocked-password` shows the refused-login path.
 
-The 資料 menu group has two Resources on the demo's SQLite, with the rows brume-laravel's
+The 資料 menu group has three Resources on the demo's SQLite, with the rows brume-laravel's
 workbench seeds:
 
 - 訂單 (`orders.go`): 60 orders; filters (客戶 is a remote select), a scope and a selector, inline
@@ -564,17 +737,25 @@ workbench seeds:
   `BR-<date>-<ULID>` number in a `Saving` hook.
 - 商品 (`products.go`): 30 of the workbench's 64 products, DEMO-030 being the bundle and DEMO-003
   and DEMO-005 synced from the ERP (their basic data is read-only); a 上架 switch, the 分類
-  filter and batch actions. The page form has sections 基本資料, 圖片 (a cover image), 預購
-  (shown when 預購商品 is on), 銷售與限購 (a remote 分類 select in tree order; a `Saving` hook
-  refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容. Its rich text, colour,
-  gallery, FAQ and bundle-component fields are later features.
+  filter and batch actions. The page form has sections 基本資料 (with a 標籤顏色 colour and its
+  swatches), 商品介紹 (an `html` note), 圖片 (a cover image and a 相簿 gallery with a 連結 per
+  image), 預購 (shown when 預購商品 is on), 銷售與限購 (a remote 分類 select in tree order; a
+  `Saving` hook refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容. Its rich
+  text, FAQ and bundle-component fields are later features.
+- 欄位示範 (`showcase.go`): 40 items with the G4a fields, in the section titles of the workbench's
+  Grid 示範 form: 基本資料 (with the id), 媒體 (cover, a gallery with a 連結 per image, documents),
+  其他欄位 (ip, rate, slider, range, icon, time range, time, month, year, time zone and a
+  查看商品列表 button), 結構型欄位 (key-value, list, the 運送方式 select with three `When`
+  branches, listbox, autocomplete and a collapsed 進階設定 fieldset) and 其他 (e-mail, mobile,
+  telephone and an alpha colour). Items 1 to 3 hold the workbench's fixed values.
 
 The 本月 scope means the month of the newest order, so the seeded data never leaves it empty.
-Uploaded covers are stored in `uploads/` next to the database and served at `/uploads/`; a
-ticker runs `CleanUploads` every hour.
+Uploaded images and files are stored in `uploads/` next to the database and served at
+`/uploads/`; a ticker runs `CleanUploads` every hour.
 
-A database kept with `-db` from before G3 lacks the 商品 form's columns: delete the file and
-let the demo create it again.
+A database kept with `-db` from before G4a lacks the 商品 form's new columns and the 欄位示範
+table: delete the file and let the demo create it again. The demo creates missing tables but never
+adds columns to a kept one.
 
 The Playwright suite in `e2e/` builds and starts the demo itself:
 
@@ -621,24 +802,24 @@ workflow's `update-snapshots` dispatch.
 - **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in
   lasts as long as the session.
 
-## Not in G3 yet
+## Not built yet
 
-G3 adds forms, `Resource`, quick create, action forms, remote options and uploads to G2's grids
-and G1's foundation (shell, menu, sign-in, permissions, dashboards and error pages). Not built
-yet (each is a later batch, on request); there is no declaration for any of these in the Go API:
+G4a adds the remaining small and structural fields, `when()` branches, `enableWhen`,
+`excludeSelectedIn`, the `block`, `html` and `button` nodes, upload `extra` sub-forms and
+per-row edit refusal to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in,
+permissions, dashboards and error pages). Not built yet (each is a later batch, on request);
+there is no declaration for any of these in the Go API:
 
-- repeaters, relation pickers and `embeds`;
-- rich text, markdown, map, color and the remaining field types;
-- `html`, `block`, `button` and `widget` form nodes;
-- the `when()` cascade (use `ShowWhen`) and `enableWhen`;
-- steps forms and drafts;
-- captcha;
-- `selectTable` filters and pickers;
-- upload `extra` sub-forms;
-- per-row edit refusal (`editableRows`);
-- Show/view pages;
-- the operation log;
-- tree parents in the URL (`?_brume_parent`).
+- G4b: rich text, markdown (and its editor images), map and geocode, captcha;
+- G5: repeaters, relation pickers, `embeds`, tree fields and tree parents (`?_brume_parent`);
+- G6: form `widget()` nodes, `selectTable` grid filters, the extra grid editors, widgets and
+  custom widget pages, metrics;
+- G7: steps forms and drafts;
+- G8: custom (`component()`) fields, a GORM source, the code generator and the custom React mode.
+
+Not planned: Show/view pages (`after('view')`, `viewUrl`), and the built-in admin tables
+(users, roles, the `permissions` field, the database menu and the operation log); Brume asks the
+host's `Auth` and `Authorizer` instead.
 
 Also not built yet, from G2's list:
 
@@ -646,7 +827,7 @@ Also not built yet, from G2's list:
 - Toolbar widgets and row tools.
 - Column groups and combined headers; filters in column headers.
 - Callback filters (`where`, `whereBetween`); `day`, `month`, `year`, `findInSet` and `json` filters.
-- Checkbox, tags, switch-group and custom inline editors.
+- Checkbox, tags, switch-group and custom inline editors (G6).
 - Remember-me logins.
 
 ## Licence

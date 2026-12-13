@@ -14,8 +14,11 @@ import (
 	"github.com/brume-ui/brume-go/source/sqlsource"
 )
 
+// labelSwatches are the 標籤顏色 swatches of the workbench 商品 form.
+var labelSwatches = []string{"#e53935", "#fb8c00", "#fdd835", "#43a047", "#00897b", "#1e88e5", "#8e24aa", "#546e7a"}
+
 // productResource is 商品: brume-laravel's workbench ProductController, its list and the parts
-// of its page form G3 has (no rich text, colour, gallery, repeater or bundle components).
+// of its page form brume-go has (no rich text, FAQ repeater or bundle components).
 type productResource struct{ db *sql.DB }
 
 func (p productResource) Source(*http.Request) source.DataSource {
@@ -92,10 +95,17 @@ func (p productResource) Form(_ *http.Request, f *form.Form) error {
 		f.Number("stock", "庫存").Min(0).Required().Default(0).ReadOnlyWhen(erpLocked)
 		f.Text("barcode", "條碼").MaxLength(50)
 		f.Switch("is_published", "上架").Default(false)
+		f.Color("label_color", "標籤顏色").Swatches(labelSwatches...)
 		f.Display("erp_updated_at", "ERP 同步時間").Value(func(rec source.Record) any { return minutesOrNil(rec["erp_updated_at"]) })
+	})
+	// The rich-text 商品說明 and the FAQ repeater of the workbench section are later features.
+	f.Section("商品介紹", func(f *form.Form) {
+		f.HTML(`<p>撰寫商品說明前，請先參考<a href="/admin/product-categories">商品分類</a>的命名規則；圖片與標題請維持與其他商品一致。</p>`, "")
 	})
 	f.Section("圖片", func(f *form.Form) {
 		f.Image("cover", "封面圖")
+		f.MultipleImage("gallery", "相簿").Sortable(true).MaxFiles(8).
+			Extra(func(f *form.Form) { f.URL("link", "連結") })
 	})
 	f.Section("預購", func(f *form.Form) {
 		f.Switch("is_preorder", "預購商品").Default(false)
