@@ -405,6 +405,8 @@ func (f *Form) CheckEligibility(ctx context.Context, env Env, clean map[string]a
 	if err != nil {
 		return err
 	}
+	// RelationPlanner judges activity on its own view: a controller not taken reads as stored.
+	vd.planner = true
 	for _, fld := range r.fields {
 		if fld.remote == nil || fld.typ == "tags" || fld.typ == "autocomplete" {
 			continue

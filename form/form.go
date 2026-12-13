@@ -253,7 +253,8 @@ func (f *Form) cascade(source *Field, cond Condition, fn func(*Form)) {
 
 // addCascade puts a when() branch in front of the branches n sits in: on every field below n,
 // however deep, and on every group node, so a group names the same condition as its fields.
-// Other nodes (html, button, block...) carry no condition of their own (FormNode::cascade).
+// html, button and block are layoutNodes too: the recursion below reaches the fields a block
+// holds, and none of them carries a condition of its own (FormNode::cascade).
 func addCascade(n node, source *Field, cond Condition) {
 	c := cascade{source, cond}
 	if fld, ok := n.(*Field); ok {
@@ -262,6 +263,7 @@ func addCascade(n node, source *Field, cond Condition) {
 	}
 	l, ok := n.(*layoutNode)
 	if !ok {
+		// Only a node kind that is neither a Field nor a layoutNode gets here; none exists yet.
 		return
 	}
 	if l.kind == "group" {

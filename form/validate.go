@@ -135,6 +135,9 @@ type validation struct {
 	active      map[*Field]bool
 	evaluated   map[*Field]any
 	errs        *errorList
+	// planner makes conditions read value (RelationPlanner's view) instead of evaluation
+	// (FormValidator's): CheckEligibility sets it.
+	planner bool
 }
 
 // ruleSet is the rules of one error key.
@@ -577,16 +580,14 @@ func selectionIDs(v any) []any {
 	return []any{v}
 }
 
-// findInvalidControllers marks the condition controllers whose own rules refuse their submitted
-// value: a condition reading one holds (fail-open).
+// findInvalidControllers marks the editable condition controllers whose own rules refuse their
+// submitted value, an absent one included (a required controller not sent): a condition reading
+// one holds (fail-open).
 func (vd *validation) findInvalidControllers() error {
 	vd.invalid = map[string]bool{}
 	for path := range vd.controllers {
 		fld := vd.byPath[path]
 		if fld == nil || !fld.isEditable(vd.rec) {
-			continue
-		}
-		if _, present := lookup(vd.values, path); !present {
 			continue
 		}
 		msgs, err := vd.check(ruleSet{path, fld, vd.serverRules(fld, false), true}, false)
@@ -617,8 +618,8 @@ func (vd *validation) isActive(fld *Field) (bool, error) {
 	return active, nil
 }
 
-// value is what a condition reads for fld: its submitted value when it is editable, active and
-// submitted, else its stored value (its default on create).
+// value is RelationPlanner::value, what its conditions read for fld: its submitted value when it
+// is editable, active and submitted, else its stored value (its default on create).
 func (vd *validation) value(fld *Field) (any, error) {
 	if v, ok := vd.evaluated[fld]; ok {
 		return v, nil
@@ -637,13 +638,18 @@ func (vd *validation) value(fld *Field) (any, error) {
 	return v, nil
 }
 
-// holds evaluates c (Conditions::evaluate). It holds when any controller it reads has a value of
-// the wrong shape for its type or refuses its own rules.
+// holds evaluates c (Conditions::evaluate) on the evaluation (FormValidator), or on value when
+// vd.planner (RelationPlanner). It holds when any controller it reads has a value of the wrong
+// shape for its type or refuses its own rules.
 func (vd *validation) holds(c Condition) (bool, error) {
+	read := vd.evaluation
+	if vd.planner {
+		read = vd.value
+	}
 	values := map[string]any{}
 	for _, p := range c.paths() {
 		fld := vd.byPath[p]
-		v, err := vd.value(fld)
+		v, err := read(fld)
 		if err != nil {
 			return false, err
 		}

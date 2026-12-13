@@ -342,9 +342,10 @@ func TestShowWhenFailOpen(t *testing.T) {
 	wantErrors(t, verr, map[string][]string{"kind": {"The Kind field must be a string.", "The selected Kind is invalid."}, "tax": taxRequired})
 	_, verr = validate(t, build(nil), en(), `{"kind":"nope"}`)
 	wantErrors(t, verr, map[string][]string{"kind": {"The selected Kind is invalid."}, "tax": taxRequired})
-	// An absent controller counts with its stored value (its default on create).
+	// An editable controller that is not submitted counts as null, whatever is stored
+	// (FormValidator's $evaluation).
 	_, verr = validate(t, build(source.Record{"id": 1, "kind": "company"}), en(), `{}`)
-	wantErrors(t, verr, map[string][]string{"tax": taxRequired})
+	wantErrors(t, verr, nil)
 	_, verr = validate(t, build(nil), en(), `{}`)
 	wantErrors(t, verr, nil)
 
@@ -355,12 +356,15 @@ func TestShowWhenFailOpen(t *testing.T) {
 	_, verr = validate(t, f, en(), `{"kind":"person"}`)
 	wantErrors(t, verr, map[string][]string{"tax": taxRequired})
 
-	// Transitive: an inactive controller contributes its stored value.
+	// Not transitive: an inactive editable controller contributes its submitted value, not its
+	// stored one.
 	f = New("x").ForRecord(source.Record{"id": 1, "a": true, "b": "yes"})
 	f.Switch("a", "")
 	f.Select("b", "").Options(Option{Value: "yes", Label: "Y"}, Option{Value: "no", Label: "N"}).ShowWhen(Eq(Root("a"), true))
 	f.Text("c", "").Required().ShowWhen(Eq(Root("b"), "yes"))
 	_, verr = validate(t, f, en(), `{"a":false,"b":"no"}`)
+	wantErrors(t, verr, nil)
+	_, verr = validate(t, f, en(), `{"a":false,"b":"yes"}`)
 	wantErrors(t, verr, map[string][]string{"c": {"The C field is required."}})
 
 	// A switch controlling a condition must be a real bool.
@@ -383,6 +387,62 @@ func TestShowWhenFailOpen(t *testing.T) {
 	wantErrors(t, verr, map[string][]string{"a": {"The A field is required."}, "b": {"The B field is required."}, "c": {"The C field is required."}})
 	_, verr = validate(t, f, en(), `{"rate":"1.49"}`)
 	wantErrors(t, verr, nil)
+}
+
+// TestConditionsReadEvaluation: showWhen and enableWhen read FormValidator's $evaluation
+// (FormValidator.php l.68-112): an editable controller's submitted value, active or not, null
+// when absent; a non-editable one's stored value. A controller failing its own rules, present or
+// not, still leaves the fields it controls active.
+func TestConditionsReadEvaluation(t *testing.T) {
+	stored := source.Record{"id": int64(1), "kind": "company", "open": true, "lock": "on"}
+	build := func(rec source.Record) *Form {
+		f := New("x").ForRecord(rec)
+		f.Select("kind", "").Options(Option{Value: "person", Label: "P"}, Option{Value: "company", Label: "C"})
+		f.Switch("open", "")
+		f.Text("lock", "").ReadOnly()
+		f.Text("tax", "").Required().ShowWhen(Eq(Root("kind"), "company"))
+		f.Text("memo", "").Required().EnableWhen(Eq(Root("open"), true))
+		f.Text("seal", "").Required().ShowWhen(Eq(Root("lock"), "on"))
+		return f
+	}
+	sealRequired := []string{"The Seal field is required."}
+	cases := []struct {
+		name string
+		rec  source.Record
+		raw  string
+		errs map[string][]string
+	}{
+		// Absent editable controllers are null: tax and memo are inactive although the record
+		// holds company and true; the read-only lock reads its stored "on".
+		{"absent editable is null", stored, `{}`, map[string][]string{"seal": sealRequired}},
+		{"submitted counts", stored, `{"kind":"company","open":true}`, map[string][]string{
+			"tax": {"The Tax field is required."}, "memo": {"The Memo field is required."}, "seal": sealRequired}},
+		// A forged value for a read-only controller is ignored: its stored value decides.
+		{"read-only reads stored", stored, `{"lock":"off","seal":""}`, map[string][]string{"seal": sealRequired}},
+		{"read-only on create is its default", nil, `{"lock":"on"}`, nil},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, verr := validate(t, build(c.rec), en(), c.raw)
+			wantErrors(t, verr, c.errs)
+		})
+	}
+
+	// A required controller that is not submitted fails its own rules, so the field it controls
+	// fails open (Laravel validates every editable controller, present or not).
+	f := New("x")
+	f.Select("kind", "").Required().Options(Option{Value: "person", Label: "P"}, Option{Value: "company", Label: "C"})
+	f.Text("tax", "").Required().ShowWhen(Eq(Root("kind"), "company"))
+	_, verr := validate(t, f, en(), `{}`)
+	wantErrors(t, verr, map[string][]string{"kind": {"The Kind field is required."}, "tax": {"The Tax field is required."}})
+
+	// A controller inside an inactive branch still contributes its submitted value.
+	g := New("x")
+	g.Switch("a", "")
+	g.Switch("b", "").ShowWhen(Eq(Root("a"), true))
+	g.Text("c", "").Required().EnableWhen(Eq(Root("b"), true))
+	_, verr = validate(t, g, en(), `{"a":false,"b":true}`)
+	wantErrors(t, verr, map[string][]string{"c": {"The C field is required."}})
 }
 
 func TestShowWhenEmptyAll(t *testing.T) {
