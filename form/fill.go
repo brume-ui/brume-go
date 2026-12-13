@@ -3,6 +3,7 @@ package form
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"regexp"
 	"strconv"
 	"strings"
@@ -108,25 +109,66 @@ func (fld *Field) fill(out source.Record, v any) error {
 			return err
 		}
 		v = stored
-	case "color", "tel", "ip", "icon":
-		if s, ok := v.(string); ok {
-			v = fld.canonicalText(s)
-		}
-	case "slider":
-		// Slider::canonicalInput: a number as one, a blank string as null.
-		if phpval.Numeric(v) {
-			v = numberValue(v)
-		} else if s, ok := v.(string); ok && phpval.PHPTrim(s) == "" {
-			v = nil
-		}
-	case "time":
-		v = timeStorage(v)
-	case "select":
-		if s, ok := v.(string); ok && fld.variant == "month" {
-			v = monthInput(s)
-		}
+	case "color", "tel", "ip", "icon", "slider", "time", "select":
+		v = fld.canonicalInput(v)
 	}
 	return writeColumn(out, fld.columnName(), v)
+}
+
+// CanonicalInput is clean, the values Validate returned for a flat form, with each field's value
+// in the form it is stored (Field::canonicalInput): what an action form's handler receives
+// (Action::validateInput). Only color, tel, ip, icon, month, slider, time, range and time range
+// change; every other value is kept as validated. A value not in clean stays absent.
+//
+// Plumbing used by package grid; hosts declare forms through the builder methods only.
+// These may change before v0.2.
+func (f *Form) CanonicalInput(clean map[string]any) map[string]any {
+	out := make(map[string]any, len(clean))
+	for _, fld := range f.root().fields {
+		if v, ok := clean[fld.path()]; ok {
+			out[fld.path()] = fld.canonicalInput(v)
+		}
+	}
+	return out
+}
+
+// canonicalInput is a validated value as stored (the canonicalInput overrides of brume-laravel's
+// fields): a colour, tel, ip or icon as canonicalText says, a month "7" as the int 7, a slider as
+// a number (a blank string as null), a time "HH:mm" as "HH:mm:00", and each bound a range or time
+// range holds as storedBound writes it. Any other value is returned as is.
+func (fld *Field) canonicalInput(v any) any {
+	switch fld.typ {
+	case "color", "tel", "ip", "icon":
+		if s, ok := v.(string); ok {
+			return fld.canonicalText(s)
+		}
+	case "slider":
+		if phpval.Numeric(v) {
+			return numberValue(v)
+		}
+		if s, ok := v.(string); ok && phpval.PHPTrim(s) == "" {
+			return nil
+		}
+	case "time":
+		return timeStorage(v)
+	case "select":
+		if s, ok := v.(string); ok && fld.variant == "month" {
+			return monthInput(s)
+		}
+	case "range", "timeRange":
+		bounds, ok := v.(map[string]any)
+		if !ok {
+			return v
+		}
+		out := maps.Clone(bounds)
+		for _, b := range []string{"start", "end"} {
+			if bv, ok := bounds[b]; ok {
+				out[b] = fld.storedBound(bv)
+			}
+		}
+		return out
+	}
+	return v
 }
 
 // timeStorage is a time as stored (Time::storage): "HH:mm" gets ":00", a blank string is null.

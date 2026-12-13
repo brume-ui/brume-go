@@ -213,6 +213,30 @@ func TestActionInputErrorsUnprefixed(t *testing.T) {
 		t.Errorf("input %#v, want %#v", called[0].Input, want)
 	}
 
+	// G4a types reach the handler canonical, as their columns would store them
+	// (Field::canonicalInput, Action::validateInput).
+	var shift []*ActionCall
+	g = New("Orders").Source(actionRows())
+	g.RowAction("shift", "排班").Form(func(f *form.Form) {
+		f.Time("at", "時間")
+		f.Color("tint", "顏色")
+		f.Ip("ip", "IP")
+		f.Month("month", "月份")
+		f.Range("band", "區間", "lo", "hi").Decimals(2)
+	}, "排班", "確認").Handle(func(_ context.Context, c *ActionCall) (*Feedback, error) {
+		shift = append(shift, c)
+		return nil, nil
+	})
+	status, body = post(t, g, zhEnv, "shift", map[string]any{"target": "row", "ids": []any{1},
+		"input": map[string]any{"at": "22:00", "tint": "#ABC", "ip": " ", "month": "3", "band": map[string]any{"start": "1.5", "end": "2"}}})
+	if status != 200 || len(shift) != 1 {
+		t.Fatalf("%d %v", status, body)
+	}
+	if want := map[string]any{"at": "22:00:00", "tint": "#aabbcc", "ip": nil, "month": int64(3),
+		"band": map[string]any{"start": "1.50", "end": "2.00"}}; !reflect.DeepEqual(shift[0].Input, want) {
+		t.Errorf("input %#v, want %#v", shift[0].Input, want)
+	}
+
 	// An action without a form ignores input entirely, and its handler gets none.
 	var got *ActionCall
 	g = New("Orders").Source(actionRows())

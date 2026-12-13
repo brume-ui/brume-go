@@ -136,3 +136,35 @@ func TestQuickCreatePlainGrid(t *testing.T) {
 		t.Errorf("plain grid endpoint: %d", w.Code)
 	}
 }
+
+// quickShift's quick create holds G4a types whose stored form differs from what is submitted.
+type quickShift struct{ *ordersResource }
+
+func (q quickShift) Grid(r *http.Request, g *grid.Grid) error {
+	g.QuickCreate(func(f *form.Form) {
+		f.Text("customer", "客戶").Required()
+		f.Time("at", "時間")
+		f.Color("tint", "顏色")
+		f.Month("month", "月份")
+		f.Range("band", "區間", "lo", "hi").Decimals(2)
+	})
+	return q.ordersResource.Grid(r, g)
+}
+
+// Quick create saves through the Resource's save, so its values are stored as a form's are
+// (Field::fill, which applies canonicalInput).
+func TestQuickCreateStoresCanonical(t *testing.T) {
+	src := newMemSource(source.Record{"customer": "Ann"})
+	a := resourceAdmin(t, admin, everything, quickShift{&ordersResource{src: src}})
+	w := withTokenBody(a, "POST", "/admin/orders/_brume/quick-create", saveBody(map[string]any{
+		"customer": "Bob", "at": "22:00", "tint": "#ABC", "month": "3", "band": map[string]any{"start": "1.5", "end": "2"}}), formHdr)
+	if w.Code != 200 {
+		t.Fatalf("%d %v", w.Code, jsonBody(t, w))
+	}
+	rec := src.row(2)
+	for col, want := range map[string]any{"at": "22:00:00", "tint": "#aabbcc", "month": int64(3), "lo": "1.50", "hi": "2.00"} {
+		if rec[col] != want {
+			t.Errorf("%s = %#v, want %#v", col, rec[col], want)
+		}
+	}
+}

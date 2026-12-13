@@ -52,7 +52,9 @@ type Action struct {
 // action, the selection for a batch action, none for a tool). Rows[i] is the row of Keys[i].
 // User is the signed-in user, or nil. Input is the action's Form input as validated: the
 // declared, editable and active fields that were sent, trimmed and blank-to-null, each as sent
-// (a decimal stays the string it was); empty for an action without Form.
+// (a decimal stays the string it was) except where its column would store it otherwise: a
+// colour, tel, ip, icon, month, slider, time, range or time range is canonical (a time "22:00"
+// as "22:00:00", a month "7" as the int 7); empty for an action without Form.
 type ActionCall struct {
 	Target string
 	Keys   []string

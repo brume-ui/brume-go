@@ -255,7 +255,8 @@ func (g *Grid) inTx(ctx context.Context, fn func(ctx context.Context) error) err
 // whatever was sent); with one, input must be a JSON object (absent, null or a list is a 422 on
 // "input"), validated against the form's fields as a save is (form.Validate) with the grid's
 // Source for Unique. A refusal is a *page.ValidationError keyed by field name, without an
-// "input." prefix.
+// "input." prefix. The values the handler gets are canonical, as their columns would store them
+// (form.CanonicalInput): a time "22:00" as "22:00:00", a colour "#ABC" as "#aabbcc".
 func (g *Grid) validateInput(ctx context.Context, env Env, a *Action, req actionRequest) (map[string]any, error) {
 	if a.formFields == nil {
 		return map[string]any{}, nil
@@ -264,7 +265,12 @@ func (g *Grid) validateInput(ctx context.Context, env Env, a *Action, req action
 	if !ok {
 		return nil, page.Invalid("input", "Input must be an object.")
 	}
-	return a.inputForm().Validate(ctx, form.Env{Locale: env.Locale, Can: env.Can, User: env.User, Source: g.src}, input)
+	f := a.inputForm()
+	clean, err := f.Validate(ctx, form.Env{Locale: env.Locale, Can: env.Can, User: env.User, Source: g.src}, input)
+	if err != nil {
+		return nil, err
+	}
+	return f.CanonicalInput(clean), nil
 }
 
 func all[T any](items []T, ok func(T) bool) bool {
