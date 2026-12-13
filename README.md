@@ -843,7 +843,9 @@ func newSanitizer() func(string) string {
 	// Only real YouTube embeds, as brume-laravel's DEFAULT_IFRAME_REGEXP (Go's regexp has no
 	// lookahead, so `videoseries` is not singled out).
 	p.AllowAttrs("src").Matching(regexp.MustCompile(`^(?:https?:)?//(?:www\.)?youtube(?:-nocookie)?\.com/embed/[A-Za-z0-9_-]{11}(?:[?#][^\s"<>]*)?$`)).OnElements("iframe")
-	p.AllowAttrs("allowfullscreen", "frameborder", "title").OnElements("iframe")
+	p.AllowAttrs("allowfullscreen").Matching(regexp.MustCompile(`^(?i:|allowfullscreen|true)$`)).OnElements("iframe")
+	p.AllowAttrs("frameborder").Matching(regexp.MustCompile(`^[01]$`)).OnElements("iframe")
+	p.AllowAttrs("title").OnElements("iframe")
 
 	// CSS-only accordions: checkboxes and radios, and the labels that toggle them.
 	p.AllowAttrs("type").Matching(regexp.MustCompile(`^(?i:checkbox|radio)$`)).OnElements("input")
@@ -956,7 +958,9 @@ func cssURL(v string) bool {
 		return true
 	}
 	colon := strings.IndexByte(u, ':')
-	return colon < 0 || strings.IndexAny(u, "/?#") < colon // no scheme
+	// Relative: no colon, or a / ? # before the first one. Any other scheme is refused.
+	i := strings.IndexAny(u, "/?#")
+	return colon < 0 || (i >= 0 && i < colon)
 }
 
 // reservedNames are HtmlSanitizer::RESERVED_NAMES: values refused for id, input[name] and
@@ -1072,7 +1076,10 @@ needs an id, which a Resource form always has (`brume.<uri>`).
 - **Size**: `MaxSize` (in kilobytes, 10240 by default as for other uploads) and
   `Config.MaxImageDimension` (default 12000) for the width and height. Dimensions are read from the
   file's header (JPEG, PNG and GIF through the standard library, WebP from its RIFF header), so an
-  unreadable header is a 422 `upload_type`, as PHP's `getimagesize` failing is (G4b-R6).
+  unreadable header is a 422 `upload_type`, as PHP's `getimagesize` failing is (G4b-R6). The two
+  readers differ on one case: a PNG whose IHDR CRC is wrong is a 422 `upload_type` in Go (the
+  standard library checks the CRC while decoding the header), while Laravel's `getimagesize`
+  ignores the CRC, measures the size and answers on that.
 - **Directories**: `brume/<form id>/editor` for rich text, `brume/<form id>/markdown` for Markdown,
   or `ImageDirectory("uploads/terms")`: a relative path without `.` or `..` segments (anything
   else panics when the form is declared).
@@ -1309,8 +1316,9 @@ the demo create it again. The demo creates missing tables but never adds columns
 The Playwright suite in `e2e/` builds and starts the demo itself with `-e2e`: map tiles come from the
 demo's own `/admin/_demo/tile/…` route, a fake geocoder answers the address search (with
 throttled, failing and empty queries), and `/admin/_demo/rich-text/…` routes reset and read the
-商品 rich text, so no request leaves the machine. Never run `-e2e` on data you keep: its `_demo`
-routes overwrite it and do not ask anyone to sign in.
+商品 rich text, so no request leaves the machine. Its `_demo` routes overwrite data and do not ask
+anyone to sign in, so the demo refuses `-e2e` without `-demo` or with `-db`: it only runs on a fresh
+temporary database. The write routes take JSON only (415 otherwise).
 
 ```sh
 pnpm --dir e2e install

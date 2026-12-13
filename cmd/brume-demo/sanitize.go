@@ -70,7 +70,9 @@ func newSanitizer() func(string) string {
 	// Only real YouTube embeds, as brume-laravel's DEFAULT_IFRAME_REGEXP (Go's regexp has no
 	// lookahead, so `videoseries` is not singled out).
 	p.AllowAttrs("src").Matching(regexp.MustCompile(`^(?:https?:)?//(?:www\.)?youtube(?:-nocookie)?\.com/embed/[A-Za-z0-9_-]{11}(?:[?#][^\s"<>]*)?$`)).OnElements("iframe")
-	p.AllowAttrs("allowfullscreen", "frameborder", "title").OnElements("iframe")
+	p.AllowAttrs("allowfullscreen").Matching(regexp.MustCompile(`^(?i:|allowfullscreen|true)$`)).OnElements("iframe")
+	p.AllowAttrs("frameborder").Matching(regexp.MustCompile(`^[01]$`)).OnElements("iframe")
+	p.AllowAttrs("title").OnElements("iframe")
 
 	// CSS-only accordions: checkboxes and radios, and the labels that toggle them.
 	p.AllowAttrs("type").Matching(regexp.MustCompile(`^(?i:checkbox|radio)$`)).OnElements("input")
@@ -183,7 +185,9 @@ func cssURL(v string) bool {
 		return true
 	}
 	colon := strings.IndexByte(u, ':')
-	return colon < 0 || strings.IndexAny(u, "/?#") < colon // no scheme
+	// Relative: no colon, or a / ? # before the first one. Any other scheme is refused.
+	i := strings.IndexAny(u, "/?#")
+	return colon < 0 || (i >= 0 && i < colon)
 }
 
 // reservedNames are HtmlSanitizer::RESERVED_NAMES: values refused for id, input[name] and

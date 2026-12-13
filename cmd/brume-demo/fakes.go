@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"mime"
 	"net/http"
 	"strings"
 
@@ -64,7 +65,7 @@ func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) str
 		_, _ = w.Write(tilePNG)
 	})
 
-	r.Post(prefix+"/_demo/rich-text/reset", func(w http.ResponseWriter, r *http.Request) {
+	r.Post(prefix+"/_demo/rich-text/reset", jsonOnly(func(w http.ResponseWriter, r *http.Request) {
 		for i := 1; i <= demoProducts; i++ {
 			description, erpNote := productRichText(i)
 			if _, err := db.ExecContext(r.Context(), `UPDATE products SET description = ?, erp_note = ? WHERE identifier = ?`,
@@ -74,9 +75,9 @@ func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) str
 			}
 		}
 		writeJSON(w, map[string]any{"ok": true})
-	})
+	}))
 
-	r.Post(prefix+"/_demo/rich-text/legacy/{id:[0-9]+}", func(w http.ResponseWriter, r *http.Request) {
+	r.Post(prefix+"/_demo/rich-text/legacy/{id:[0-9]+}", jsonOnly(func(w http.ResponseWriter, r *http.Request) {
 		var body struct {
 			HTML string `json:"html"`
 		}
@@ -94,7 +95,7 @@ func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) str
 			return
 		}
 		writeJSON(w, map[string]any{"ok": true})
-	})
+	}))
 
 	r.Get(prefix+"/_demo/rich-text/raw/{id:[0-9]+}", func(w http.ResponseWriter, r *http.Request) {
 		var description sql.NullString
@@ -124,4 +125,16 @@ func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) str
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)
+}
+
+// jsonOnly refuses a _demo write that is not sent as JSON, so a plain HTML form on another site
+// cannot post to it.
+func jsonOnly(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+			http.Error(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+			return
+		}
+		next(w, r)
+	}
 }

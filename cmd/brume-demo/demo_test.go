@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -109,6 +111,12 @@ func TestSanitizerMirrorsLaravelCSS(t *testing.T) {
 		`<div style="width: calc(1px)">a</div>`,
 		`<div style="top: calc(url(x))">a</div>`,
 		`<div style="color: red\;">a</div>`,
+		`<div style="background-image: url(data:,hello)">a</div>`,
+		`<div style="background-image: url(data:;base64,AAAA)">a</div>`,
+		`<div style="background-image: url(&quot;data:,x&quot;)">a</div>`,
+		`<div style="background-image: url(mailto:a@b.test)">a</div>`,
+		`<div style="background: url(tel:123) no-repeat">a</div>`,
+		`<div style="background-image: url(java\73 cript:x)">a</div>`,
 	}
 	for _, in := range refused {
 		if out := clean(in); out != "<div>a</div>" {
@@ -120,17 +128,36 @@ func TestSanitizerMirrorsLaravelCSS(t *testing.T) {
 func TestSanitizerReservedNamesAndLinks(t *testing.T) {
 	clean := newSanitizer()
 	cases := map[string]string{
-		`<p id="intro">a</p><p id="intro">b</p>`:                              `<p id="intro">a</p><p>b</p>`,
-		`<p id="submit">a</p><p id="CSRF-x">b</p>`:                            `<p>a</p><p>b</p>`,
-		`<input type="checkbox" id="q1" name="__x"><label for="q1">Q</label>`: `<input type="checkbox" id="q1"><label for="q1">Q</label>`,
-		`<label for="password">Q</label>`:                                     `<label>Q</label>`,
-		`<p><a href="javascript:alert(1)">x</a></p>`:                          `<p><a>x</a></p>`,
-		`<a href="/a" target="_blank" rel="noopener">x</a>`:                   `<a href="/a" target="_blank" rel="noopener">x</a>`,
-		`<img src="mailto:a@b.test" alt="m">`:                                 `<img alt="m">`,
+		`<p id="intro">a</p><p id="intro">b</p>`:                                                                 `<p id="intro">a</p><p>b</p>`,
+		`<p id="submit">a</p><p id="CSRF-x">b</p>`:                                                               `<p>a</p><p>b</p>`,
+		`<input type="checkbox" id="q1" name="__x"><label for="q1">Q</label>`:                                    `<input type="checkbox" id="q1"><label for="q1">Q</label>`,
+		`<label for="password">Q</label>`:                                                                        `<label>Q</label>`,
+		`<p><a href="javascript:alert(1)">x</a></p>`:                                                             `<p><a>x</a></p>`,
+		`<a href="/a" target="_blank" rel="noopener">x</a>`:                                                      `<a href="/a" target="_blank" rel="noopener">x</a>`,
+		`<img src="mailto:a@b.test" alt="m">`:                                                                    `<img alt="m">`,
+		`<img src="data:image/png;base64,AAAA" alt="d">`:                                                         `<img alt="d">`,
+		`<iframe src="https://www.youtube.com/embed/abcdefghijk" frameborder="2" allowfullscreen="no"></iframe>`: `<iframe src="https://www.youtube.com/embed/abcdefghijk"></iframe>`,
+		`<iframe src="https://www.youtube.com/embed/abcdefghijk" frameborder="0" allowfullscreen></iframe>`:      `<iframe src="https://www.youtube.com/embed/abcdefghijk" frameborder="0" allowfullscreen=""></iframe>`,
+		`<a href="data:text/html,x">x</a><a href="mailto:a@b.test">m</a>`:                                        `<a>x</a><a href="mailto:a@b.test">m</a>`,
 	}
 	for in, want := range cases {
 		if got := clean(in); got != want {
 			t.Errorf("%s\n got  %s\n want %s", in, got, want)
+		}
+	}
+}
+
+func TestDemoWritesNeedJSON(t *testing.T) {
+	called := false
+	h := jsonOnly(func(http.ResponseWriter, *http.Request) { called = true })
+	for ct, want := range map[string]int{"": 415, "text/plain": 415, "application/x-www-form-urlencoded": 415, "application/json; charset=utf-8": 200} {
+		called = false
+		req := httptest.NewRequest(http.MethodPost, "/admin/_demo/rich-text/reset", strings.NewReader("{}"))
+		req.Header.Set("Content-Type", ct)
+		rec := httptest.NewRecorder()
+		h(rec, req)
+		if rec.Code != want || called != (want == 200) {
+			t.Errorf("Content-Type %q: %d (called %v), want %d", ct, rec.Code, called, want)
 		}
 	}
 }

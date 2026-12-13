@@ -210,7 +210,7 @@ var productCategories = []struct {
 var labelColors = map[int]string{1: "#e53935", 2: "#1e88e5", 3: "#43a047"}
 
 // showcaseItems is how many 欄位示範 items are seeded. Items 1 to 3 carry the workbench's fixed
-// values (the screenshots read item 1); the e2e suite writes items 20 and 30 to 38.
+// values (the screenshots read item 1); the e2e suite writes items 20, 21, 30 to 38, 39 and 40.
 const showcaseItems = 40
 
 // showcaseNames are the workbench ShowcaseItemFactory's names, used in turn.

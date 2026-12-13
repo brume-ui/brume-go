@@ -55,6 +55,10 @@ func run() error {
 	demo := flag.Bool("demo", false, "use the fixed, public demo secret instead of BRUME_SECRET")
 	e2e := flag.Bool("e2e", false, "e2e mode: local map tiles, a fake geocoder and the _demo reset routes (never for real data)")
 	flag.Parse()
+	if *e2e && (!*demo || *dbPath != "") {
+		// The _demo routes overwrite data without a sign-in: only ever on a throwaway database.
+		return errors.New("-e2e needs -demo and no -db: its _demo routes overwrite data without a sign-in, so it only runs on a fresh temporary database")
+	}
 
 	secret := []byte(os.Getenv("BRUME_SECRET"))
 	if *demo {
