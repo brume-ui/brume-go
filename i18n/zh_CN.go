@@ -153,6 +153,9 @@ var zhCN = map[string]string{
 	"form.map_syntax":                 "请输入小数最多 7 位的数字，例如 25.0339",
 	"form.map_lat_range":              "纬度须介于 -90 到 90 之间",
 	"form.map_lng_range":              "经度须介于 -180 到 180 之间",
+	"form.geocode_query":              "请输入 2 到 200 个字符再搜索。",
+	"form.geocode_throttled":          "搜索太频繁，请稍后再试。",
+	"form.geocode_failed":             "目前无法搜索地址，请直接输入坐标。",
 
 	"grid.quick_create": "快速新增",
 }

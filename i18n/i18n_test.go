@@ -209,3 +209,19 @@ func TestG4bMapKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestG4bGeocodeKeys(t *testing.T) {
+	want := map[string][]string{
+		"zh_TW": {"請輸入 2 到 200 個字元再搜尋。", "搜尋太頻繁，請稍後再試。", "目前無法搜尋地址，請直接輸入座標。"},
+		"zh_CN": {"请输入 2 到 200 个字符再搜索。", "搜索太频繁，请稍后再试。", "目前无法搜索地址，请直接输入坐标。"},
+		"en":    {"Enter 2 to 200 characters to search.", "Too many searches. Try again in a moment.", "The address search is unavailable. Enter the coordinates instead."},
+	}
+	keys := []string{"form.geocode_query", "form.geocode_throttled", "form.geocode_failed"}
+	for locale, texts := range want {
+		for i, key := range keys {
+			if got := catalogs[locale][key]; got != texts[i] {
+				t.Errorf("%s %s = %q, want %q", locale, key, got, texts[i])
+			}
+		}
+	}
+}

@@ -16,6 +16,7 @@ import (
 
 	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/form"
+	"github.com/brume-ui/brume-go/geocode"
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/inertia"
@@ -81,6 +82,12 @@ type Config struct {
 	// the google provider needs Map.Google.Key, or its forms answer 500.
 	Map form.MapSettings
 
+	// Geocoder answers the address search of Leaflet map fields (GET <prefix>/_brume/geocode, 30
+	// a minute per user). nil, the default, turns the search off: Brume sends no query to a third
+	// party unless the host opts in, e.g. with &geocode.Nominatim{UserAgent: "Acme admin
+	// (ops@acme.test)"} (ruling G4b-R3).
+	Geocoder geocode.Geocoder
+
 	Authorizer auth.Authorizer // default auth.AllowAll
 	CSPNonce   func(*http.Request) string
 	Logger     *slog.Logger // default slog.Default()
@@ -115,8 +122,10 @@ type Admin struct {
 	uploads    *upload.Uploads
 	// uploadThrottle limits uploads to 60 a minute per user and route.
 	uploadThrottle auth.Throttle
-	sweepMu        sync.Mutex
-	lastSweep      time.Time // the last opportunistic temp-file sweep
+	// geocodeThrottle limits address searches to 30 a minute per user.
+	geocodeThrottle auth.Throttle
+	sweepMu         sync.Mutex
+	lastSweep       time.Time // the last opportunistic temp-file sweep
 
 	mu     sync.RWMutex
 	routes map[string]*route
@@ -155,6 +164,7 @@ const (
 	defaultUploadTTL         = 24 * time.Hour
 	defaultMaxImageDimension = 12000
 	uploadMaxPerMinute       = 60
+	geocodeMaxPerMinute      = 30
 	componentName            = "brume/page"
 )
 
@@ -272,7 +282,8 @@ func New(cfg Config) (*Admin, error) {
 			Storage: cfg.Storage, Temp: upload.Temp{Dir: cfg.UploadTemp}, Tokens: tokens,
 			TTL: cfg.UploadTTL, Logger: cfg.Logger,
 		},
-		uploadThrottle: auth.NewMemoryThrottle(uploadMaxPerMinute, time.Minute),
+		uploadThrottle:  auth.NewMemoryThrottle(uploadMaxPerMinute, time.Minute),
+		geocodeThrottle: auth.NewMemoryThrottle(geocodeMaxPerMinute, time.Minute),
 	}
 	if a.authorizer == nil {
 		a.authorizer = auth.AllowAll
@@ -493,6 +504,10 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 		varyOnForm(w)
 	}
 	if a.authenticate(w, r, rest) {
+		return
+	}
+	if rest == geocodePath && a.cfg.Geocoder != nil {
+		a.serveGeocode(w, r)
 		return
 	}
 	if token, ok := strings.CutPrefix(rest, previewPath); ok {

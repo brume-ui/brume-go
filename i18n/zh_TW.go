@@ -153,6 +153,9 @@ var zhTW = map[string]string{
 	"form.map_syntax":                 "請輸入小數最多 7 位的數字，例如 25.0339",
 	"form.map_lat_range":              "緯度須介於 -90 到 90 之間",
 	"form.map_lng_range":              "經度須介於 -180 到 180 之間",
+	"form.geocode_query":              "請輸入 2 到 200 個字元再搜尋。",
+	"form.geocode_throttled":          "搜尋太頻繁，請稍後再試。",
+	"form.geocode_failed":             "目前無法搜尋地址，請直接輸入座標。",
 
 	"grid.quick_create": "快速新增",
 }

@@ -153,6 +153,9 @@ var en = map[string]string{
 	"form.map_syntax":                 "Enter a decimal number with at most 7 decimal places, such as 25.0339",
 	"form.map_lat_range":              "Latitude must be between -90 and 90",
 	"form.map_lng_range":              "Longitude must be between -180 and 180",
+	"form.geocode_query":              "Enter 2 to 200 characters to search.",
+	"form.geocode_throttled":          "Too many searches. Try again in a moment.",
+	"form.geocode_failed":             "The address search is unavailable. Enter the coordinates instead.",
 
 	"grid.quick_create": "Quick create",
 }

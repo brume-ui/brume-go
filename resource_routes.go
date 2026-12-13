@@ -241,6 +241,7 @@ func (a *Admin) formEnv(r *http.Request, rt *route, src source.DataSource, id st
 		Sanitize:   a.cfg.RichText.Sanitize,
 		HTMLLimits: a.cfg.RichText.Limits,
 		Map:        a.cfg.Map,
+		GeocodeURL: a.geocodeURL(),
 	}
 }
 
