@@ -36,9 +36,12 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	if err := r.useRichText(env); err != nil {
 		return nil, err
 	}
+	if r.captcha != nil && env.CaptchaURL == "" {
+		return nil, errNoCaptcha
+	}
 	edit := mode == "edit"
 
-	nodes, err := nodesSchema(r.nodes, render{locale: env.Locale, rec: rec, edit: edit, optionsURL: env.OptionsURL, logger: env.Logger, mapSettings: env.Map, geocodeURL: env.GeocodeURL})
+	nodes, err := nodesSchema(r.nodes, render{locale: env.Locale, rec: rec, edit: edit, optionsURL: env.OptionsURL, logger: env.Logger, mapSettings: env.Map, geocodeURL: env.GeocodeURL, captchaURL: env.CaptchaURL})
 	if err != nil {
 		return nil, err
 	}

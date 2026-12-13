@@ -42,6 +42,7 @@ type Form struct {
 	branchDepth  int // how many when() branches are being declared
 	noSubmit     bool
 	rich         *richText // the rich text cleaning of this request (useRichText)
+	captcha      *Field    // the captcha (Captcha): in nodes, never in fields, so it is no value
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
@@ -79,6 +80,10 @@ type Env struct {
 	// address search endpoint Leaflet maps call; "" sends no search (ruling G4b-R3).
 	Map        MapSettings
 	GeocodeURL string
+
+	// CaptchaURL is the captcha image route without a config (<prefix>/_brume/captcha), set
+	// only with Config.Captcha; a form with a captcha fails without it (ruling G4b-R5).
+	CaptchaURL string
 }
 
 func (env Env) can(ability string) bool { return env.Can == nil || env.Can(ability) }
@@ -200,6 +205,9 @@ func choice(v string, choices ...string) string {
 func (f *Form) add(fld *Field) *Field {
 	r := f.root()
 	p := fld.path()
+	if r.captcha != nil && (p == CaptchaName || hasPathPrefix(p, CaptchaName)) {
+		panic("brume: Duplicate or conflicting form field path: " + p)
+	}
 	for _, other := range r.fields {
 		q := other.path()
 		if r.branchDepth > 0 && q == p {
@@ -285,8 +293,15 @@ func addCascade(n node, source *Field, cond Condition) {
 	}
 }
 
-// fieldCount is every declared field, display fields included (the presentation and size rules).
-func (f *Form) fieldCount() int { return len(f.root().fields) }
+// fieldCount is every declared field, display fields and the captcha included (the presentation
+// and size rules: Form.php:1223 counts the captcha though fields() leaves it out).
+func (f *Form) fieldCount() int {
+	r := f.root()
+	if r.captcha != nil {
+		return len(r.fields) + 1
+	}
+	return len(r.fields)
+}
 
 // resolvedPresentation is "modal" or "page" (Form::resolvedPresentation).
 func (f *Form) resolvedPresentation() string {

@@ -273,7 +273,11 @@ func sizeKind(rules []ruleSpec) string {
 // message is the text for rule failing on this field: the field's Messages entry or the catalog's
 // validation line, with :attribute (the label) and the rule's parameters filled in.
 func (fld *Field) message(locale, rule, kind string, params map[string]string) string {
-	args := map[string]string{"attribute": fld.label}
+	label := fld.label
+	if fld.typ == "captcha" {
+		label = fld.captchaLabel(locale)
+	}
+	args := map[string]string{"attribute": label}
 	for k, v := range params {
 		args[k] = v
 	}
@@ -353,6 +357,10 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 		fld.assertSliderBounds()
 	}
 	o := newObj()
+	if fld.typ == "captcha" {
+		// Captcha::toSchema: src before every other key.
+		o.set("src", fld.captchaSrc(r.captchaURL))
+	}
 	if fld.remote != nil {
 		remote, err := fld.remoteSchema(optionsURL)
 		if err != nil {
@@ -375,7 +383,11 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 			o.set("rules", rules)
 		}
 	}
-	o.set("type", fld.typ).set("name", fld.name).set("label", fld.label)
+	label := fld.label
+	if fld.typ == "captcha" {
+		label = fld.captchaLabel(locale)
+	}
+	o.set("type", fld.typ).set("name", fld.name).set("label", label)
 	showWhen := fld.effectiveShowWhen()
 	for _, k := range fld.schema.keys {
 		v := fld.schema.vals[k]

@@ -87,6 +87,7 @@ var zhCN = map[string]string{
 	"validation.url":            ":attribute 必须是有效的网址。",
 	"validation.array":          ":attribute 必须是数组。",
 	"validation.string":         ":attribute 必须是字符串。",
+	"validation.captcha":        ":attribute 不正确。",
 	"validation.after_or_equal": ":attribute 必须晚于或等于 :date。",
 	"validation.unique":         ":attribute 已经存在。",
 	"validation.min.string":     ":attribute 至少 :min 個字元。",
@@ -156,6 +157,7 @@ var zhCN = map[string]string{
 	"form.geocode_query":              "请输入 2 到 200 个字符再搜索。",
 	"form.geocode_throttled":          "搜索太频繁，请稍后再试。",
 	"form.geocode_failed":             "目前无法搜索地址，请直接输入坐标。",
+	"form.captcha":                    "验证码",
 
 	"grid.quick_create": "快速新增",
 }

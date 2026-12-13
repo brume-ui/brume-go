@@ -87,6 +87,7 @@ var en = map[string]string{
 	"validation.url":            "The :attribute field must be a valid URL.",
 	"validation.array":          "The :attribute field must be an array.",
 	"validation.string":         "The :attribute field must be a string.",
+	"validation.captcha":        "The :attribute is incorrect.",
 	"validation.after_or_equal": "The :attribute field must be a date after or equal to :date.",
 	"validation.unique":         "The :attribute has already been taken.",
 	"validation.min.string":     "The :attribute field must be at least :min characters.",
@@ -156,6 +157,7 @@ var en = map[string]string{
 	"form.geocode_query":              "Enter 2 to 200 characters to search.",
 	"form.geocode_throttled":          "Too many searches. Try again in a moment.",
 	"form.geocode_failed":             "The address search is unavailable. Enter the coordinates instead.",
+	"form.captcha":                    "Captcha",
 
 	"grid.quick_create": "Quick create",
 }

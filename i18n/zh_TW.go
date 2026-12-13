@@ -87,6 +87,7 @@ var zhTW = map[string]string{
 	"validation.url":            ":attribute 必須是有效的網址。",
 	"validation.array":          ":attribute 必須是陣列。",
 	"validation.string":         ":attribute 必須是字串。",
+	"validation.captcha":        ":attribute 不正確。",
 	"validation.after_or_equal": ":attribute 必須晚於或等於 :date。",
 	"validation.unique":         ":attribute 已經存在。",
 	"validation.min.string":     ":attribute 至少 :min 個字元。",
@@ -156,6 +157,7 @@ var zhTW = map[string]string{
 	"form.geocode_query":              "請輸入 2 到 200 個字元再搜尋。",
 	"form.geocode_throttled":          "搜尋太頻繁，請稍後再試。",
 	"form.geocode_failed":             "目前無法搜尋地址，請直接輸入座標。",
+	"form.captcha":                    "驗證碼",
 
 	"grid.quick_create": "快速新增",
 }

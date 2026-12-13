@@ -88,6 +88,12 @@ type Config struct {
 	// (ops@acme.test)"} (ruling G4b-R3).
 	Geocoder geocode.Geocoder
 
+	// Captcha draws and checks the images of form captchas (Form.Captcha), served at GET
+	// <prefix>/_brume/captcha[/{config}] to signed-in users. nil, the default, answers that
+	// route 404 and makes any form holding a captcha answer 500: a forgotten provider never
+	// silently drops the check (ruling G4b-R5). Verify must consume the challenge (G4b-R4).
+	Captcha CaptchaProvider
+
 	Authorizer auth.Authorizer // default auth.AllowAll
 	CSPNonce   func(*http.Request) string
 	Logger     *slog.Logger // default slog.Default()
@@ -508,6 +514,10 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	}
 	if rest == geocodePath && a.cfg.Geocoder != nil {
 		a.serveGeocode(w, r)
+		return
+	}
+	if isCaptchaPath(rest) {
+		a.serveCaptcha(w, r, rest)
 		return
 	}
 	if token, ok := strings.CutPrefix(rest, previewPath); ok {

@@ -69,6 +69,7 @@ type Field struct {
 	directory              string       // upload
 	extra                  *Form        // upload: the form of each file's extra (Extra), nil without one
 	images                 editorImages // markdown, richText
+	captchaConfig          string       // captcha: CaptchaConfig, "default" by default
 	hash                   func(string) (string, error)
 
 	remote      *source.OptionSource // select, multipleSelect, tags, autocomplete
@@ -161,16 +162,32 @@ func (fld *Field) Placeholder(text string) *Field { fld.schema.set("placeholder"
 func (fld *Field) Default(v any) *Field { fld.def = v; return fld }
 
 // Required refuses a blank value.
-func (fld *Field) Required() *Field { fld.schema.set("required", true); return fld }
+func (fld *Field) Required() *Field {
+	fld.refuseOnCaptcha("A captcha is always required.")
+	fld.schema.set("required", true)
+	return fld
+}
 
 // ReadOnly shows the value but never takes it.
-func (fld *Field) ReadOnly() *Field { fld.readOnly = true; return fld }
+func (fld *Field) ReadOnly() *Field {
+	fld.refuseOnCaptcha("A captcha cannot be read-only.")
+	fld.readOnly = true
+	return fld
+}
 
 // ReadOnlyWhen makes the field read-only for the records fn accepts (nil on create).
-func (fld *Field) ReadOnlyWhen(fn func(source.Record) bool) *Field { fld.readOnlyWhen = fn; return fld }
+func (fld *Field) ReadOnlyWhen(fn func(source.Record) bool) *Field {
+	fld.refuseOnCaptcha("A captcha cannot be read-only.")
+	fld.readOnlyWhen = fn
+	return fld
+}
 
 // Disabled greys the input out; its value is never taken.
-func (fld *Field) Disabled() *Field { fld.schema.set("disabled", true); return fld }
+func (fld *Field) Disabled() *Field {
+	fld.refuseOnCaptcha("A captcha cannot be disabled.")
+	fld.schema.set("disabled", true)
+	return fld
+}
 
 // Span is "auto" or "full" (the field takes the whole row).
 func (fld *Field) Span(span string) *Field {
@@ -476,6 +493,7 @@ func (fld *Field) Value(fn func(source.Record) any) *Field { fld.value = fn; ret
 
 // ShowWhen shows the field (and takes its value) only while c holds.
 func (fld *Field) ShowWhen(c Condition) *Field {
+	fld.refuseOnCaptcha("A captcha is always shown.")
 	fld.showWhen = &c
 	fld.schema.set("showWhen", c)
 	return fld
@@ -485,6 +503,7 @@ func (fld *Field) ShowWhen(c Condition) *Field {
 // disabled: its submitted value is ignored, it is not validated and its stored value is kept. The
 // condition is sent as declared, never combined with a section or when() branch.
 func (fld *Field) EnableWhen(c Condition) *Field {
+	fld.refuseOnCaptcha("A captcha is always enabled.")
 	fld.enableWhen = &c
 	fld.schema.set("enableWhen", c)
 	return fld

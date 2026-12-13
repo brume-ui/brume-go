@@ -47,7 +47,7 @@ func quickForm(rt *route, fields func(f *form.Form)) formBuilder {
 
 // saveResource answers a save (POST <uri>, or PUT <uri>/{id} for the record id, already found)
 // of the form build declares: brume-laravel's Resource::persist and FormSaver::save, minus
-// captcha and the operation log. The form is declared, values must be a JSON object (422), then
+// the operation log. The form is declared, values must be a JSON object (422), then
 // persist runs in one transaction. A 200 FormSubmitResponse is written after the commit. Quick
 // create runs it too, with build its quickForm.
 func (a *Admin) saveResource(w http.ResponseWriter, r *http.Request, rt *route, src source.DataSource, id string, rec source.Record, build formBuilder) {
@@ -99,18 +99,21 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 //
 //  1. on edit, Find re-reads the record with ctx (inside the transaction, so it is locked);
 //  2. the form is declared again for that fresh record;
-//  3. Submitted gets the normalized raw values (a Feedback cancels);
-//  4. ValidateSave (a refusal is the 422): the values judged on RelationPlanner's view, then the
+//  3. the captcha, when the form has one, is checked and its answer dropped from the values
+//     (checkCaptcha: the session's brume.captcha is pulled and consumed, pass or fail; a failure
+//     is a 422 on __captcha__ alone, before any other validation);
+//  4. Submitted gets the normalized raw values (a Feedback cancels);
+//  5. ValidateSave (a refusal is the 422): the values judged on RelationPlanner's view, then the
 //     remote selects' eligibility;
-//  5. Saving gets the record (a new, empty one on create) and the clean values, and may change
+//  6. Saving gets the record (a new, empty one on create) and the clean values, and may change
 //     both (a Feedback cancels; changing the record's key is a 422);
-//  6. ValidateSave again, on the values Saving left;
-//  7. the uploads are archived (form.Archive: tokens claimed, files stored; the clean-up runs
+//  7. ValidateSave again, on the values Saving left;
+//  8. the uploads are archived (form.Archive: tokens claimed, files stored; the clean-up runs
 //     after the commit or the rollback);
-//  8. Create or Update writes Fill's columns over what Saving changed on the record (an update
+//  9. Create or Update writes Fill's columns over what Saving changed on the record (an update
 //     that changes nothing writes nothing);
-//  9. Saved gets the written record (its Feedback is the base of the answer's);
-//  10. the answer, id, feedback and urls, is made before the commit.
+//  10. Saved gets the written record (its Feedback is the base of the answer's);
+//  11. the answer, id, feedback and urls, is made before the commit.
 func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src source.DataSource, id string, values map[string]any, build formBuilder) (map[string]any, error) {
 	r = r.WithContext(ctx)
 	k := src.Key()
@@ -125,10 +128,13 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 	if err != nil {
 		return nil, err
 	}
+	env := a.formEnv(r, rt, src, id)
+	if values, err = a.checkCaptcha(ctx, r, f, env, values); err != nil {
+		return nil, err
+	}
 	if fb, err := f.FireSubmitted(ctx, form.Normalize(values)); err != nil || fb != nil {
 		return nil, cancel(fb, err)
 	}
-	env := a.formEnv(r, rt, src, id)
 	clean, err := f.ValidateSave(ctx, env, values)
 	if err != nil {
 		return nil, err

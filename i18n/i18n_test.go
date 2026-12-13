@@ -225,3 +225,19 @@ func TestG4bGeocodeKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestG4bCaptchaKeys(t *testing.T) {
+	want := map[string][]string{
+		"zh_TW": {"驗證碼", ":attribute 不正確。"},
+		"zh_CN": {"验证码", ":attribute 不正确。"},
+		"en":    {"Captcha", "The :attribute is incorrect."},
+	}
+	keys := []string{"form.captcha", "validation.captcha"}
+	for locale, texts := range want {
+		for i, key := range keys {
+			if got := catalogs[locale][key]; got != texts[i] {
+				t.Errorf("%s %s = %q, want %q", locale, key, got, texts[i])
+			}
+		}
+	}
+}
