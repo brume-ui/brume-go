@@ -20,8 +20,11 @@ func TestSanitizerIsTheREADMEPolicy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	policy := between(t, string(readme), "var youtubeEmbed", "\treturn p.Sanitize\n}")
-	if !strings.Contains(string(src), policy) {
+	// The README block runs from its import list to the closing fence; sanitize.go from its own.
+	block := between(t, string(readme), "import (\n\t\"regexp\"", "\n```")
+	block = strings.TrimSuffix(block, "\n```")
+	code := strings.TrimSpace(string(src)[strings.Index(string(src), "import ("):])
+	if block != code {
 		t.Fatal("sanitize.go no longer holds the README's bluemonday policy verbatim")
 	}
 }
@@ -80,5 +83,54 @@ func TestFixedCaptchaIsOneShot(t *testing.T) {
 	}
 	if c.Verify(ctx, "default", "never-issued", "7777") {
 		t.Fatal("unknown id accepted")
+	}
+}
+
+func TestSanitizerMirrorsLaravelCSS(t *testing.T) {
+	clean := newSanitizer()
+	kept := map[string]string{
+		`<div style="display: flex; justify-content: space-between; align-items: center">a</div>`:                          `display: flex; justify-content: space-between; align-items: center`,
+		`<span style="position: absolute; top: 12px; right: 16px; z-index: 2">a</span>`:                                    `position: absolute; top: 12px; right: 16px; z-index: 2`,
+		`<div style="background-image: url('/x.svg'); background-size: cover; background-position: center center">a</div>`: `background-image: url(&#39;/x.svg&#39;); background-size: cover; background-position: center center`,
+		`<div style="background: #fff url(https://cdn.test/a.png) no-repeat center">a</div>`:                               `background: #fff url(https://cdn.test/a.png) no-repeat center`,
+		`<div style="border-top-left-radius: 4px; border-top-width: 2px; gap: 8px 1rem; opacity: .5">a</div>`:              `border-top-left-radius: 4px; border-top-width: 2px; gap: 8px 1rem; opacity: .5`,
+	}
+	for in, style := range kept {
+		if out := clean(in); !strings.Contains(out, `style="`+style+`"`) {
+			t.Errorf("%s\n got %s", in, out)
+		}
+	}
+	refused := []string{
+		`<div style="position: fixed">a</div>`,
+		`<div style="background-image: url(javascript:alert(1))">a</div>`,
+		`<div style="background-image: url(data:image/svg+xml;base64,AAAA)">a</div>`,
+		`<div style="background: url('a.png?)x')">a</div>`,
+		`<div style="width: expression(alert(1))">a</div>`,
+		`<div style="width: calc(1px)">a</div>`,
+		`<div style="top: calc(url(x))">a</div>`,
+		`<div style="color: red\;">a</div>`,
+	}
+	for _, in := range refused {
+		if out := clean(in); out != "<div>a</div>" {
+			t.Errorf("%s\n got %s", in, out)
+		}
+	}
+}
+
+func TestSanitizerReservedNamesAndLinks(t *testing.T) {
+	clean := newSanitizer()
+	cases := map[string]string{
+		`<p id="intro">a</p><p id="intro">b</p>`:                              `<p id="intro">a</p><p>b</p>`,
+		`<p id="submit">a</p><p id="CSRF-x">b</p>`:                            `<p>a</p><p>b</p>`,
+		`<input type="checkbox" id="q1" name="__x"><label for="q1">Q</label>`: `<input type="checkbox" id="q1"><label for="q1">Q</label>`,
+		`<label for="password">Q</label>`:                                     `<label>Q</label>`,
+		`<p><a href="javascript:alert(1)">x</a></p>`:                          `<p><a>x</a></p>`,
+		`<a href="/a" target="_blank" rel="noopener">x</a>`:                   `<a href="/a" target="_blank" rel="noopener">x</a>`,
+		`<img src="mailto:a@b.test" alt="m">`:                                 `<img alt="m">`,
+	}
+	for in, want := range cases {
+		if got := clean(in); got != want {
+			t.Errorf("%s\n got  %s\n want %s", in, got, want)
+		}
 	}
 }

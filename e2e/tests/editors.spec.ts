@@ -124,6 +124,20 @@ mapTest.describe("markdown and map (fields-6)", () => {
     };
   }
   const mapReady = (region: Locator) => expect(region.locator(".leaflet-tile-loaded").first()).toBeAttached();
+  /**
+   * Moves `el` down by the fraction of a pixel its page offset has, so it starts on a whole pixel.
+   * The sections above end on a half pixel here (the 商品規格 key-value field is 247.5 px tall;
+   * Laravel's 結構型欄位 also holds the table, tree and JSON fields brume-go lacks, and its map
+   * lands on a whole pixel). At a half-pixel offset Chromium draws the upper row of Leaflet tiles
+   * (`mix-blend-mode: plus-lighter`) as light bands, a UI artefact that Laravel's baseline does
+   * not show.
+   */
+  async function onWholePixel(el: Locator) {
+    await el.evaluate((node) => {
+      const fraction = (node.getBoundingClientRect().top + scrollY) % 1;
+      if (fraction !== 0) (node as HTMLElement).style.marginTop = `${1 - fraction}px`;
+    });
+  }
 
   const HOSTILE = [
     "<script>window.__xss = 1</script>",
@@ -381,6 +395,7 @@ mapTest.describe("markdown and map (fields-6)", () => {
         await useScheme(page, scheme);
         await page.setViewportSize({ width, height: 900 });
         await openItem(page, 1);
+        await onWholePixel(section(page));
         await mapReady(mapField(page).region);
         await page.evaluate(() => document.fonts.ready);
         expect(await noPageScroll(page)).toBe(true);
@@ -753,9 +768,8 @@ richTest.describe("rich text (rich-text)", () => {
     const root = description(page);
     const frame = await frameOf(root);
     await expect(frame.locator("p").filter({ hasText: /\S/ })).toHaveText(["合法段落一", "x", "合法段落二"]);
-    // Laravel's HTMLPurifier keeps the emptied <a>; the demo's bluemonday policy drops an <a> left
-    // without attributes (G4b-R1). Either way no link with a href is left.
-    await expect(frame.locator("a[href]")).toHaveCount(0);
+    await expect(frame.locator("a")).toHaveCount(1);
+    expect(await frame.locator("a").getAttribute("href")).toBeNull();
     await page.waitForTimeout(500);
     expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined();
     expect(await frame.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined();
