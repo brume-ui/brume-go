@@ -1,0 +1,176 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "form",
+        "title": "編輯編輯器",
+        "formId": "brume.parity-editors",
+        "name": "編輯器",
+        "mode": "edit",
+        "form": {
+            "layout": "stacked",
+            "nodes": [
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "名稱 為必填。"
+                            }
+                        ],
+                        "type": "text",
+                        "name": "name",
+                        "label": "名稱",
+                        "required": true
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "內容 為必填。"
+                            }
+                        ],
+                        "type": "richText",
+                        "name": "body",
+                        "label": "內容",
+                        "required": true,
+                        "images": {
+                            "accept": [
+                                "image/jpeg",
+                                "image/png",
+                                "image/gif",
+                                "image/webp"
+                            ],
+                            "maxSize": 10485760
+                        }
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "maxLength",
+                                "value": 500,
+                                "message": "備註 不得超過 500 個字元。"
+                            }
+                        ],
+                        "type": "markdown",
+                        "name": "notes",
+                        "label": "備註",
+                        "maxLength": 500,
+                        "images": {
+                            "accept": [
+                                "image/jpeg",
+                                "image/png",
+                                "image/gif",
+                                "image/webp"
+                            ],
+                            "maxSize": 10485760
+                        }
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "type": "map",
+                        "name": "place",
+                        "label": "位置",
+                        "provider": "leaflet",
+                        "center": {
+                            "lat": 25.0339,
+                            "lng": 121.5645
+                        },
+                        "zoom": 15,
+                        "tiles": {
+                            "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                            "attribution": "© OpenStreetMap contributors",
+                            "maxZoom": 19
+                        },
+                        "search": {
+                            "url": "/admin/_brume/geocode"
+                        }
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "取貨點 為必填。"
+                            }
+                        ],
+                        "type": "map",
+                        "name": "pickup",
+                        "label": "取貨點",
+                        "required": true,
+                        "provider": "leaflet",
+                        "center": {
+                            "lat": 25.0339,
+                            "lng": 121.5645
+                        },
+                        "zoom": 15,
+                        "tiles": {
+                            "url": "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
+                            "attribution": "© OpenStreetMap contributors",
+                            "maxZoom": 19
+                        }
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "src": "/admin/_brume/captcha",
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "驗證碼 為必填。"
+                            }
+                        ],
+                        "type": "captcha",
+                        "name": "__captcha__",
+                        "label": "驗證碼",
+                        "required": true
+                    }
+                }
+            ]
+        },
+        "values": {
+            "name": "Alpha",
+            "body": "<p>Hello <strong>world</strong></p>",
+            "notes": "a\nb",
+            "place": {
+                "lat": "25.0339",
+                "lng": "121.5645"
+            },
+            "pickup": {
+                "lat": "25.0478",
+                "lng": "121.517"
+            }
+        },
+        "submit": {
+            "method": "put",
+            "url": "/admin/parity-editors/1",
+            "label": "儲存"
+        },
+        "after": {
+            "options": [
+                "list",
+                "edit",
+                "create"
+            ],
+            "default": "list"
+        },
+        "presentation": "modal",
+        "size": "md",
+        "record": {
+            "id": 1
+        },
+        "uploadUrl": "/admin/parity-editors/1/_brume/upload",
+        "listUrl": "/admin/parity-editors"
+    }
+}

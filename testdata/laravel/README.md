@@ -9,6 +9,9 @@ renders for the same declarations, rows and permissions:
   (`dbtest/parity_form_test.go`, see "Forms" below);
 - `form-fields-*.json`, `validate-fields.json`: every G4a field type, its pages and its
   validation answers (`dbtest/parity_fields_test.go`, see "G4a fields" below).
+- `form-editors-*.json`, `validate-editors.json`: rich text, markdown, map and captcha, their pages
+  and their validation answers (`dbtest/parity_editors_test.go`, see "G4b editors, map and captcha"
+  below).
 
 ## Grids
 
@@ -148,3 +151,46 @@ rewrites that one English text into Go's before comparing.
 Kept out of the fixtures, as recorded rulings where Go deliberately differs from Laravel (each has
 its own Go test): a stored `extra` key no child declares (Go drops it on save), `extra` sent for an
 upload that declares none (Go answers 422, Laravel ignores it), and `Rate.Step` (Go panics).
+
+## G4b editors, map and captcha
+
+- **Source**: brume-laravel `tests/Feature/GoParity/GoParityEditorTest.php`, commit `f80ffa5`
+  (branch `feat/go-parity-editors`, from `main` at `716908c`). The `form-editors-*.json` and
+  `validate-editors.json` files here are its `tests/fixtures/go-parity/` files, copied unchanged.
+  The same run leaves every fixture above byte-identical.
+- **Command**: as above; `vendor/bin/pest tests/Feature/GoParity` writes all four sets. The run
+  needs mews/captcha (a dev dependency) and PHP's GD extension.
+- **Setup**: time frozen at `2026-12-01 10:00:00` (UTC), `config('captcha.disable')` false.
+  `GoParityEditorResource` at `parity-editors` (編輯器) over `parity_editors` (1 row), compared by
+  `dbtest/parity_editors_test.go`. Its form declares a required `editor('body','內容')`,
+  `markdown('notes','備註')->images()->maxLength(500)`, `map('place','位置','place_lat','place_lng')`,
+  a required map `pickup` (取貨點) with `withoutSearch()` (for the "both blank" required error,
+  which needs a required map) and `captcha()` with its default label. Row 1 stores `body`
+  `<p>Hello <strong>world</strong></p>`, `notes` `"a\nb"`, `place` as the strings `25.0339` and
+  `121.5645` (string columns, so `stored` shows the text a save writes) and `pickup` as the
+  decimals `25.0478` and `121.517` (REAL in SQLite, so hydration formats a stored number).
+
+| File | Request |
+| --- | --- |
+| `form-editors-create.json` | `/admin/parity-editors/create` |
+| `form-editors-edit.json` | `/admin/parity-editors/1/edit` |
+| `validate-editors.json` | an image issued, then `PUT /admin/parity-editors/1`, once per case, in order |
+
+`validate-editors.json` is a list of `{label, payload, status, errors, stored}`. Before each case
+the Laravel test leaves in the session what Brume's captcha route leaves after mews drew an image
+reading `7777`; `payload` is row 1's complete form values (as the edit dialog serves them) plus
+`__captcha__: "7777"`, with only the case's values replaced or removed; `stored` is row 1 afterwards
+(`pickup_*` cast to text). The cases: a complete save, `<p>&nbsp;</p>` in the required editor, an
+editor value of 300001 bytes, 501 markdown characters, markdown `"ab\r\ncd"` (saved `"ab\ncd"`),
+the map rows (one bound, latitude 91, eight decimals, numbers, a list, an unknown key, the required
+map with both bounds blank, the optional one blank (saved as nulls), `+025.033900` (saved
+`25.0339`), `-0` / `-0.0` (saved `0`)), a wrong captcha answer, and a missing answer next to an
+invalid map (only `__captcha__`). Cases that pass are written.
+
+The Go side replays them in order on the same row: it fetches `GET /admin/_brume/captcha` (the
+session then holds the fake provider's id, whose answer is `7777`), PUTs the payload and compares
+the status, a 422's errors as above and `stored`. It sets `Config.RichText.Sanitize` to a function
+returning its input (the seed and every saved value are HTML HTMLPurifier leaves unchanged, ruling
+G4b-R1) and a `Config.Geocoder` that is never called, so the Leaflet map emits `search` as
+Laravel's default Nominatim makes it (ruling G4b-R3). The page masking is the form masking above;
+nothing else is masked.
