@@ -52,6 +52,9 @@ var (
 const defaultMapZoom = 15
 
 // errGoogleMapKey is the google provider without Config.Map.Google.Key (ruling G4b-R8).
+// The message is the ruling's, verbatim (capitalised, with a full stop).
+//
+//lint:ignore ST1005 the message is fixed by ruling G4b-R8
 var errGoogleMapKey = errors.New("brume: The google map provider needs Config.Map.Google.Key.")
 
 // coordinateSyntax is a submitted bound (Map::SYNTAX): an optional sign, digits, and 1 to 7
