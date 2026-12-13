@@ -19,7 +19,8 @@ import (
 // anything else a logged 500; from Form during a save, a *page.ValidationError is a 422.
 //
 // A Resource may also implement Creatable(r *http.Request) bool: false hides 新增 and answers 404
-// to the create page and to every save without a record.
+// to the create page and to every save without a record. It may implement EditableRows to refuse
+// editing some records.
 type Resource interface {
 	Source(r *http.Request) source.DataSource
 	Grid(r *http.Request, g *grid.Grid) error
@@ -27,6 +28,34 @@ type Resource interface {
 }
 
 var errNoSource = errors.New("brume: the Resource's Source returned nil")
+
+// EditableRows is an optional Resource method: which rows the signed-in user may edit, on top of
+// the route's update permission, as brume-laravel's Resource::editableRows. A nil func means every
+// row. A refused row has no edit link in the list (and the list sends no editUrl template while
+// the func is non-nil), and its edit form, record form-options, save and record upload answer 403
+// once the record is found. Only those form endpoints: row actions (delete included), editable
+// cells and create do not consult it.
+type EditableRows interface {
+	EditableRows(r *http.Request) func(rec source.Record) bool
+}
+
+// mayEdit reports whether the Resource lets the user edit rec (EditableRows).
+func (rr *resourceRoute) mayEdit(r *http.Request, rec source.Record) bool {
+	return editAllowed(rr.editableRows(r), rec)
+}
+
+// editAllowed reports whether editable (an EditableRows func, nil for every row) lets rec be edited.
+func editAllowed(editable func(source.Record) bool, rec source.Record) bool {
+	return editable == nil || editable(rec)
+}
+
+// editableRows is the Resource's EditableRows func, nil for every row.
+func (rr *resourceRoute) editableRows(r *http.Request) func(rec source.Record) bool {
+	if e, ok := rr.res.(EditableRows); ok {
+		return e.EditableRows(r)
+	}
+	return nil
+}
 
 // creatable is the optional Resource method Creatable.
 type creatable interface {

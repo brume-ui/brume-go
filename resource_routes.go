@@ -121,7 +121,7 @@ func methodNotAllowed(w http.ResponseWriter, allow []string) {
 
 // serveResource answers the route action of rt for a signed-in user, in brume-laravel's order:
 // view and the route's ability (403), a create route of a Resource that is not Creatable (404),
-// the record (404), then the route itself.
+// the record (404), a record the Resource's EditableRows refuses (403), then the route itself.
 func (a *Admin) serveResource(w *sessionWriter, r *http.Request, rt *route, action, id string) {
 	st := a.state(r)
 	if rt.permission != "" && (st.user == nil || !a.authorizer.Can(r.Context(), st.user, rt.permission, "view")) {
@@ -166,6 +166,10 @@ func (a *Admin) serveResource(w *sessionWriter, r *http.Request, rt *route, acti
 			return
 		}
 	}
+	if id != "" && !rt.res.mayEdit(r, rec) {
+		a.fail(w, r, a.ForbiddenPage(r))
+		return
+	}
 	switch action {
 	case resCreate, resEdit:
 		a.serveForm(w, r, rt, src, id, rec)
@@ -197,7 +201,7 @@ func (a *Admin) resourceLinks(w http.ResponseWriter, r *http.Request, rt *route)
 	if rt.res.creatable(r) && env.Can("create") {
 		links.CreateURL = u.create()
 	}
-	if env.Can("update") {
+	if env.Can("update") && rt.res.editableRows(r) == nil {
 		links.EditURL = u.base + "/{id}/edit"
 	}
 	return links, true
@@ -293,9 +297,9 @@ func writeJSONValue(w http.ResponseWriter, status int, v any) {
 
 // serveFormOptions answers GET <uri>[/{id}]/_brume/form-options of a Resource (view already
 // checked; the route needs no other ability), in brume-laravel's order: a Resource that is not
-// Creatable has no create options (404), the record must be found (404), the form is declared
-// for it, then form.RemoteOptions answers (404 for an unknown field, 422 for bad parameters).
-// Everything it answers is JSON.
+// Creatable has no create options (404), the record must be found (404) and editable
+// (EditableRows; 403), the form is declared for it, then form.RemoteOptions answers (404 for an
+// unknown field, 422 for bad parameters). Everything it answers is JSON.
 func (a *Admin) serveFormOptions(w *sessionWriter, r *http.Request, rt *route, id string) {
 	notFound := func() {
 		writeJSONError(w, http.StatusNotFound, i18n.T(a.locale(r), "error.not_found.message", nil))
@@ -328,6 +332,10 @@ func (a *Admin) serveFormOptions(w *sessionWriter, r *http.Request, rt *route, i
 			return
 		case err != nil:
 			serverError("brume: resource record", err)
+			return
+		}
+		if !rt.res.mayEdit(r, rec) {
+			failJSON(w, r, a.ForbiddenPage(r))
 			return
 		}
 	}

@@ -305,7 +305,7 @@ func (g *Grid) appliedFilters(ctx context.Context, env Env, st State) []map[stri
 // raw, actions), and the id, written last so nothing a column holds can replace the row's
 // identity. rowActions are the row actions the user may run, for _meta.actions; editURL (nil for
 // none) gives _meta.editUrl.
-func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(id string) string) (map[string]any, error) {
+func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(rec source.Record, id string) string) (map[string]any, error) {
 	row := make(map[string]any, len(g.columns)+2)
 	href := map[string]any{}
 	content := map[string]any{}
@@ -355,7 +355,7 @@ func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(id string
 	}
 	if editURL != nil {
 		key, _ := source.NormalizeKey(g.src.Key(), r[g.src.Key().Field]) // rowID checked it
-		if u := editURL(key); u != "" {
+		if u := editURL(r, key); u != "" {
 			meta["editUrl"] = u
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/brume-ui/brume-go/auth"
+	"github.com/brume-ui/brume-go/source"
 )
 
 // Env is what a grid needs to know about the request it answers.
@@ -23,9 +24,9 @@ type Env struct {
 	// Resource, when set, is the list's ListPage.resource: the list belongs to an
 	// Admin.Resource. nil (a plain Admin.Grid) leaves the key out.
 	Resource *ResourceLinks
-	// EditURL, when set, is the _meta.editUrl of the row whose normalized key is id ("" leaves it
-	// out for that row).
-	EditURL func(id string) string
+	// EditURL, when set, is the _meta.editUrl of the row rec whose normalized key is id ("" leaves
+	// it out for that row).
+	EditURL func(rec source.Record, id string) string
 }
 
 // ResourceLinks is ListPage.resource: what the page needs to open a Resource's forms. An empty

@@ -41,8 +41,9 @@ type uploadInput struct {
 // serveUpload answers POST <uri>[/{id}]/_brume/upload of a Resource (view already checked), in
 // brume-laravel's order (C§2.3): the route's ability (create, or update for a record; 403), the
 // throttle (60 a minute per user and route; 429), a create upload of a Resource that is not
-// Creatable and a record that is not found (404), the form is declared for the record, then the
-// body is read under its own limit (the largest maxSize + 1 MiB; 413) and judged:
+// Creatable and a record that is not found (404), a record the Resource's EditableRows refuses
+// (403), the form is declared for the record, then the body is read under its own limit (the
+// largest maxSize + 1 MiB; 413) and judged:
 //
 //  1. rowContext and ancestorSources, when sent, must be JSON lists of at most 64 KiB
 //     (422 "Invalid upload context.");
@@ -113,6 +114,10 @@ func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id str
 			return
 		} else if err != nil {
 			serverError("brume: resource record", err)
+			return
+		}
+		if !rt.res.mayEdit(r, rec) {
+			failJSON(w, r, a.ForbiddenPage(r))
 			return
 		}
 	}

@@ -7,9 +7,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/source"
 )
 
 // Grid registers a list page at uri (relative to the prefix, as Admin.Page) and its endpoints
@@ -54,7 +56,15 @@ func (a *Admin) gridEnv(r *http.Request, rt *route) grid.Env {
 	}
 	env := grid.Env{Locale: st.locale, BaseURL: a.url(rt.uri), Can: can, User: st.user, Logger: a.logger}
 	if rt.res != nil && can("update") {
-		env.EditURL = a.resourceURLs(rt).edit
+		edit := a.resourceURLs(rt).edit
+		// Asked once, and only when a row is built (most callers never build one).
+		editable := sync.OnceValue(func() func(source.Record) bool { return rt.res.editableRows(r) })
+		env.EditURL = func(rec source.Record, id string) string {
+			if !editAllowed(editable(), rec) {
+				return ""
+			}
+			return edit(id)
+		}
 	}
 	return env
 }
