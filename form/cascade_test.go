@@ -346,12 +346,12 @@ func cascadeForm(rec source.Record) *Form {
 	return f
 }
 
-// save validates raw against the form of stored, fills the record and returns the record as
-// stored afterwards, or the refusal.
+// save validates raw against the form of stored as a Resource save does (ValidateSave), fills
+// the record and returns the record as stored afterwards, or the refusal.
 func save(t *testing.T, stored source.Record, raw string) (source.Record, map[string][]string) {
 	t.Helper()
 	f := cascadeForm(stored)
-	clean, verr := validate(t, f, en(), raw)
+	clean, verr := validateSave(t, f, en(), raw)
 	if verr != nil {
 		return nil, verr.Errors
 	}
@@ -506,12 +506,11 @@ func TestEnableWhenSchemaAndActivity(t *testing.T) {
 	// Remote eligibility is checked for enabled fields only.
 	r := remoteForm(nil)
 	r.root().fields[1].EnableWhen(Eq(Root("region"), "s"))
-	if err := r.CheckEligibility(context.Background(), remoteEnv(), map[string]any{"region": "n", "customer_id": "99"}); err != nil {
-		t.Errorf("disabled: %v", err)
+	if _, verr := validateSave(t, r, remoteEnv(), `{"region":"n","customer_id":"99"}`); verr != nil {
+		t.Errorf("disabled: %v", verr.Errors)
 	}
-	if err := r.CheckEligibility(context.Background(), remoteEnv(), map[string]any{"region": "s", "customer_id": "99"}); err == nil {
-		t.Error("enabled: no refusal")
-	}
+	_, verr = validateSave(t, r, remoteEnv(), `{"region":"s","customer_id":"99"}`)
+	wantErrors(t, verr, map[string][]string{"customer_id": {"Selection is not currently eligible."}})
 }
 
 func TestExcludeSelectedIn(t *testing.T) {
@@ -543,23 +542,34 @@ func TestExcludeSelectedIn(t *testing.T) {
 		wantErrors(t, verr, errs)
 	}
 
-	// An inactive field is not checked itself, but others still see its submitted value
-	// (FormValidator's evaluation: the submitted value of an editable field, active or not).
+	// On a save (RelationPlanner's view) an inactive field is not checked itself, and others see
+	// its stored value, as they do for a field not submitted or not editable.
 	stored := source.Record{"id": int64(1), "first": "c", "second": nil, "others": nil}
+	dup := map[string][]string{"second": {"The Second field has a duplicate value."}}
 	g := newForm().ForRecord(stored)
 	g.fields[0].ShowWhen(Eq(Root("second"), "b"))
-	_, verr := validate(t, g, en(), `{"first":"a","second":"a"}`)
-	wantErrors(t, verr, map[string][]string{"second": {"The Second field has a duplicate value."}})
-	_, verr = validate(t, g, en(), `{"first":"a","second":"c"}`)
+	_, verr := validateSave(t, g, en(), `{"first":"a","second":"a"}`)
 	wantErrors(t, verr, nil)
-	// An editable field not submitted reads null, not its stored value.
-	_, verr = validate(t, newForm().ForRecord(stored), en(), `{"second":"c"}`)
-	wantErrors(t, verr, nil)
-	// A field the user cannot edit reads its stored value.
+	_, verr = validateSave(t, g, en(), `{"first":"a","second":"c"}`)
+	wantErrors(t, verr, dup)
+	_, verr = validateSave(t, newForm().ForRecord(stored), en(), `{"second":"c"}`)
+	wantErrors(t, verr, dup)
 	h := newForm().ForRecord(stored)
 	h.fields[0].ReadOnly()
+	_, verr = validateSave(t, h, en(), `{"first":"b","second":"c"}`)
+	wantErrors(t, verr, dup)
+
+	// An action form (Validate: FormValidator's evaluation) reads an editable field's submitted
+	// value, active or not, null when not submitted; a field the user cannot edit reads its
+	// stored value.
+	_, verr = validate(t, g, en(), `{"first":"a","second":"a"}`)
+	wantErrors(t, verr, dup)
+	_, verr = validate(t, g, en(), `{"first":"a","second":"c"}`)
+	wantErrors(t, verr, nil)
+	_, verr = validate(t, newForm().ForRecord(stored), en(), `{"second":"c"}`)
+	wantErrors(t, verr, nil)
 	_, verr = validate(t, h, en(), `{"first":"b","second":"c"}`)
-	wantErrors(t, verr, map[string][]string{"second": {"The Second field has a duplicate value."}})
+	wantErrors(t, verr, dup)
 
 	for name, c := range map[string]struct {
 		want string

@@ -28,6 +28,11 @@ import (
 // display, read-only and disabled fields, and fields whose showWhen is false are dropped without
 // an error.
 //
+// Validate is a standalone validation, as a grid action's input form, and an upload's extra
+// children, are judged (Action::validateInput, UploadArchiver): showWhen, enableWhen and
+// ExcludeSelectedIn read FormValidator's evaluation, the submitted value of an editable field,
+// active or not (nil when absent), else the stored one. A Resource save uses ValidateSave.
+//
 // A refusal is a *page.ValidationError: every failing message per key (the field path, "tags.1",
 // "period.end"), in rule order, the field's label as :attribute. Any other error is a lookup of
 // Unique that failed. A declaration mistake panics.
@@ -35,11 +40,47 @@ import (
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
-	r := f.root()
-	vd, err := r.newValidation(ctx, env, values)
+	vd, err := f.root().newValidation(ctx, env, values, false)
 	if err != nil {
 		return nil, err
 	}
+	return vd.run()
+}
+
+// ValidateSave is Validate as a Resource save (and a grid's quick create) judges values:
+// brume-laravel's FormSaver, whose RelationPlanner hands FormValidator its own view of the form.
+// showWhen, enableWhen and ExcludeSelectedIn read a field's submitted value only when it is
+// editable, active (by that same view) and submitted, else its stored value (its default on
+// create). Then each remote select or multiple select in the clean values is checked against its
+// source (see eligible): a value that is not a choice any more is a 422. Call it inside the save's
+// transaction.
+//
+// Eligibility is checked for every remote field the clean values hold. RelationPlanner checks
+// only the ones its own activity (which ignores a controller failing its rules) finds active, a
+// subset: a field a failing controller leaves active is written by Laravel unchecked, by Go
+// checked.
+//
+// Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
+// These may change before v0.2.
+func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
+	vd, err := f.root().newValidation(ctx, env, values, true)
+	if err != nil {
+		return nil, err
+	}
+	clean, err := vd.run()
+	if err != nil {
+		return nil, err
+	}
+	if err := vd.checkEligibility(clean); err != nil {
+		return nil, err
+	}
+	return clean, nil
+}
+
+// run judges vd's values: the active fields' rules, then the after hooks. It returns the clean
+// values or the refusal.
+func (vd *validation) run() (map[string]any, error) {
+	r := vd.form
 	var plain, items []ruleSet
 	for _, fld := range r.fields {
 		active, err := vd.isActive(fld)
@@ -82,15 +123,17 @@ func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (ma
 }
 
 // newValidation is the state Validate judges values with: the values normalized, the fields by
-// path, the condition controllers and which of them refuse their own value. f is the root.
-func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any) (*validation, error) {
+// path, the condition controllers and which of them refuse their own value. f is the root;
+// planner picks the view conditions read (see validation.planner).
+func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any, planner bool) (*validation, error) {
 	f.check(false)
 	vd := &validation{
-		ctx: ctx, env: env, form: f, rec: f.record,
+		ctx: ctx, env: env, form: f, rec: f.record, planner: planner,
 		values:      Normalize(values),
 		byPath:      map[string]*Field{},
 		controllers: map[string]bool{},
 		active:      map[*Field]bool{},
+		taken:       map[*Field]bool{},
 		evaluated:   map[*Field]any{},
 		errs:        &errorList{msgs: map[string][]string{}},
 	}
@@ -132,11 +175,12 @@ type validation struct {
 	byPath      map[string]*Field
 	controllers map[string]bool // the paths some showWhen or enableWhen reads
 	invalid     map[string]bool // controllers whose own rules refuse their submitted value
-	active      map[*Field]bool
+	active      map[*Field]bool // FormValidator's activity: the field is validated and written
+	taken       map[*Field]bool // RelationPlanner's activity (planner view): value takes the submitted value
 	evaluated   map[*Field]any
 	errs        *errorList
-	// planner makes conditions read value (RelationPlanner's view) instead of evaluation
-	// (FormValidator's): CheckEligibility sets it.
+	// planner makes conditions and exclusions read value (RelationPlanner's view, a Resource
+	// save: ValidateSave) instead of evaluation (FormValidator's own, Validate).
 	planner bool
 }
 
@@ -526,8 +570,8 @@ func (vd *validation) afterChecks() error {
 
 // exclusionChecks fail an active field ("distinct") when one of its submitted choices is held by
 // a field its ExcludeSelectedIn names (FormValidator's excludeSelectedIn hook). The other field is
-// read from the evaluation (jsonEvaluation): its submitted value when it is editable, active or
-// not (null when not submitted), else its stored value. A field never excludes itself.
+// read as conditions read it (see read): from the evaluation on Validate, from value on
+// ValidateSave. A field never excludes itself.
 func (vd *validation) exclusionChecks() error {
 	for _, fld := range vd.form.fields {
 		if !vd.active[fld] {
@@ -538,7 +582,7 @@ func (vd *validation) exclusionChecks() error {
 			if p.path == fld.path() {
 				continue
 			}
-			other, err := vd.evaluation(vd.byPath[p.path])
+			other, err := vd.read(vd.byPath[p.path])
 			if err != nil {
 				return err
 			}
@@ -599,8 +643,9 @@ func (vd *validation) findInvalidControllers() error {
 	return nil
 }
 
-// isActive reports whether fld takes its submitted value: editable, its showWhen holds (A§6.3,
-// with the when() branches it sits in) and its enableWhen holds (B§2.2).
+// isActive reports whether fld is validated and written (FormValidator's activity): editable, its
+// showWhen holds (A§6.3, with the when() branches it sits in) and its enableWhen holds (B§2.2),
+// each read through read with a controller failing its own rules counting as holding.
 func (vd *validation) isActive(fld *Field) (bool, error) {
 	if active, ok := vd.active[fld]; ok {
 		return active, nil
@@ -609,7 +654,7 @@ func (vd *validation) isActive(fld *Field) (bool, error) {
 	for _, c := range []*Condition{fld.effectiveShowWhen(), fld.enableWhen} {
 		if active && c != nil {
 			var err error
-			if active, err = vd.holds(*c); err != nil {
+			if active, err = vd.holds(*c, vd.read, true); err != nil {
 				return false, err
 			}
 		}
@@ -618,18 +663,51 @@ func (vd *validation) isActive(fld *Field) (bool, error) {
 	return active, nil
 }
 
-// value is RelationPlanner::value, what its conditions read for fld: its submitted value when it
-// is editable, active and submitted, else its stored value (its default on create).
+// isTaken is RelationPlanner::active: fld's showWhen (with its when() branches) and enableWhen
+// hold on value. Only a controller whose value has the wrong shape counts as holding; one failing
+// its other rules does not.
+func (vd *validation) isTaken(fld *Field) (bool, error) {
+	if taken, ok := vd.taken[fld]; ok {
+		return taken, nil
+	}
+	taken := true
+	for _, c := range []*Condition{fld.effectiveShowWhen(), fld.enableWhen} {
+		if taken && c != nil {
+			var err error
+			if taken, err = vd.holds(*c, vd.value, false); err != nil {
+				return false, err
+			}
+		}
+	}
+	vd.taken[fld] = taken
+	return taken, nil
+}
+
+// read is what conditions and exclusions read for fld: value on ValidateSave, evaluation on
+// Validate.
+func (vd *validation) read(fld *Field) (any, error) {
+	if vd.planner {
+		return vd.value(fld)
+	}
+	return vd.evaluation(fld)
+}
+
+// value is RelationPlanner::value: fld's submitted value when it is editable, taken (isTaken)
+// and submitted, else its stored value (its default on create).
 func (vd *validation) value(fld *Field) (any, error) {
 	if v, ok := vd.evaluated[fld]; ok {
 		return v, nil
 	}
-	active, err := vd.isActive(fld)
-	if err != nil {
-		return nil, err
+	taken := fld.isEditable(vd.rec)
+	if taken {
+		var err error
+		if taken, err = vd.isTaken(fld); err != nil {
+			return nil, err
+		}
 	}
 	v, present := lookup(vd.values, fld.path())
-	if !active || !present {
+	if !taken || !present {
+		var err error
 		if v, err = fld.valueFor(vd.rec); err != nil {
 			return nil, err
 		}
@@ -638,14 +716,10 @@ func (vd *validation) value(fld *Field) (any, error) {
 	return v, nil
 }
 
-// holds evaluates c (Conditions::evaluate) on the evaluation (FormValidator), or on value when
-// vd.planner (RelationPlanner). It holds when any controller it reads has a value of the wrong
-// shape for its type or refuses its own rules.
-func (vd *validation) holds(c Condition) (bool, error) {
-	read := vd.evaluation
-	if vd.planner {
-		read = vd.value
-	}
+// holds evaluates c (Conditions::evaluate) on the values read gives its controllers. It holds
+// when any controller has a value of the wrong shape for its type or, with ruleFailures, refuses
+// its own rules (FormValidator's invalidPaths, judged on the submitted values in both views).
+func (vd *validation) holds(c Condition, read func(*Field) (any, error), ruleFailures bool) (bool, error) {
 	values := map[string]any{}
 	for _, p := range c.paths() {
 		fld := vd.byPath[p]
@@ -653,7 +727,7 @@ func (vd *validation) holds(c Condition) (bool, error) {
 		if err != nil {
 			return false, err
 		}
-		if ok, _ := canonical(fld, v); !ok || vd.invalid[p] {
+		if ok, _ := canonical(fld, v); !ok || ruleFailures && vd.invalid[p] {
 			return true, nil
 		}
 		values[p] = v

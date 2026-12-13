@@ -100,10 +100,11 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 //  1. on edit, Find re-reads the record with ctx (inside the transaction, so it is locked);
 //  2. the form is declared again for that fresh record;
 //  3. Submitted gets the normalized raw values (a Feedback cancels);
-//  4. Validate (a refusal is the 422), then the remote selects' eligibility (CheckEligibility);
+//  4. ValidateSave (a refusal is the 422): the values judged on RelationPlanner's view, then the
+//     remote selects' eligibility;
 //  5. Saving gets the record (a new, empty one on create) and the clean values, and may change
 //     both (a Feedback cancels; changing the record's key is a 422);
-//  6. Validate and CheckEligibility again, on the values Saving left;
+//  6. ValidateSave again, on the values Saving left;
 //  7. the uploads are archived (form.Archive: tokens claimed, files stored; the clean-up runs
 //     after the commit or the rollback);
 //  8. Create or Update writes Fill's columns over what Saving changed on the record (an update
@@ -128,11 +129,8 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 		return nil, cancel(fb, err)
 	}
 	env := a.formEnv(r, rt, src, id)
-	clean, err := f.Validate(ctx, env, values)
+	clean, err := f.ValidateSave(ctx, env, values)
 	if err != nil {
-		return nil, err
-	}
-	if err := f.CheckEligibility(ctx, env, clean); err != nil {
 		return nil, err
 	}
 
@@ -147,10 +145,7 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 	if !reflect.DeepEqual(target[k.Field], before[k.Field]) {
 		return nil, bpage.Invalid("record", "Saving hooks cannot change root identity or connection.")
 	}
-	if clean, err = f.Validate(ctx, env, clean); err != nil {
-		return nil, err
-	}
-	if err := f.CheckEligibility(ctx, env, clean); err != nil {
+	if clean, err = f.ValidateSave(ctx, env, clean); err != nil {
 		return nil, err
 	}
 	if err := f.Archive(ctx, env, clean); err != nil {

@@ -25,11 +25,22 @@ func decodeValues(t *testing.T, raw string) map[string]any {
 	return out
 }
 
-// validate runs f.Validate on raw (a JSON object) in locale and checks a refusal is a valid
-// ErrorResponse. A non-validation error fails the test.
+// validate runs f.Validate (the evaluation view) on raw (a JSON object) in locale and checks a
+// refusal is a valid ErrorResponse. A non-validation error fails the test.
 func validate(t *testing.T, f *Form, env Env, raw string) (map[string]any, *page.ValidationError) {
 	t.Helper()
-	clean, err := f.Validate(context.Background(), env, decodeValues(t, raw))
+	return judged(t, f.Validate, env, raw)
+}
+
+// validateSave is validate through f.ValidateSave (a Resource save: the planner view).
+func validateSave(t *testing.T, f *Form, env Env, raw string) (map[string]any, *page.ValidationError) {
+	t.Helper()
+	return judged(t, f.ValidateSave, env, raw)
+}
+
+func judged(t *testing.T, fn func(context.Context, Env, map[string]any) (map[string]any, error), env Env, raw string) (map[string]any, *page.ValidationError) {
+	t.Helper()
+	clean, err := fn(context.Background(), env, decodeValues(t, raw))
 	if err == nil {
 		return clean, nil
 	}
@@ -342,11 +353,10 @@ func TestShowWhenFailOpen(t *testing.T) {
 	wantErrors(t, verr, map[string][]string{"kind": {"The Kind field must be a string.", "The selected Kind is invalid."}, "tax": taxRequired})
 	_, verr = validate(t, build(nil), en(), `{"kind":"nope"}`)
 	wantErrors(t, verr, map[string][]string{"kind": {"The selected Kind is invalid."}, "tax": taxRequired})
-	// An editable controller that is not submitted counts as null, whatever is stored
-	// (FormValidator's $evaluation).
-	_, verr = validate(t, build(source.Record{"id": 1, "kind": "company"}), en(), `{}`)
-	wantErrors(t, verr, nil)
-	_, verr = validate(t, build(nil), en(), `{}`)
+	// On a save, an absent controller counts with its stored value (its default on create).
+	_, verr = validateSave(t, build(source.Record{"id": 1, "kind": "company"}), en(), `{}`)
+	wantErrors(t, verr, map[string][]string{"tax": taxRequired})
+	_, verr = validateSave(t, build(nil), en(), `{}`)
 	wantErrors(t, verr, nil)
 
 	// A read-only controller counts with its stored value, not the submitted one.
@@ -356,16 +366,16 @@ func TestShowWhenFailOpen(t *testing.T) {
 	_, verr = validate(t, f, en(), `{"kind":"person"}`)
 	wantErrors(t, verr, map[string][]string{"tax": taxRequired})
 
-	// Not transitive: an inactive editable controller contributes its submitted value, not its
-	// stored one.
+	// Transitive on a save: an inactive controller contributes its stored value.
 	f = New("x").ForRecord(source.Record{"id": 1, "a": true, "b": "yes"})
 	f.Switch("a", "")
 	f.Select("b", "").Options(Option{Value: "yes", Label: "Y"}, Option{Value: "no", Label: "N"}).ShowWhen(Eq(Root("a"), true))
 	f.Text("c", "").Required().ShowWhen(Eq(Root("b"), "yes"))
+	_, verr = validateSave(t, f, en(), `{"a":false,"b":"no"}`)
+	wantErrors(t, verr, map[string][]string{"c": {"The C field is required."}})
+	// The action-form view (Validate) reads the submitted "no" instead.
 	_, verr = validate(t, f, en(), `{"a":false,"b":"no"}`)
 	wantErrors(t, verr, nil)
-	_, verr = validate(t, f, en(), `{"a":false,"b":"yes"}`)
-	wantErrors(t, verr, map[string][]string{"c": {"The C field is required."}})
 
 	// A switch controlling a condition must be a real bool.
 	f = New("x")
@@ -389,8 +399,8 @@ func TestShowWhenFailOpen(t *testing.T) {
 	wantErrors(t, verr, nil)
 }
 
-// TestConditionsReadEvaluation: showWhen and enableWhen read FormValidator's $evaluation
-// (FormValidator.php l.68-112): an editable controller's submitted value, active or not, null
+// TestConditionsReadEvaluation: on Validate (a grid action form, upload extra children) showWhen
+// and enableWhen read FormValidator's $evaluation (FormValidator.php l.68-112): an editable controller's submitted value, active or not, null
 // when absent; a non-editable one's stored value. A controller failing its own rules, present or
 // not, still leaves the fields it controls active.
 func TestConditionsReadEvaluation(t *testing.T) {
@@ -443,6 +453,43 @@ func TestConditionsReadEvaluation(t *testing.T) {
 	g.Text("c", "").Required().EnableWhen(Eq(Root("b"), true))
 	_, verr = validate(t, g, en(), `{"a":false,"b":true}`)
 	wantErrors(t, verr, map[string][]string{"c": {"The C field is required."}})
+}
+
+// TestConditionsReadPlannerView: a save (ValidateSave) reads RelationPlanner's view, the
+// submitted value of an editable field only when it is taken (active by the planner's own
+// activity) and submitted, else the stored one; FormValidator's rule failures still leave the
+// fields a failing controller reads active (FormSaver passes the planner's evaluation as
+// $rootValues, RelationPlanner.php l.69-71, l.571).
+func TestConditionsReadPlannerView(t *testing.T) {
+	build := func() *Form {
+		f := New("x").ForRecord(source.Record{"id": int64(1), "a": false, "b": "no"})
+		f.Switch("a", "")
+		f.Select("b", "").Required().Options(Option{Value: "yes", Label: "Y"}, Option{Value: "no", Label: "N"}).ShowWhen(Eq(Root("a"), true))
+		f.Text("c", "").Required().ShowWhen(Eq(Root("b"), "yes"))
+		return f
+	}
+	// b is hidden, so its submitted "yes" is not taken: the stored "no" hides c.
+	_, verr := validateSave(t, build(), en(), `{"a":false,"b":"yes"}`)
+	wantErrors(t, verr, nil)
+	// b shown and submitted: its value counts.
+	_, verr = validateSave(t, build(), en(), `{"a":true,"b":"yes"}`)
+	wantErrors(t, verr, map[string][]string{"c": {"The C field is required."}})
+	// b hidden and not submitted fails its required rule: c fails open (FormValidator's
+	// invalidPaths), while b itself, hidden, is not validated.
+	_, verr = validateSave(t, build(), en(), `{"a":false}`)
+	wantErrors(t, verr, map[string][]string{"c": {"The C field is required."}})
+
+	// A remote select a failing controller leaves active is written only once eligible. Laravel's
+	// RelationPlanner gates eligibility on its own activity, which ignores rule failures, so it
+	// would write this id unchecked; Go checks every remote value it writes.
+	f := build()
+	f.Select("d", "").Remote(customersBy(customerRows(), nil), nil).ShowWhen(Eq(Root("b"), "yes"))
+	_, verr = validateSave(t, f, remoteEnv(), `{"a":false,"c":"x","d":"99"}`)
+	wantErrors(t, verr, map[string][]string{"d": {"Selection is not currently eligible."}})
+	clean, verr := validateSave(t, f, remoteEnv(), `{"a":false,"c":"x","d":"2"}`)
+	if verr != nil || clean["d"] != "2" {
+		t.Errorf("eligible id: %v %v", clean, verr)
+	}
 }
 
 func TestShowWhenEmptyAll(t *testing.T) {

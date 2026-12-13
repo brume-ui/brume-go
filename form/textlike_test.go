@@ -327,12 +327,9 @@ func TestAutocompleteNoInRule(t *testing.T) {
 	f := New("x")
 	f.Autocomplete("city", "城市").Suggestions("台北", "台中").Required()
 	f.Autocomplete("customer", "客戶").Remote(customersBy(customerRows(), nil), nil)
-	clean, verr := validate(t, f, en(), `{"city":"高雄","customer":"Nobody"}`)
+	clean, verr := validateSave(t, f, en(), `{"city":"高雄","customer":"Nobody"}`)
 	if verr != nil {
 		t.Fatal(verr)
-	}
-	if err := f.CheckEligibility(context.Background(), remoteEnv(), clean); err != nil {
-		t.Fatalf("eligibility: %v", err)
 	}
 	write, _ := f.Fill(clean)
 	if want := (source.Record{"city": "高雄", "customer": "Nobody"}); !reflect.DeepEqual(write, want) {

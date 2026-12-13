@@ -513,11 +513,15 @@ func TestStructuralEmptyCondition(t *testing.T) {
 			t.Errorf("%s: shown %v", body, got)
 		}
 	}
-	// An editable controller that is not submitted is null, so empty, whatever is stored; a
-	// read-only one counts with its stored value.
+	// On a save, a stored value counts when the controller is not submitted.
 	g := New("x").ForRecord(source.Record{"id": 1, "points": `["a"]`})
 	g.List("points", "要點")
 	g.Text("why", "原因").Required().ShowWhen(Empty(Root("points")))
+	if _, verr := validateSave(t, g, zhTW(), `{}`); verr != nil {
+		t.Errorf("hidden field refused: %v", verr.Errors)
+	}
+	// An action form (Validate) reads an editable controller not submitted as null, so empty,
+	// whatever is stored; a read-only one counts with its stored value.
 	if _, verr := validate(t, g, zhTW(), `{}`); verr == nil || verr.Errors["why"] == nil {
 		t.Errorf("shown field not required: %v", verr)
 	}

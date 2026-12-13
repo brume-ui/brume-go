@@ -2,6 +2,7 @@ package brume
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"net/url"
 	"reflect"
@@ -12,6 +13,7 @@ import (
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/internal/contract"
 	"github.com/brume-ui/brume-go/internal/memsource"
+	bpage "github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -184,5 +186,57 @@ func TestGridRemoteOptionsEndpoint(t *testing.T) {
 	}
 	if w := withToken(a, "POST", "/admin/orders/_brume/options/customer", jsonHdr); w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD" {
 		t.Errorf("POST: %d %v", w.Code, w.Header())
+	}
+}
+
+// TestChainedControllerEligibility: a Resource save judges conditions on RelationPlanner's view
+// (FormSaver: the submitted value of an editable, active, submitted field, else the stored one),
+// the view eligibility reads too. With x false the stored c "b" decides, so customer_id is
+// hidden: a forged id is neither checked nor written, and the Saving hook never sees it. With x
+// true and c cleared, customer_id is shown and its id is checked.
+func TestChainedControllerEligibility(t *testing.T) {
+	src := newMemSource(source.Record{"customer": "Ann", "x": false, "c": "b", "customer_id": "1"})
+	var saving []map[string]any
+	res := &ordersResource{src: src, hooks: func(f *form.Form) {
+		f.Switch("x", "X")
+		f.Select("c", "C").Options(form.Option{Value: "a", Label: "A"}, form.Option{Value: "b", Label: "B"}).
+			ShowWhen(form.Eq(form.Root("x"), true))
+		f.Select("customer_id", "客戶ID").Remote(customerChoices(), nil).ShowWhen(form.Empty(form.Root("c")))
+		f.Saving(func(_ context.Context, _ source.Record, values map[string]any) (*bpage.Feedback, error) {
+			saving = append(saving, maps.Clone(values))
+			return nil, nil
+		})
+	}}
+	a := resourceAdmin(t, admin, everything, res)
+
+	w := withTokenBody(a, "PUT", "/admin/orders/1", saveBody(map[string]any{"customer": "Ann", "x": false, "customer_id": "99"}), formHdr)
+	if w.Code != 200 {
+		t.Fatalf("hidden: %d %s", w.Code, w.Body)
+	}
+	if got := src.row(1)["customer_id"]; got != "1" {
+		t.Errorf("forged customer_id written: %v", got)
+	}
+	if len(saving) != 1 {
+		t.Fatalf("saving calls %v", saving)
+	}
+	if _, ok := saving[0]["customer_id"]; ok {
+		t.Errorf("Saving saw an unchecked value: %v", saving[0])
+	}
+
+	saving = nil
+	w = withTokenBody(a, "PUT", "/admin/orders/1", saveBody(map[string]any{"customer": "Ann", "x": true, "c": nil, "customer_id": "99"}), formHdr)
+	if w.Code != 422 {
+		t.Fatalf("shown: %d %s", w.Code, w.Body)
+	}
+	body := jsonBody(t, w)
+	contract.Assert(t, body, "ErrorResponse")
+	if want := map[string]any{"customer_id": []any{"Selection is not currently eligible."}}; !reflect.DeepEqual(body["errors"], want) {
+		t.Errorf("errors %v", body["errors"])
+	}
+	if len(saving) != 0 {
+		t.Errorf("Saving ran before eligibility: %v", saving)
+	}
+	if got := src.row(1)["customer_id"]; got != "1" {
+		t.Errorf("customer_id %v", got)
 	}
 }

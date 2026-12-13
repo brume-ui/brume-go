@@ -374,15 +374,12 @@ func TestOptionsOrderKeepsSourceSort(t *testing.T) {
 	}
 }
 
-func TestCheckEligibility(t *testing.T) {
+func TestValidateSaveEligibility(t *testing.T) {
 	ctx := context.Background()
 	check := func(f *Form, raw string) error {
 		t.Helper()
-		clean, verr := validate(t, f, remoteEnv(), raw)
-		if verr != nil {
-			t.Fatalf("validate %s: %v", raw, verr)
-		}
-		return f.CheckEligibility(ctx, remoteEnv(), clean)
+		_, err := f.ValidateSave(ctx, remoteEnv(), decodeValues(t, raw))
+		return err
 	}
 	for raw, want := range map[string]map[string][]string{
 		`{"customer_id":"3","watchers":["1","2"],"labels":["anything"]}`: nil,
@@ -412,12 +409,12 @@ func TestCheckEligibility(t *testing.T) {
 	// An inactive or read-only remote select is not checked.
 	f := remoteForm(nil).ForRecord(source.Record{"id": int64(1), "customer_id": "99"})
 	f.root().fields[1].ReadOnly()
-	if err := f.CheckEligibility(ctx, remoteEnv(), map[string]any{"customer_id": "99"}); err != nil {
+	if err := check(f, `{"customer_id":"99"}`); err != nil {
 		t.Errorf("read-only: %v", err)
 	}
 	f = remoteForm(nil)
 	f.root().fields[1].ShowWhen(Eq(Root("region"), "s"))
-	if err := f.CheckEligibility(ctx, remoteEnv(), map[string]any{"region": "n", "customer_id": "99"}); err != nil {
+	if err := check(f, `{"region":"n","customer_id":"99"}`); err != nil {
 		t.Errorf("inactive: %v", err)
 	}
 }

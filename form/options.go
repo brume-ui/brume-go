@@ -387,38 +387,21 @@ func (f *Form) dependencyValue(ctx context.Context, env Env, d dependency, submi
 	return canon, nil
 }
 
-// CheckEligibility refuses a remote select or multiple select value that is not a choice of its
-// source any more (brume-laravel's RelationPlanner eligibility, B§3.6). clean is what Validate
-// returned. Each active, editable remote select or multiple select in clean is checked in
-// declaration order; its source is opened with the edited record and its dependencies' values
-// (the submitted ones, or the stored ones for a field not taken). Each id must be a string equal
-// to its normalized key and not repeated, else a 422 "Invalid relation graph."; it must then be
-// among the source's rows, else "Selection is not currently eligible.". The first failure is the
-// answer. Remote tags and autocompletes are not checked. Call it inside the save's transaction,
-// after Validate.
-//
-// Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
-// These may change before v0.2.
-func (f *Form) CheckEligibility(ctx context.Context, env Env, clean map[string]any) error {
-	r := f.root()
-	vd, err := r.newValidation(ctx, env, clean)
-	if err != nil {
-		return err
-	}
-	// RelationPlanner judges activity on its own view: a controller not taken reads as stored.
-	vd.planner = true
-	for _, fld := range r.fields {
+// checkEligibility refuses a remote select or multiple select value that is not a choice of its
+// source any more (brume-laravel's RelationPlanner eligibility, B§3.6). clean is what run
+// returned, so only active, editable fields are in it. Each remote select or multiple select in
+// clean is checked in declaration order; its source is opened with the edited record and its
+// dependencies' values (value: the submitted ones, or the stored ones for a field not taken).
+// Each id must be a string equal to its normalized key and not repeated, else a 422 "Invalid
+// relation graph."; it must then be among the source's rows, else "Selection is not currently
+// eligible.". The first failure is the answer. Remote tags and autocompletes are not checked.
+func (vd *validation) checkEligibility(clean map[string]any) error {
+	for _, fld := range vd.form.fields {
 		if fld.remote == nil || fld.typ == "tags" || fld.typ == "autocomplete" {
 			continue
 		}
-		v, present := lookup(vd.values, fld.path())
+		v, present := lookup(clean, fld.path())
 		if !present {
-			continue
-		}
-		if active, err := vd.isActive(fld); err != nil || !active {
-			if err != nil {
-				return err
-			}
 			continue
 		}
 		if err := vd.eligible(fld, v); err != nil {
