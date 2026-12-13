@@ -628,11 +628,22 @@ any other operator panics at declaration with `Only an empty condition can test 
 `EnableWhen` is false, keeps its stored value whatever is sent for it, and its rules are not
 checked, so a `Required` field in a hidden branch does not block the save.
 
-**Conditions read the submitted values.** `ShowWhen`, `When` and `EnableWhen` are evaluated on
-the values sent for editable fields (a field that is not sent counts as null), and on the
-stored values only for read-only or disabled fields, as brume-laravel's `FormValidator` does. A
-condition whose source value is itself invalid fails open: the branches stay active, so their
-required fields report too. `ExcludeSelectedIn` compares the submitted values in the same way.
+**Which values conditions read.** `ShowWhen`, `When`, `EnableWhen` and `ExcludeSelectedIn` read
+the other fields' values in one of two ways, as brume-laravel does:
+
+- **Resource saves and quick create** (Laravel's `FormSaver` and `RelationPlanner`): a field's
+  sent value counts only when the field is editable, active and sent. Otherwise its stored value
+  counts (its default on create). So a field that is hidden, disabled, read-only or not sent
+  contributes what the record holds, and a chain of conditions follows it: a hidden controller's
+  stored value decides the fields behind it. Remote selects are checked against their sources on
+  the same view.
+- **Grid action forms** (Laravel's `Action::validateInput`) **and upload `extra` children**: an
+  editable field's sent value counts, active or not, and a field that is not sent counts as null.
+  Only read-only fields count with their stored value.
+
+Either way, a condition whose source value is itself invalid (wrong shape, or refused by its own
+rules, a required field not sent included) fails open: the branches stay active, so their
+required fields report too.
 
 **Display nodes.** None of them has a value; none may be in a `Row` or `Columns`.
 
@@ -655,7 +666,9 @@ submitted `extra` is validated on save, with errors under `gallery.0.extra.link`
 for a single file), and stored with the file: the column holds a JSON array of `{path, extra}`
 objects (one object for a single file). Without `Extra` the G3 shapes stay. An `extra` that is
 not an object, or an `extra` sent for a field that declares none, is a 422; a key no child
-declares is dropped. `Sortable(bool)` lets the user reorder a multiple upload's files.
+declares is dropped. The children see the parent record, as in Laravel: `ReadOnlyWhen` and
+`Unique` on a child act on the edited record and its table. `Sortable(bool)` lets the user reorder
+a multiple upload's files.
 
 **`Sortable` now takes a bool**: G3's `Sortable()` on a multiple upload is `Sortable(true)` (a
 breaking change for G3 callers).
@@ -703,6 +716,9 @@ Behaviour worth knowing (rulings G4-R1 to G4-R8 and the differences from brume-l
 - **Upload `extra` storage keeps only declared children.** Laravel keeps a stored key whose child
   declaration was removed; Go drops it on the next save. Go also refuses (422) an `extra` sent for
   an upload without `Extra`, which Laravel ignores.
+- **Every remote select a save writes is checked against its source.** Laravel's
+  `RelationPlanner` skips the check for a field that is active only because a controller failed
+  its own rules (a hidden required controller not sent); Go checks it.
 
 ### File type checks
 
