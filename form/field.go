@@ -58,8 +58,9 @@ type Field struct {
 	directory              string // upload
 	hash                   func(string) (string, error)
 
-	remote    *source.OptionSource // select, multipleSelect, tags
-	dependsOn []dependency         // by name
+	remote      *source.OptionSource // select, multipleSelect, tags, autocomplete
+	suggestions []string             // autocomplete's static suggestions; nil when none are declared
+	dependsOn   []dependency         // by name
 }
 
 // dependency is one entry of a remote field's dependsOn: the name its value is sent under and
@@ -182,6 +183,9 @@ func (fld *Field) MinLength(n int) *Field {
 		panic("brume: Min length must be non-negative.")
 	}
 	fld.minLength = &n
+	if fld.typ == "autocomplete" { // the only type whose v0 schema has the key
+		fld.schema.set("minLength", n)
+	}
 	return fld
 }
 
@@ -192,7 +196,7 @@ func (fld *Field) MaxLength(n int) *Field {
 	}
 	fld.maxLength = &n
 	// The v0 schema has the key only on these types; elsewhere only the rule is sent.
-	if slices.Contains([]string{"text", "textarea", "tags"}, fld.typ) {
+	if slices.Contains([]string{"text", "textarea", "tags", "autocomplete"}, fld.typ) {
 		fld.schema.set("maxLength", n)
 	}
 	return fld
@@ -312,6 +316,12 @@ func (fld *Field) Unique() *Field { fld.unique = true; return fld }
 // is, so write it in the common subset of Go and JavaScript syntax. message replaces the default
 // text when not empty.
 func (fld *Field) Pattern(re, message string) *Field {
+	switch fld.typ {
+	case "color":
+		panic("brume: A colour field has a fixed format; use alpha() to allow transparency.")
+	case "icon":
+		panic("brume: An icon field has a fixed name format; use icons() to restrict the choice.")
+	}
 	fld.pattern = regexp.MustCompile(re)
 	fld.patternSrc = re
 	if message != "" {
@@ -384,6 +394,80 @@ func (fld *Field) Sortable() *Field {
 func (fld *Field) Directory(dir string) *Field {
 	fld.only("Directory", "upload")
 	fld.directory = dir
+	return fld
+}
+
+// Alpha lets a colour have transparency ("#rgba", "#rrggbbaa"); Alpha(false) takes it back.
+func (fld *Field) Alpha(on bool) *Field {
+	fld.only("Alpha", "color")
+	if on {
+		fld.schema.set("alpha", true)
+	} else {
+		fld.schema.del("alpha")
+	}
+	return fld
+}
+
+// Swatches are the colours offered next to a colour picker, at most 24. Each is hex of 3, 4, 6 or
+// 8 digits, the "#" optional, and is sent as "#rrggbb" or "#rrggbbaa" lowercase; one with
+// transparency needs Alpha.
+func (fld *Field) Swatches(hex ...string) *Field {
+	fld.only("Swatches", "color")
+	if len(hex) > maxSwatches {
+		panic("brume: A colour field takes at most 24 swatches.")
+	}
+	list := make([]string, len(hex))
+	for i, h := range hex {
+		c, ok := colorCanonical(h, true, true)
+		if !ok {
+			panic("brume: Invalid colour swatch.")
+		}
+		list[i] = c
+	}
+	fld.schema.set("swatches", list)
+	return fld
+}
+
+// V4 takes IPv4 addresses only.
+func (fld *Field) V4() *Field {
+	fld.only("V4", "ip")
+	fld.schema.set("version", 4)
+	return fld
+}
+
+// V6 takes IPv6 addresses only.
+func (fld *Field) V6() *Field {
+	fld.only("V6", "ip")
+	fld.schema.set("version", 6)
+	return fld
+}
+
+// Icons restricts an icon field to these names (at most 200), for the picker and on save.
+func (fld *Field) Icons(names ...string) *Field {
+	fld.only("Icons", "icon")
+	if len(names) > maxIcons {
+		panic("brume: An icon field takes at most 200 icons.")
+	}
+	for _, n := range names {
+		if len(n) > maxIconLength || !iconPattern.MatchString(n) {
+			panic("brume: Icon names are kebab-case lucide names of at most 64 characters.")
+		}
+	}
+	fld.schema.set("icons", append([]string{}, names...))
+	return fld
+}
+
+// Suggestions are an autocomplete's static suggestions, at most 500 (Laravel's options()). They
+// never restrict the value.
+func (fld *Field) Suggestions(s ...string) *Field {
+	fld.only("Suggestions", "autocomplete")
+	if fld.remote != nil {
+		panic("brume: Remote suggestions cannot also declare static ones.")
+	}
+	if len(s) > maxSuggestions {
+		panic("brume: Autocomplete takes at most 500 string suggestions.")
+	}
+	fld.suggestions = append([]string{}, s...)
 	return fld
 }
 

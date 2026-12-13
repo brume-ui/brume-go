@@ -3,6 +3,7 @@ package form
 import (
 	"bytes"
 	"encoding/json"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,9 +25,43 @@ const (
 	datetimeFormat = `Y-m-d\TH:i`
 )
 
+// The fixed and default patterns of the text-like types (Color, Tel, Mobile, Icon), and their limits.
+const (
+	colorPattern      = `^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`
+	colorAlphaPattern = `^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$`
+	telPattern        = `^(?:\+886[- ]?|\(?0)[0-9]{1,3}\)?[- ]?[0-9]{2,4}[- ]?[0-9]{3,4}(?:(?:#| ?ext\.? ?| ?分機 ?| ?轉 ?)[0-9]{1,6})?$`
+	mobilePattern     = `^09[0-9]{8}$`
+	iconPatternSrc    = `^[a-z0-9]+(?:-[a-z0-9]+)*$`
+
+	maxSwatches    = 24
+	maxIcons       = 200
+	maxIconLength  = 64
+	maxSuggestions = 500
+)
+
+var iconPattern = regexp.MustCompile(iconPatternSrc)
+
+// builtinPatterns are the compiled default patterns, by source.
+var builtinPatterns = func() map[string]*regexp.Regexp {
+	m := map[string]*regexp.Regexp{}
+	for _, p := range []string{colorPattern, colorAlphaPattern, telPattern, mobilePattern, iconPatternSrc} {
+		m[p] = regexp.MustCompile(p)
+	}
+	return m
+}()
+
+// compiled is the regexp of src, the field's own pattern or one of the built-in ones.
+func (fld *Field) compiled(src string) *regexp.Regexp {
+	if fld.pattern != nil && src == fld.patternSrc {
+		return fld.pattern
+	}
+	return builtinPatterns[src]
+}
+
 // impliedRules are the rules a field's type and settings imply, in Laravel's order: the type's
-// rules, required, the sizes (minLength, maxLength, min, max, maxFiles), then regex
-// (Field::impliedRules, Decimal::impliedRules, Upload::impliedRules).
+// rules, required, the sizes (minLength, maxLength, min, max, maxFiles), then regex, then the
+// rules some types add after (Field::impliedRules, Decimal::impliedRules, Upload::impliedRules,
+// Icon::impliedRules, Ip::impliedRules).
 func (fld *Field) impliedRules() []ruleSpec {
 	var rules []ruleSpec
 	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
@@ -93,6 +128,20 @@ func (fld *Field) impliedRules() []ruleSpec {
 	if fld.typ == "upload" && !fld.multiple() {
 		add("array")
 	}
+	switch fld.typ {
+	case "icon":
+		add("string")
+		add("max", strconv.Itoa(maxIconLength))
+		if icons, ok := fld.schema.get("icons"); ok {
+			add("in", icons.([]string)...)
+		}
+	case "ip":
+		key := "ip"
+		if v, ok := fld.schema.get("version"); ok {
+			key += "v" + strconv.Itoa(v.(int))
+		}
+		add("ip", key)
+	}
 	return rules
 }
 
@@ -108,13 +157,26 @@ func (fld *Field) optionValues() []string {
 	return out
 }
 
-// validationPattern is the field's own pattern, or a decimal's strict one.
+// validationPattern is the field's own pattern, else its type's: a decimal's strict one, or the
+// fixed or default pattern of a colour, tel, mobile or icon field.
 func (fld *Field) validationPattern() string {
 	if fld.patternSrc != "" {
 		return fld.patternSrc
 	}
-	if fld.typ == "decimal" || fld.typ == "currency" {
+	switch fld.typ {
+	case "decimal", "currency":
 		return fld.strictPattern()
+	case "color":
+		if fld.schema.has("alpha") {
+			return colorAlphaPattern
+		}
+		return colorPattern
+	case "tel":
+		return telPattern
+	case "mobile":
+		return mobilePattern
+	case "icon":
+		return iconPatternSrc
 	}
 	return ""
 }
@@ -203,9 +265,20 @@ func (fld *Field) clientRules(locale string) []any {
 }
 
 // schemaFor is the protocol's FieldDef for rec (nil on create), in Laravel's key order:
-// remote, defaultValue, rules, type, name, label, the settings in call order, readOnly
-// (Field::toSchema). optionsURL is the form's options endpoint, which a remote field needs.
+// remote, defaultValue, rules, type, name, label, the settings in call order, readOnly, then an
+// autocomplete's options (Field::toSchema, Autocomplete::toSchema). optionsURL is the form's
+// options endpoint, which a remote field needs.
 func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, optionsURL string) (*obj, error) {
+	if fld.typ == "color" && !fld.schema.has("alpha") {
+		// Checked here, as Color::toSchema does, so Swatches and Alpha may come in either order.
+		sw, _ := fld.schema.get("swatches")
+		list, _ := sw.([]string)
+		for _, s := range list {
+			if len(s) == 9 {
+				panic("brume: Alpha swatches need alpha() on the colour field.")
+			}
+		}
+	}
 	o := newObj()
 	if fld.remote != nil {
 		remote, err := fld.remoteSchema(optionsURL)
@@ -243,6 +316,9 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 	}
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)
+	}
+	if fld.suggestions != nil {
+		o.set("options", fld.suggestions)
 	}
 	if fld.typ == "password" && edit && !o.has("help") {
 		o.set("help", i18n.T(locale, "form.password_keep", nil))

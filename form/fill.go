@@ -94,8 +94,71 @@ func (fld *Field) fill(out source.Record, v any) error {
 			}
 			v = string(b)
 		}
+	case "color", "tel", "ip", "icon":
+		if s, ok := v.(string); ok {
+			v = fld.canonicalText(s)
+		}
 	}
 	return writeColumn(out, fld.columnName(), v)
+}
+
+// canonicalText is a text-like value as stored (canonicalInput of Color, Tel, Ip and Icon): a
+// colour lowercase and in full, a tel number PHP-trimmed, an address JS-trimmed, an icon as is;
+// nil for a blank one (and for a colour that does not read).
+func (fld *Field) canonicalText(s string) any {
+	switch fld.typ {
+	case "ip":
+		s = phpval.JSTrim(s)
+	case "tel":
+		s = phpval.PHPTrim(s)
+	}
+	if phpval.PHPTrim(s) == "" {
+		return nil
+	}
+	if fld.typ == "color" {
+		if c, ok := colorCanonical(s, fld.schema.has("alpha"), false); ok {
+			return c
+		}
+		return nil
+	}
+	return s
+}
+
+// colorCanonical is Color::canonical: input PHP-trimmed, its "#" (optional when optionalHash),
+// then 3 or 6 hex digits (4 and 8 too with alpha), returned as "#" and the digits in full and
+// lowercase ("F00" → "#ff0000").
+func colorCanonical(input string, alpha, optionalHash bool) (string, bool) {
+	body := phpval.PHPTrim(input)
+	if b, ok := strings.CutPrefix(body, "#"); ok {
+		body = b
+	} else if !optionalHash {
+		return "", false
+	}
+	if body == "" || strings.IndexFunc(body, func(r rune) bool { return !isHexRune(r) }) >= 0 {
+		return "", false
+	}
+	switch len(body) {
+	case 3, 6:
+	case 4, 8:
+		if !alpha {
+			return "", false
+		}
+	default:
+		return "", false
+	}
+	if len(body) <= 4 {
+		var b strings.Builder
+		for i := 0; i < len(body); i++ {
+			b.WriteByte(body[i])
+			b.WriteByte(body[i])
+		}
+		body = b.String()
+	}
+	return "#" + strings.ToLower(body), true
+}
+
+func isHexRune(r rune) bool {
+	return r >= '0' && r <= '9' || r >= 'a' && r <= 'f' || r >= 'A' && r <= 'F'
 }
 
 // storedDate is a datetime value as written: "2006-01-02T15:04" becomes "2006-01-02 15:04:00".

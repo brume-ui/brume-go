@@ -95,6 +95,11 @@ var en = map[string]string{
 	"validation.list":           "The :attribute field must be a list.",
 	"validation.distinct":       "The :attribute field has a duplicate value.",
 
+	// G4a: Laravel's stock English.
+	"validation.ip":   "The :attribute field must be a valid IP address.",
+	"validation.ipv4": "The :attribute field must be a valid IPv4 address.",
+	"validation.ipv6": "The :attribute field must be a valid IPv6 address.",
+
 	"form.create_title":     "Create :name",
 	"form.edit_title":       "Edit :name",
 	"form.created":          ":name created",

@@ -281,8 +281,20 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 			d, _ := fld.schema.get("decimals")
 			ok = isString && strictDecimal(s, d.(int))
 		} else {
-			ok = isString && fld.pattern.MatchString(s)
+			ok = isString && fld.compiled(r.params[0]).MatchString(s)
 		}
+	case "ip":
+		// Ip::impliedRules' closure: a non-string gets the catalog line even when the field has
+		// its own message; the address is judged JS-trimmed, as the browser sends it.
+		key := r.params[0]
+		s, isString := v.(string)
+		if !isString {
+			return i18n.T(locale, "validation."+key, map[string]string{"attribute": fld.label}), nil
+		}
+		if text := phpval.JSTrim(s); text != "" && !phpval.FilterIP(text, key != "ipv6", key != "ipv4") {
+			return fld.message(locale, key, kind, nil), nil
+		}
+		return "", nil
 	case "host":
 		i, _ := strconv.Atoi(r.params[0])
 		return fld.rules[i](locale, fld.label, v), nil
@@ -535,7 +547,8 @@ func canonical(fld *Field, v any) (bool, any) {
 			return len(x) == 0, v
 		}
 		return false, v
-	case "text", "textarea", "email", "url", "password", "select", "radio", "date", "datetime":
+	case "text", "textarea", "email", "url", "password", "select", "radio", "date", "datetime",
+		"mobile", "tel", "color", "ip", "icon", "autocomplete":
 		_, ok := v.(string)
 		return ok, v
 	}

@@ -12,7 +12,8 @@ import (
 
 // plainTypes are the field types an action form or quick create may hold.
 var plainTypes = []string{"text", "textarea", "email", "url", "password", "hidden", "display", "number", "decimal", "currency",
-	"date", "datetime", "dateRange", "datetimeRange", "select", "multipleSelect", "radio", "checkbox", "switch", "tags"}
+	"date", "datetime", "dateRange", "datetimeRange", "select", "multipleSelect", "radio", "checkbox", "switch", "tags",
+	"mobile", "color", "tel", "ip", "icon", "autocomplete"}
 
 // Envelope is the protocol's FormPage for mode ("create" or "edit", which must match Record()).
 // An error is a stored value the form cannot read (a malformed date, say), which the caller

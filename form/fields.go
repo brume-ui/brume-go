@@ -45,6 +45,35 @@ func (f *Form) IDField(name, label string) *Field {
 	return f.add(fld)
 }
 
+// Color is a colour picker. A value is "#rgb" or "#rrggbb" ("#rgba" and "#rrggbbaa" too with
+// Alpha), stored lowercase and in full ("#ABC" is written "#aabbcc"); it is shown as stored.
+func (f *Form) Color(name, label string) *Field { return f.add(newField("color", name, label)) }
+
+// Tel is a telephone number, checked against a Taiwanese pattern (Pattern replaces it) and stored
+// trimmed.
+func (f *Form) Tel(name, label string) *Field { return f.add(newField("tel", name, label)) }
+
+// Mobile is a Taiwanese mobile number, 09 then eight digits (Pattern replaces the check).
+func (f *Form) Mobile(name, label string) *Field { return f.add(newField("mobile", name, label)) }
+
+// Ip is an IPv4 or IPv6 address (see V4 and V6), stored trimmed. As PHP's filter_var, it refuses
+// IPv4 octets with a leading zero, zone ids, brackets, ports and prefixes. The address is checked
+// on the server only.
+func (f *Form) Ip(name, label string) *Field { return f.add(newField("ip", name, label)) }
+
+// Icon is a lucide icon name in kebab-case, at most 64 characters. An unknown name is kept unless
+// Icons restricts the choice.
+func (f *Form) Icon(name, label string) *Field { return f.add(newField("icon", name, label)) }
+
+// Autocomplete is free text with suggestions: static ones (Suggestions) or a remote source
+// (Remote). Suggestions never restrict the value. The label is required.
+func (f *Form) Autocomplete(name, label string) *Field {
+	if label == "" {
+		panic("brume: an autocomplete field needs a label (" + name + ")")
+	}
+	return f.add(newField("autocomplete", name, label))
+}
+
 // Number is a whole-number input.
 func (f *Form) Number(name, label string) *Field { return f.add(newField("number", name, label)) }
 

@@ -17,17 +17,21 @@ import (
 	"github.com/brume-ui/brume-go/source"
 )
 
-// Remote loads the choices of a select, multiple select or tags field from src, page by page as
-// the user searches (the form's options endpoint), instead of declaring Options. dependsOn names
-// the fields whose current values the source gets (OptionContext.Depends): name → field path.
+// Remote loads the choices of a select, multiple select or tags field, or an autocomplete's
+// suggestions, from src, page by page as the user searches (the form's options endpoint), instead
+// of declaring Options. dependsOn names the fields whose current values the source gets
+// (OptionContext.Depends): name → field path.
 //
 // A remote select or multiple select has no fixed list to check a value against: when the form is
 // saved, each chosen value must still be in src (with the dependencies as saved), else the save
-// is refused. Remote tags take any string; the source only suggests. A remote field cannot be in
-// an action form or quick create.
+// is refused. Remote tags and autocompletes take any string; the source only suggests. A remote
+// field cannot be in an action form or quick create.
 func (fld *Field) Remote(src *source.OptionSource, dependsOn map[string]string) *Field {
-	if !slices.Contains([]string{"select", "multipleSelect", "tags"}, fld.typ) {
+	if !slices.Contains([]string{"select", "multipleSelect", "tags", "autocomplete"}, fld.typ) {
 		panic("brume: Remote source requires a form select, multipleSelect or tags (" + fld.name + ").")
+	}
+	if fld.suggestions != nil {
+		panic("brume: Static suggestions cannot also declare a remote source.")
 	}
 	if src == nil {
 		panic("brume: Remote needs an option source (" + fld.name + ").")
@@ -387,7 +391,8 @@ func (f *Form) dependencyValue(ctx context.Context, env Env, d dependency, submi
 // (the submitted ones, or the stored ones for a field not taken). Each id must be a string equal
 // to its normalized key and not repeated, else a 422 "Invalid relation graph."; it must then be
 // among the source's rows, else "Selection is not currently eligible.". The first failure is the
-// answer. Remote tags are not checked. Call it inside the save's transaction, after Validate.
+// answer. Remote tags and autocompletes are not checked. Call it inside the save's transaction,
+// after Validate.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -398,7 +403,7 @@ func (f *Form) CheckEligibility(ctx context.Context, env Env, clean map[string]a
 		return err
 	}
 	for _, fld := range r.fields {
-		if fld.remote == nil || fld.typ == "tags" {
+		if fld.remote == nil || fld.typ == "tags" || fld.typ == "autocomplete" {
 			continue
 		}
 		v, present := lookup(vd.values, fld.path())

@@ -95,6 +95,11 @@ var zhTW = map[string]string{
 	"validation.list":           ":attribute 必須是清單。",
 	"validation.distinct":       ":attribute 含有重複的值。",
 
+	// G4a: brume-laravel lang/zh_TW/validation.php.
+	"validation.ip":   ":attribute 必須是有效的 IP 位址。",
+	"validation.ipv4": ":attribute 必須是有效的 IPv4 位址。",
+	"validation.ipv6": ":attribute 必須是有效的 IPv6 位址。",
+
 	"form.create_title":     "新增:name",
 	"form.edit_title":       "編輯:name",
 	"form.created":          "已新增:name",

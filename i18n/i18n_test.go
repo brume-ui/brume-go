@@ -139,3 +139,22 @@ func TestG3KeysAllLocales(t *testing.T) {
 		}
 	}
 }
+
+// G4a's IP lines, verbatim from brume-laravel lang/*/validation.php (en: Laravel's stock lines).
+func TestG4IPKeys(t *testing.T) {
+	for _, c := range []struct{ locale, key, want string }{
+		{"zh_TW", "validation.ip", ":attribute 必須是有效的 IP 位址。"},
+		{"zh_TW", "validation.ipv4", ":attribute 必須是有效的 IPv4 位址。"},
+		{"zh_TW", "validation.ipv6", ":attribute 必須是有效的 IPv6 位址。"},
+		{"zh_CN", "validation.ip", ":attribute 必须是有效的 IP 地址。"},
+		{"zh_CN", "validation.ipv4", ":attribute 必须是有效的 IPv4 地址。"},
+		{"zh_CN", "validation.ipv6", ":attribute 必须是有效的 IPv6 地址。"},
+		{"en", "validation.ip", "The :attribute field must be a valid IP address."},
+		{"en", "validation.ipv4", "The :attribute field must be a valid IPv4 address."},
+		{"en", "validation.ipv6", "The :attribute field must be a valid IPv6 address."},
+	} {
+		if got := catalogs[c.locale][c.key]; got != c.want {
+			t.Errorf("%s %s = %q, want %q", c.locale, c.key, got, c.want)
+		}
+	}
+}

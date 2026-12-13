@@ -157,3 +157,130 @@ func ReadJSONBody(r *http.Request) (body map[string]any, tooLarge bool) {
 	}
 	return body, false
 }
+
+// PHPTrim is PHP's trim(): spaces, tabs, newlines, carriage returns, NUL and vertical tabs, at
+// either end.
+func PHPTrim(s string) string { return strings.Trim(s, " \t\n\r\x00\x0b") }
+
+// JSTrim is JavaScript's String.prototype.trim (brume-laravel's Field::jsTrim): ECMAScript
+// whitespace and line terminators, NBSP, U+3000 and the BOM included, at either end.
+func JSTrim(s string) string {
+	return strings.TrimFunc(s, func(r rune) bool {
+		switch r {
+		case '\t', '\n', '\v', '\f', '\r', ' ', 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF:
+			return true
+		}
+		return r >= 0x2000 && r <= 0x200A
+	})
+}
+
+// FilterIP is PHP's filter_var($s, FILTER_VALIDATE_IP) with FILTER_FLAG_IPV4 (v4) and/or
+// FILTER_FLAG_IPV6 (v6); both false is treated as both true. As PHP it refuses IPv4 octets with a
+// leading zero, zone ids, brackets, ports and prefixes, and accepts an IPv6 address ending in an
+// IPv4 one ("::ffff:1.2.3.4").
+func FilterIP(s string, v4, v6 bool) bool {
+	if !v4 && !v6 {
+		v4, v6 = true, true
+	}
+	switch {
+	case strings.Contains(s, ":"):
+		return v6 && validIPv6(s)
+	case strings.Contains(s, "."):
+		return v4 && validIPv4(s)
+	}
+	return false
+}
+
+// validIPv4 is ext/filter's _php_filter_validate_ipv4: four decimal octets up to 255, no leading
+// zero, nothing else.
+func validIPv4(s string) bool {
+	i, n := 0, 0
+	for i < len(s) {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+		leadingZero := s[i] == '0'
+		digits, num := 1, int(s[i]-'0')
+		i++
+		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+			num = num*10 + int(s[i]-'0')
+			digits++
+			if num > 255 || digits > 3 {
+				return false
+			}
+			i++
+		}
+		if leadingZero && (num != 0 || digits > 1) {
+			return false
+		}
+		n++
+		if n == 4 {
+			return i == len(s)
+		}
+		if i >= len(s) || s[i] != '.' {
+			return false
+		}
+		i++
+	}
+	return false
+}
+
+// validIPv6 is ext/filter's _php_filter_validate_ipv6: up to eight groups of 1 to 4 hex digits,
+// one "::" at most, and optionally a trailing IPv4 address counting as two groups.
+func validIPv6(s string) bool {
+	blocks, compressed := 0, false
+	if dot := strings.IndexByte(s, '.'); dot >= 0 {
+		start := dot
+		for start > 0 && s[start-1] != ':' {
+			start--
+		}
+		if !validIPv4(s[start:]) {
+			return false
+		}
+		end := start
+		if end < 2 {
+			return false
+		}
+		if s[start-2] != ':' { // keep the ':' before the IPv4 part only when it is a "::"
+			end--
+		}
+		s, blocks = s[:end], 2
+	}
+	i := 0
+	for i < len(s) {
+		if s[i] == ':' {
+			i++
+			if i >= len(s) {
+				return false // a trailing ':' without another before it
+			}
+			if s[i] == ':' {
+				if compressed {
+					return false
+				}
+				compressed = true
+				blocks++
+				i++
+				if i == len(s) {
+					return blocks <= 8
+				}
+			} else if i-1 == 0 {
+				return false // a leading ':' without another after it
+			}
+		}
+		n := 0
+		for i < len(s) && isHex(s[i]) {
+			n++
+			i++
+		}
+		if n < 1 || n > 4 {
+			return false
+		}
+		blocks++
+		if blocks > 8 {
+			return false
+		}
+	}
+	return compressed && blocks <= 8 || blocks == 8
+}
+
+func isHex(c byte) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' || c >= 'A' && c <= 'F' }
