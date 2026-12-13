@@ -63,9 +63,10 @@ type Field struct {
 	monthLabels    bool   // a Month whose options are still the months, labelled per locale
 	minSet, maxSet bool   // a slider bound declared with Min or Max
 
-	startColumn, endColumn string // the two-bound types (isPair)
-	directory              string // upload
-	extra                  *Form  // upload: the form of each file's extra (Extra), nil without one
+	startColumn, endColumn string       // the two-bound types (isPair)
+	directory              string       // upload
+	extra                  *Form        // upload: the form of each file's extra (Extra), nil without one
+	images                 editorImages // markdown, richText
 	hash                   func(string) (string, error)
 
 	remote      *source.OptionSource // select, multipleSelect, tags, autocomplete
@@ -190,6 +191,8 @@ func (fld *Field) Width(width int) *Field {
 // MinLength refuses a shorter text.
 func (fld *Field) MinLength(n int) *Field {
 	switch {
+	case fld.typ == "markdown":
+		panic("brume: A markdown field has no minimum length; only maxLength() is supported.")
 	case fld.typ == "keyValue":
 		panic("brume: A keyValue has no minimum length.")
 	case fld.typ == "list":
@@ -222,13 +225,15 @@ func (fld *Field) MaxLength(n int) *Field {
 		}
 		fld.schema.set("maxLength", n)
 		return fld
+	case fld.typ == "markdown" && (n < 1 || n > markdownMaxLength):
+		panic("brume: Markdown max length must be between 1 and 65535.")
 	}
 	if n < 0 {
 		panic("brume: Max length must be non-negative.")
 	}
 	fld.maxLength = &n
 	// The v0 schema has the key only on these types; elsewhere only the rule is sent.
-	if slices.Contains([]string{"text", "textarea", "tags", "autocomplete"}, fld.typ) {
+	if slices.Contains([]string{"text", "textarea", "tags", "autocomplete", "markdown"}, fld.typ) {
 		fld.schema.set("maxLength", n)
 	}
 	return fld
@@ -439,6 +444,8 @@ func (fld *Field) Unique() *Field { fld.unique = true; return fld }
 // text when not empty.
 func (fld *Field) Pattern(re, message string) *Field {
 	switch fld.typ {
+	case "markdown":
+		panic("brume: A markdown field cannot declare a pattern.")
 	case "color":
 		panic("brume: A colour field has a fixed format; use alpha() to allow transparency.")
 	case "icon":
@@ -510,18 +517,29 @@ func (fld *Field) Hash(fn func(string) (string, error)) *Field {
 	return fld
 }
 
-// Accept lists the accepted file types (MIME types as sniffed from the content).
+// Accept lists the accepted file types (MIME types as sniffed from the content). On a markdown or
+// rich text field it lists the image types uploaded: some of image/jpeg, image/png, image/gif and
+// image/webp (all four by default), lowercased and trimmed, never none and never SVG.
 func (fld *Field) Accept(mimes ...string) *Field {
-	fld.only("Accept", "upload")
+	fld.only("Accept", "upload", "markdown", "richText")
+	if fld.isEditor() {
+		fld.editorAccept(mimes)
+		return fld
+	}
 	fld.schema.set("accept", append([]string{}, mimes...))
 	return fld
 }
 
-// MaxSize is the largest accepted file, in kilobytes (10240 by default).
+// MaxSize is the largest accepted file, in kilobytes (10240 by default): an upload's files or an
+// editor's images.
 func (fld *Field) MaxSize(kb int) *Field {
-	fld.only("MaxSize", "upload")
+	fld.only("MaxSize", "upload", "markdown", "richText")
 	if kb < 1 {
 		panic("brume: Max upload size must be positive.")
+	}
+	if fld.isEditor() {
+		fld.images.maxBytes = int64(kb) * 1024
+		return fld
 	}
 	fld.schema.set("maxSize", kb*1024)
 	return fld
@@ -709,7 +727,7 @@ func (fld *Field) isLong() bool {
 	if s, _ := fld.schema.get("span"); s == "full" {
 		return true
 	}
-	return fld.isPair() || fld.isListbox() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "keyValue", "list"}, fld.typ)
+	return fld.isPair() || fld.isListbox() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "keyValue", "list", "markdown", "richText"}, fld.typ)
 }
 
 // isListbox reports whether the field is a Listbox: a multiple select shown as two lists.
@@ -833,6 +851,8 @@ func (fld *Field) normalize(v any) (any, error) {
 		return keyValuePairs(v), nil
 	case "list":
 		return listItems(v), nil
+	case "markdown":
+		return markdownValue(v), nil
 	case "switch":
 		return truthy(v), nil
 	case "upload":

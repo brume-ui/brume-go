@@ -138,5 +138,8 @@ var zhTW = map[string]string{
 	"form.list.max":                "最多 :max 項",
 	"form.list.item_length":        "每項不可超過 :max 個字",
 
+	// G4b: brume-laravel lang/zh_TW/form.php.
+	"form.markdown_encoding": ":attribute 的文字不是有效的 UTF-8。",
+
 	"grid.quick_create": "快速新增",
 }

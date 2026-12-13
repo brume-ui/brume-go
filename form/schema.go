@@ -76,7 +76,7 @@ func (fld *Field) compiled(src string) *regexp.Regexp {
 // impliedRules are the rules a field's type and settings imply, in Laravel's order: the type's
 // rules, required, the sizes (minLength, maxLength, min, max, maxFiles), then regex, then the
 // rules some types add after (Field::impliedRules, Decimal::impliedRules, Upload::impliedRules,
-// Icon, Ip, Time, Slider, Timezone, Range and TimeRange::impliedRules).
+// Icon, Ip, Time, Slider, Timezone, Range, TimeRange and Markdown::impliedRules).
 func (fld *Field) impliedRules() []ruleSpec {
 	var rules []ruleSpec
 	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
@@ -122,6 +122,8 @@ func (fld *Field) impliedRules() []ruleSpec {
 		add("date_format", datetimeFormat)
 	case "dateRange", "datetimeRange", "range", "timeRange":
 		add("array", "start", "end")
+	case "markdown":
+		add("string")
 	case "switch":
 		add("boolean")
 	}
@@ -173,6 +175,10 @@ func (fld *Field) impliedRules() []ruleSpec {
 		add("string")
 	case "slider":
 		add("sliderStep")
+	case "markdown":
+		if fld.maxLength == nil {
+			add("max", strconv.Itoa(markdownMaxLength))
+		}
 	case "range", "timeRange":
 		if fld.schema.has("required") {
 			add("boundsBlank")
@@ -385,6 +391,10 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 	}
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)
+	}
+	if images := fld.imagesSchema(); images != nil {
+		// RichText and Markdown::toSchema: after readOnly, only while images are on.
+		o.set("images", images)
 	}
 	if fld.extra != nil {
 		// Upload::toSchema: after readOnly, each child as its own FieldDef for the same record.

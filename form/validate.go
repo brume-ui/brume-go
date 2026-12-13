@@ -150,13 +150,19 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 			}
 		}
 	}
-	// Field::normalizeBlank of the keyValue and list fields (Structural::normalize), for the
-	// editable fields submitted.
+	// Field::normalizeBlank of the keyValue and list fields (Structural::normalize) and of the
+	// markdown fields (line endings made "\n", a JS-trim-blank text null, so lengths count the
+	// text as stored), for the editable fields submitted.
 	for _, fld := range f.fields {
-		if !fld.isStructural() || !fld.isEditable(vd.rec) {
+		if !fld.isStructural() && fld.typ != "markdown" || !fld.isEditable(vd.rec) {
 			continue
 		}
-		if v, ok := lookup(vd.values, fld.path()); ok {
+		v, ok := lookup(vd.values, fld.path())
+		switch {
+		case !ok:
+		case fld.typ == "markdown":
+			replaceAt(vd.values, fld.path(), markdownCanonical(v))
+		default:
 			replaceAt(vd.values, fld.path(), normalizeStructural(fld.typ, v))
 		}
 	}
@@ -197,6 +203,11 @@ type ruleSet struct {
 // switch gets when a condition reads it (Field::serverRules, FormValidator).
 func (vd *validation) serverRules(fld *Field, withUnique bool) []ruleSpec {
 	rules := fld.impliedRules()
+	if fld.typ == "markdown" {
+		// Markdown::serverRules: bail and the encoding check first, so invalid UTF-8 is refused
+		// alone and nothing else judges it.
+		rules = append([]ruleSpec{{name: "bail"}, {name: "markdownEncoding"}}, rules...)
+	}
 	for i := range fld.rules {
 		rules = append(rules, ruleSpec{"host", []string{strconv.Itoa(i)}})
 	}
@@ -277,6 +288,7 @@ func itemKeys(v any) []string {
 func (vd *validation) check(rs ruleSet, withUnique bool) ([]string, error) {
 	v, present := lookup(vd.values, rs.key)
 	kind := sizeKind(rs.rules)
+	bail := slices.ContainsFunc(rs.rules, func(r ruleSpec) bool { return r.name == "bail" })
 	var msgs []string
 	for _, r := range rs.rules {
 		if r.name != "required" {
@@ -293,7 +305,7 @@ func (vd *validation) check(rs ruleSet, withUnique bool) ([]string, error) {
 		}
 		if msg != "" {
 			msgs = append(msgs, msg)
-			if r.name == "required" {
+			if r.name == "required" || bail {
 				break
 			}
 		}
@@ -311,6 +323,14 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 	switch r.name {
 	case "required":
 		ok = present && !phpval.Blank(v)
+	case "bail":
+		return "", nil
+	case "markdownEncoding":
+		// Markdown::encodingRule: the form line, never the field's own message.
+		if !validUTF8(v) {
+			return i18n.T(locale, "form.markdown_encoding", map[string]string{"attribute": fld.label}), nil
+		}
+		return "", nil
 	case "string":
 		_, ok = v.(string)
 	case "numeric":
@@ -839,7 +859,7 @@ func canonical(fld *Field, v any) (bool, any) {
 		}
 		return false, v
 	case "text", "textarea", "email", "url", "password", "select", "radio", "date", "datetime",
-		"mobile", "tel", "color", "ip", "icon", "autocomplete", "time":
+		"mobile", "tel", "color", "ip", "icon", "autocomplete", "time", "markdown":
 		_, ok := v.(string)
 		return ok, v
 	}

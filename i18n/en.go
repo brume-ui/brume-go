@@ -138,5 +138,8 @@ var en = map[string]string{
 	"form.list.max":                "Too many items (limit :max).",
 	"form.list.item_length":        "Each item must not exceed :max characters",
 
+	// G4b: brume-laravel lang/en/form.php.
+	"form.markdown_encoding": "The :attribute text is not valid UTF-8.",
+
 	"grid.quick_create": "Quick create",
 }

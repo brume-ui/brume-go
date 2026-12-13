@@ -28,6 +28,7 @@ import (
 //     it has none, a null too); a switch as a bool.
 //   - A rate is written as a decimal is; a slider as a number; a time "HH:mm" as "HH:mm:00"; a
 //     month "7" as the int 7.
+//   - A markdown text is written with its line endings as "\n", and null when JS-trim blank.
 //   - A password is written as Hash(value), and not at all when blank.
 //
 // An error is a password hash that failed, or a field whose column is a dotted path (stored JSON
@@ -110,7 +111,7 @@ func (fld *Field) fill(out source.Record, v any) error {
 			return err
 		}
 		v = stored
-	case "color", "tel", "ip", "icon", "slider", "time", "select":
+	case "color", "tel", "ip", "icon", "slider", "time", "select", "markdown":
 		v = fld.canonicalInput(v)
 	}
 	return writeColumn(out, fld.columnName(), v)
@@ -118,8 +119,8 @@ func (fld *Field) fill(out source.Record, v any) error {
 
 // CanonicalInput is clean, the values Validate returned for a flat form, with each field's value
 // in the form it is stored (Field::canonicalInput): what an action form's handler receives
-// (Action::validateInput). Only color, tel, ip, icon, month, slider, time, range and time range
-// change; every other value is kept as validated. A value not in clean stays absent.
+// (Action::validateInput). Only color, tel, ip, icon, month, slider, time, range, time range and
+// markdown change; every other value is kept as validated. A value not in clean stays absent.
 //
 // Plumbing used by package grid; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -135,10 +136,13 @@ func (f *Form) CanonicalInput(clean map[string]any) map[string]any {
 
 // canonicalInput is a validated value as stored (the canonicalInput overrides of brume-laravel's
 // fields): a colour, tel, ip or icon as canonicalText says, a month "7" as the int 7, a slider as
-// a number (a blank string as null), a time "HH:mm" as "HH:mm:00", and each bound a range or time
-// range holds as storedBound writes it. Any other value is returned as is.
+// a number (a blank string as null), a time "HH:mm" as "HH:mm:00", each bound a range or time
+// range holds as storedBound writes it, and a markdown text as markdownCanonical says. Any other
+// value is returned as is.
 func (fld *Field) canonicalInput(v any) any {
 	switch fld.typ {
+	case "markdown":
+		return markdownCanonical(v)
 	case "color", "tel", "ip", "icon":
 		if s, ok := v.(string); ok {
 			return fld.canonicalText(s)

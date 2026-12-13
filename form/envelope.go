@@ -48,6 +48,11 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 		if slices.ContainsFunc(r.fields, func(fld *Field) bool { return fld.typ == "upload" }) {
 			panic("brume: Configure Env.FormID with a stable identity before using uploads.")
 		}
+		if slices.ContainsFunc(r.fields, func(fld *Field) bool { return fld.isEditor() && fld.images.on }) {
+			// Form::toSchema: an editor with images on needs the id its image directory and
+			// upload endpoint use.
+			panic("brume: Configure Env.FormID with a stable identity before using uploads or editor images (or call WithoutImages() on the editor).")
+		}
 		formID = env.SubmitURL
 	}
 	title := r.title
