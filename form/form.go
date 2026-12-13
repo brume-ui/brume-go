@@ -8,6 +8,7 @@ package form
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/brume-ui/brume-go/auth"
@@ -20,7 +21,7 @@ import (
 // fill it. A Form is built per request and must not be shared between goroutines.
 type Form struct {
 	top     *Form  // the root form; nil on the root itself
-	context string // "", "section", "fieldset", "row", "columns" or "column"
+	context string // "", "section", "fieldset", "row", "columns", "column" or "block"
 	nodes   []node
 
 	// Root only.
@@ -39,6 +40,7 @@ type Form struct {
 	sectionSeq   int
 	fieldsetSeq  int
 	branchDepth  int // how many when() branches are being declared
+	noSubmit     bool
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
@@ -65,6 +67,7 @@ type Env struct {
 	Creatable    bool                      // whether new records may be created (the after-save "create")
 	RecordKey    string                    // the edited record's normalized key; "" on create (upload tokens)
 	Uploads      *upload.Uploads           // storage, temp files and tokens; nil without uploads
+	Logger       *slog.Logger              // where render problems are reported; nil = slog.Default()
 }
 
 func (env Env) can(ability string) bool { return env.Can == nil || env.Can(ability) }
@@ -118,6 +121,14 @@ func (f *Form) Size(s string) *Form {
 // Layout places labels above ("stacked", the default) or beside ("horizontal") their inputs.
 func (f *Form) Layout(l string) *Form {
 	f.root().layout = choice(l, "stacked", "horizontal")
+	return f
+}
+
+// WithoutSubmit renders the form with no submit: no save button, no after-save picker, no
+// Ctrl+Enter. It is for a page the user may only view (mark its fields ReadOnly too); the page
+// needs no Env.SubmitURL then.
+func (f *Form) WithoutSubmit() *Form {
+	f.root().noSubmit = true
 	return f
 }
 
@@ -242,13 +253,17 @@ func (f *Form) cascade(source *Field, cond Condition, fn func(*Form)) {
 
 // addCascade puts a when() branch in front of the branches n sits in: on every field below n,
 // however deep, and on every group node, so a group names the same condition as its fields.
+// Other nodes (html, button, block...) carry no condition of their own (FormNode::cascade).
 func addCascade(n node, source *Field, cond Condition) {
 	c := cascade{source, cond}
 	if fld, ok := n.(*Field); ok {
 		fld.cascades = append([]cascade{c}, fld.cascades...)
 		return
 	}
-	l := n.(*layoutNode)
+	l, ok := n.(*layoutNode)
+	if !ok {
+		return
+	}
 	if l.kind == "group" {
 		l.cascades = append([]cascade{c}, l.cascades...)
 	}

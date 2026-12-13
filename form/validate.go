@@ -522,8 +522,9 @@ func (vd *validation) afterChecks() error {
 }
 
 // exclusionChecks fail an active field ("distinct") when one of its submitted choices is held by
-// a field its ExcludeSelectedIn names, as a condition reads that field (FormValidator's
-// excludeSelectedIn hook). A field never excludes itself.
+// a field its ExcludeSelectedIn names (FormValidator's excludeSelectedIn hook). The other field is
+// read from the evaluation (jsonEvaluation): its submitted value when it is editable, active or
+// not (null when not submitted), else its stored value. A field never excludes itself.
 func (vd *validation) exclusionChecks() error {
 	for _, fld := range vd.form.fields {
 		if !vd.active[fld] {
@@ -534,7 +535,7 @@ func (vd *validation) exclusionChecks() error {
 			if p.path == fld.path() {
 				continue
 			}
-			other, err := vd.value(vd.byPath[p.path])
+			other, err := vd.evaluation(vd.byPath[p.path])
 			if err != nil {
 				return err
 			}
@@ -547,6 +548,16 @@ func (vd *validation) exclusionChecks() error {
 		}
 	}
 	return nil
+}
+
+// evaluation is fld's value in FormValidator's evaluation: submitted (nil when absent) when it is
+// editable, else stored (its default on create).
+func (vd *validation) evaluation(fld *Field) (any, error) {
+	if !fld.isEditable(vd.rec) {
+		return fld.valueFor(vd.rec)
+	}
+	v, _ := lookup(vd.values, fld.path())
+	return v, nil
 }
 
 // selectionIDs are the choices a value holds: a list's items, else the value itself.

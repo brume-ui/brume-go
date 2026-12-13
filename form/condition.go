@@ -355,6 +355,10 @@ func (fld *Field) When(value any, fields func(f *Form)) *Field {
 // A select or radio compares with a string, an integer or a float (and any type whose kind is
 // one of those), as its string form; each must be one of the options, when there are static
 // options. A switch compares with true or false (or 1 and 0). The calls chain.
+//
+// Call it while the field's declaring scope (the Section, Fieldset, Block, Column... function, or
+// the form itself) is still running: called later, it registers fields that never reach the
+// layout.
 func (fld *Field) WhenOp(op string, value any, fields func(f *Form)) *Field {
 	if !slices.Contains([]string{"select", "radio", "switch"}, fld.typ) {
 		panic(fmt.Sprintf(`brume: when() is only available on a single select, a radio or a switch, not on %s field "%s".`, fld.typ, fld.name))

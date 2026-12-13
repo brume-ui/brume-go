@@ -543,12 +543,22 @@ func TestExcludeSelectedIn(t *testing.T) {
 		wantErrors(t, verr, errs)
 	}
 
-	// An inactive field is not checked, and others see its stored value, as a condition does.
-	g := newForm().ForRecord(source.Record{"id": int64(1), "first": "c", "second": nil, "others": nil})
+	// An inactive field is not checked itself, but others still see its submitted value
+	// (FormValidator's evaluation: the submitted value of an editable field, active or not).
+	stored := source.Record{"id": int64(1), "first": "c", "second": nil, "others": nil}
+	g := newForm().ForRecord(stored)
 	g.fields[0].ShowWhen(Eq(Root("second"), "b"))
 	_, verr := validate(t, g, en(), `{"first":"a","second":"a"}`)
-	wantErrors(t, verr, nil)
+	wantErrors(t, verr, map[string][]string{"second": {"The Second field has a duplicate value."}})
 	_, verr = validate(t, g, en(), `{"first":"a","second":"c"}`)
+	wantErrors(t, verr, nil)
+	// An editable field not submitted reads null, not its stored value.
+	_, verr = validate(t, newForm().ForRecord(stored), en(), `{"second":"c"}`)
+	wantErrors(t, verr, nil)
+	// A field the user cannot edit reads its stored value.
+	h := newForm().ForRecord(stored)
+	h.fields[0].ReadOnly()
+	_, verr = validate(t, h, en(), `{"first":"b","second":"c"}`)
 	wantErrors(t, verr, map[string][]string{"second": {"The Second field has a duplicate value."}})
 
 	for name, c := range map[string]struct {

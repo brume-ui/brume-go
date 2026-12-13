@@ -233,6 +233,7 @@ func (a *Admin) formEnv(r *http.Request, rt *route, src source.DataSource, id st
 		Creatable:  rt.res.creatable(r),
 		RecordKey:  id,
 		Uploads:    a.uploads,
+		Logger:     a.logger,
 	}
 }
 

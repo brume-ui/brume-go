@@ -2,6 +2,7 @@ package form
 
 import (
 	"fmt"
+	"log/slog"
 
 	"github.com/brume-ui/brume-go/source"
 )
@@ -9,18 +10,24 @@ import (
 // node is a *Field or a *layoutNode.
 type node any
 
-// layoutNode is a section, fieldset, row, columns, column, divider or group (a when() branch).
+// layoutNode is a section, fieldset, row, columns, column, divider, block, html, button or group
+// (a when() branch).
 type layoutNode struct {
 	kind        string
 	key         string
 	title       string
 	description string
-	label       string
+	label       string // a divider's, an html node's or a button's
 	showWhen    *Condition
 	collapsed   bool
 	width       int
 	children    []node
 	cascades    []cascade // group only: the branches it stands for, outermost first
+
+	html      func(source.Record) string // html only
+	href      func(source.Record) string // button only; a literal URL was checked when declared
+	newTab    bool
+	secondary bool
 }
 
 // SectionOption configures a Section.
@@ -115,39 +122,147 @@ func (f *Form) Divider(label string) {
 	f.nodes = append(f.nodes, &layoutNode{kind: "divider", label: label})
 }
 
-// nodesSchema is the protocol's FormNode list for nodes, for rec (nil on create).
-func nodesSchema(nodes []node, locale string, rec source.Record, edit bool, optionsURL string) ([]any, error) {
+// Block groups nodes with no box around them, under title when it is not empty. It is layout
+// only, like Fieldset, but has no key. Not in a row or columns.
+func (f *Form) Block(title string, fn func(f *Form)) *Form {
+	f.nodes = append(f.nodes, &layoutNode{kind: "block", title: title, children: f.capture("block", fn)})
+	return f
+}
+
+// HTML shows html as declared, under label when it is not empty. Nothing is sanitised here: the
+// renderer's whitelist is authoritative, as in brume-laravel. Not in a row or columns.
+func (f *Form) HTML(html string, label string) *Form {
+	return f.HTMLFunc(func(source.Record) string { return html }, label)
+}
+
+// HTMLFunc is HTML with the markup made from the record being edited (nil on create).
+func (f *Form) HTMLFunc(fn func(rec source.Record) string, label string) *Form {
+	if f.context == "row" || f.context == "columns" {
+		panic("brume: Html block cannot be used here.")
+	}
+	if fn == nil {
+		panic("brume: HTMLFunc needs a function.")
+	}
+	f.nodes = append(f.nodes, &layoutNode{kind: "html", html: fn, label: label})
+	return f
+}
+
+// ButtonNode is a link styled as a button. It has no value and is not a field.
+type ButtonNode struct{ n *layoutNode }
+
+// Button adds a link styled as a button to href: an absolute http(s) URL or a path starting with
+// a single "/" (no mailto:, tel:, javascript: or //host). Any other href panics. Not in a row or
+// columns.
+func (f *Form) Button(label, href string) *ButtonNode {
+	f.buttonContext()
+	if !isButtonHref(href) {
+		panic("brume: " + buttonHrefMessage(label))
+	}
+	return f.button(label, func(source.Record) string { return href })
+}
+
+// ButtonFunc is Button with the URL made from the record being edited (nil on create). A URL that
+// Button would refuse is logged and the button is left out of the page, so data cannot break it.
+func (f *Form) ButtonFunc(label string, fn func(rec source.Record) string) *ButtonNode {
+	f.buttonContext()
+	if fn == nil {
+		panic("brume: ButtonFunc needs a function.")
+	}
+	return f.button(label, fn)
+}
+
+func (f *Form) buttonContext() {
+	if f.context == "row" || f.context == "columns" {
+		panic("brume: Button cannot be used here.")
+	}
+}
+
+func (f *Form) button(label string, href func(source.Record) string) *ButtonNode {
+	n := &layoutNode{kind: "button", label: label, href: href}
+	f.nodes = append(f.nodes, n)
+	return &ButtonNode{n}
+}
+
+func buttonHrefMessage(label string) string {
+	return `Form button "` + label + `" needs an absolute http(s) URL or a path starting with a single "/".`
+}
+
+// NewTab opens the link in a new tab.
+func (b *ButtonNode) NewTab() *ButtonNode { b.n.newTab = true; return b }
+
+// Secondary styles the button as a secondary one.
+func (b *ButtonNode) Secondary() *ButtonNode { b.n.secondary = true; return b }
+
+// render is what the nodes of a page are rendered for.
+type render struct {
+	locale     string
+	rec        source.Record // nil on create
+	edit       bool
+	optionsURL string
+	logger     *slog.Logger // nil: slog's default
+}
+
+// nodesSchema is the protocol's FormNode list for nodes. A node whose schema is nil (a button
+// whose URL func gave a bad URL) is left out.
+func nodesSchema(nodes []node, r render) ([]any, error) {
 	out := []any{}
 	for _, n := range nodes {
 		if fld, ok := n.(*Field); ok {
-			if fld.idField && !edit {
+			if fld.idField && !r.edit {
 				continue
 			}
-			def, err := fld.schemaFor(locale, rec, edit, optionsURL)
+			def, err := fld.schemaFor(r.locale, r.rec, r.edit, r.optionsURL)
 			if err != nil {
 				return nil, err
 			}
 			out = append(out, newObj().set("type", "field").set("field", def))
 			continue
 		}
-		s, err := n.(*layoutNode).schema(locale, rec, edit, optionsURL)
+		s, err := n.(*layoutNode).schema(r)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, s)
+		if s != nil {
+			out = append(out, s)
+		}
 	}
 	return out, nil
 }
 
-func (n *layoutNode) schema(locale string, rec source.Record, edit bool, optionsURL string) (*obj, error) {
-	if n.kind == "divider" {
+func (n *layoutNode) schema(r render) (*obj, error) {
+	switch n.kind {
+	case "divider":
 		o := newObj().set("type", "divider")
 		if n.label != "" {
 			o.set("label", n.label)
 		}
 		return o, nil
+	case "html":
+		o := newObj().set("type", "html").set("html", n.html(r.rec))
+		if n.label != "" {
+			o.set("label", n.label)
+		}
+		return o, nil
+	case "button":
+		href := n.href(r.rec)
+		if !isButtonHref(href) {
+			logger := r.logger
+			if logger == nil {
+				logger = slog.Default()
+			}
+			logger.Error("brume: form button left out", "err", buttonHrefMessage(n.label))
+			return nil, nil
+		}
+		o := newObj().set("type", "button").set("label", n.label).set("href", href)
+		if n.newTab {
+			o.set("newTab", true)
+		}
+		if n.secondary {
+			o.set("variant", "secondary")
+		}
+		return o, nil
 	}
-	children, err := nodesSchema(n.children, locale, rec, edit, optionsURL)
+	children, err := nodesSchema(n.children, r)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +276,12 @@ func (n *layoutNode) schema(locale string, rec source.Record, edit bool, options
 	case "group":
 		// Presentation only: every field in it carries the same condition.
 		return newObj().set("type", "group").set("showWhen", *combined(n.cascades, nil)).set("children", children), nil
+	case "block":
+		o := newObj().set("type", "block")
+		if n.title != "" {
+			o.set("title", n.title)
+		}
+		return o.set("children", children), nil
 	}
 	o := newObj().set("type", n.kind).set("key", n.key).set("title", n.title)
 	if n.kind == "section" {

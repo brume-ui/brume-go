@@ -29,13 +29,13 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 		return nil, fmt.Errorf("brume: form mode %q is neither create nor edit", mode)
 	case (mode == "edit") != (rec != nil):
 		return nil, fmt.Errorf("brume: form mode %q does not match its record", mode)
-	case env.SubmitURL == "":
+	case env.SubmitURL == "" && !r.noSubmit:
 		return nil, errors.New("brume: the form has no Env.SubmitURL")
 	}
 	r.check(true)
 	edit := mode == "edit"
 
-	nodes, err := nodesSchema(r.nodes, env.Locale, rec, edit, env.OptionsURL)
+	nodes, err := nodesSchema(r.nodes, render{locale: env.Locale, rec: rec, edit: edit, optionsURL: env.OptionsURL, logger: env.Logger})
 	if err != nil {
 		return nil, err
 	}
@@ -77,10 +77,12 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 		"mode":         mode,
 		"form":         form,
 		"values":       values,
-		"submit":       map[string]any{"method": choice(method, "post", "put"), "url": env.SubmitURL, "label": i18n.T(env.Locale, "form.save", nil)},
 		"after":        r.afterSchema(env),
 		"presentation": r.resolvedPresentation(),
 		"size":         r.resolvedSize(),
+	}
+	if !r.noSubmit {
+		page["submit"] = map[string]any{"method": choice(method, "post", "put"), "url": env.SubmitURL, "label": i18n.T(env.Locale, "form.save", nil)}
 	}
 	if r.description != "" {
 		page["description"] = r.description
