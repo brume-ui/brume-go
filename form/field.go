@@ -288,9 +288,20 @@ func (fld *Field) Decimals(n int) *Field {
 	if n < 0 {
 		panic("brume: Decimals must be non-negative.")
 	}
+	if fld.typ == "range" && n > maxRangeDecimals {
+		panic(fmt.Sprintf("brume: A range takes at most %d decimals (%s).", maxRangeDecimals, fld.name))
+	}
 	fld.schema.set("decimals", n)
+	if fld.typ == "range" {
+		// Compiled now, so a request never compiles it.
+		src := fld.boundPattern()
+		boundPatterns.LoadOrStore(src, regexp.MustCompile(src))
+	}
 	return fld
 }
+
+// maxRangeDecimals is the most a range's bound pattern can count: RE2 refuses a repeat above 1000.
+const maxRangeDecimals = 1000
 
 // Symbol is a currency's symbol (NT$ by default).
 func (fld *Field) Symbol(s string) *Field {
@@ -558,6 +569,8 @@ func (fld *Field) Extra(fields func(f *Form)) *Field {
 			panic("brume: Upload extras must be flat non-upload fields.")
 		}
 	}
+	// The children's values are stored with the file, so they get a Resource form's checks.
+	ef.check(true)
 	fld.extra = ef
 	return fld
 }

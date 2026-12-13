@@ -100,6 +100,7 @@ func TestRangePanics(t *testing.T) {
 		"range without label":     {func(f *Form) { f.Range("w", "", "a", "b") }, "brume: a range field needs a label (w)"},
 		"timeRange without label": {func(f *Form) { f.TimeRange("h", "", "a", "b") }, "brume: a timeRange field needs a label (h)"},
 		"negative decimals":       {func(f *Form) { f.Range("w", "W", "a", "b").Decimals(-1) }, "brume: Decimals must be non-negative."},
+		"too many range decimals": {func(f *Form) { f.Range("w", "W", "a", "b").Decimals(1001) }, "brume: A range takes at most 1000 decimals (w)."},
 		"seconds on range":        {func(f *Form) { f.Range("w", "W", "a", "b").Seconds(true) }, "brume: Seconds does not apply to a range field (w)"},
 		"decimals on timeRange":   {func(f *Form) { f.TimeRange("h", "H", "a", "b").Decimals(1) }, "brume: Decimals does not apply to a timeRange field (h)"},
 		"min on range":            {func(f *Form) { f.Range("w", "W", "a", "b").Min(1) }, "brume: Min does not apply to a range field (w)"},
@@ -113,6 +114,12 @@ func TestRangePanics(t *testing.T) {
 			}()
 			c.fn(New("x"))
 		})
+	}
+	// The most a range takes still validates.
+	f := New("x")
+	f.Range("w", "W", "a", "b").Decimals(1000)
+	if _, verr := validate(t, f, en(), `{"w":{"start":"1.5","end":"2"}}`); verr != nil {
+		t.Errorf("1000 decimals: %v", verr.Errors)
 	}
 }
 

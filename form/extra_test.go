@@ -86,6 +86,20 @@ func TestExtraSchema(t *testing.T) {
 		}()
 		New("x").Text("t", "T").Extra(func(e *Form) { e.Text("a", "A") })
 	}()
+	// The child form's declaration checks run when Extra is declared: its values are stored.
+	for want, declare := range map[string]func(e *Form){
+		`brume: password field "secret" needs Hash(...) to store its value`: func(e *Form) { e.Password("secret", "S") },
+		"brume: Unknown declaration dependency: missing":                    func(e *Form) { e.Text("a", "A").ShowWhen(Eq(Root("missing"), "1")) },
+	} {
+		func() {
+			defer func() {
+				if r := recover(); r != want {
+					t.Errorf("got %v, want %q", r, want)
+				}
+			}()
+			New("x").MultipleImage("g", "G").Extra(declare)
+		}()
+	}
 }
 
 func TestSortableFalse(t *testing.T) {
