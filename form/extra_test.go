@@ -127,8 +127,9 @@ func storedItems(t *testing.T, v any) []map[string]any {
 
 func TestUploadExtraStaysInItem(t *testing.T) {
 	k := newUploadKit(t)
-	rec := source.Record{"id": int64(5), "gallery": `[{"path":"brume/brume.products/old.png","extra":{"link":"https://a.tw","note":"server"}}]`}
+	rec := source.Record{"id": int64(5), "gallery": `[{"path":"brume/brume.products/old.png","extra":{"link":"https://a.tw","note":"server"}}]`, "cover": "brume/brume.products/cover.png"}
 	k.put(t, "brume/brume.products/old.png")
+	k.put(t, "brume/brume.products/cover.png")
 	c := upload.Claims{User: "1", Form: "brume.products", Field: "gallery", Record: ptrTo("5")}
 	kept := map[string]any{"path": "brume/brume.products/old.png"}
 	with := func(item map[string]any, extra any) map[string]any {
@@ -146,6 +147,7 @@ func TestUploadExtraStaysInItem(t *testing.T) {
 		"gallery.1.extra":      {"gallery": []any{kept, with(kept, 3)}},
 		"files.0.extra":        {"files": []any{map[string]any{"token": "t", "extra": map[string]any{"link": "x"}}}},
 		"gallery.0.extra.link": {"gallery": []any{with(kept, map[string]any{"link": "not a url"})}},
+		"cover.extra":          {"cover": with(map[string]any{"path": "brume/brume.products/cover.png"}, "x")},
 	} {
 		if key == "files.0.extra" {
 			fc := c
@@ -192,6 +194,17 @@ func TestUploadExtraStaysInItem(t *testing.T) {
 		if len(it) != 2 {
 			t.Errorf("item keys %#v", it)
 		}
+	}
+
+	// A stored key no child declares any more (a child removed from the declaration) is dropped
+	// when the item is saved; a declared child not sent keeps its stored value.
+	stale := source.Record{"id": int64(5), "gallery": `[{"path":"brume/brume.products/old.png","extra":{"link":"https://a.tw","old":"x"}}]`}
+	cols, err = archive(galleryForm(stale), archiveEnv(k, "5"), map[string]any{"gallery": []any{kept}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if items := storedItems(t, cols["gallery"]); len(items) != 1 || !reflect.DeepEqual(items[0]["extra"], map[string]any{"link": "https://a.tw"}) {
+		t.Errorf("stale key kept: %s", cols["gallery"])
 	}
 
 	// A field without extra still stores bare paths (G3 shape); extra: null is not sent.

@@ -544,8 +544,8 @@ func (fld *Field) Sortable(on bool) *Field {
 // submitted extra is validated when the record is saved, its errors under
 // "<field>.<i>.extra.<child>" ("<field>.extra.<child>" for a single file), and stored with the
 // file: the column holds a JSON array of {path, extra} objects (a JSON object for a single file).
-// A kept file starts from its stored extra; only the editable children sent replace it, and keys
-// no child declares are dropped.
+// A kept file keeps the stored values of its declared children; only the editable children sent
+// replace them. Keys no child declares are dropped, whether stored or sent.
 func (fld *Field) Extra(fields func(f *Form)) *Field {
 	fld.only("Extra", "upload")
 	if fields == nil {

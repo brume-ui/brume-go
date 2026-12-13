@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -371,12 +370,12 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, i
 			continue
 		}
 		s, ok := kept1.(string)
-		i := slices.Index(owned, s)
-		if !ok || i < 0 {
+		at := slices.Index(owned, s)
+		if !ok || at < 0 {
 			return archivePlan{}, foreignUpload(env, key)
 		}
 		// A stored extra is trusted only once the path matches a stored file.
-		extra, err := fld.itemExtra(ctx, env, rec, key, m, stored[i].extra)
+		extra, err := fld.itemExtra(ctx, env, rec, key, m, stored[at].extra)
 		if err != nil {
 			return archivePlan{}, err
 		}
@@ -411,9 +410,10 @@ func (fld *Field) claims(env Env, token any, used map[string]bool) (upload.Claim
 }
 
 // itemExtra is the extra item is stored with (UploadArchiver): nil for a field without Extra,
-// else stored (a kept file's, nil for a new one) with each editable child item's extra sends
-// replaced by its validated value as stored (Field::storeExtraValue). Children not sent keep
-// their stored value; keys no child declares are dropped.
+// else the declared children of stored (a kept file's, nil for a new one) with each editable
+// child item's extra sends replaced by its validated value as stored (Field::storeExtraValue).
+// Children not sent keep their stored value; keys no child declares are dropped, stored or sent
+// (Review Focus 5: a child removed from the declaration leaves no key behind).
 func (fld *Field) itemExtra(ctx context.Context, env Env, rec source.Record, key string, item map[string]any, stored map[string]any) (map[string]any, error) {
 	raw := item["extra"]
 	if fld.extra == nil {
@@ -445,9 +445,11 @@ func (fld *Field) itemExtra(ctx context.Context, env Env, rec source.Record, key
 		}
 		return nil, out
 	}
-	extra := maps.Clone(stored) // every stored key, as UploadArchiver starts from it
-	if extra == nil {
-		extra = map[string]any{}
+	extra := map[string]any{}
+	for _, c := range ef.root().fields {
+		if v, ok := stored[c.name]; ok {
+			extra[c.name] = v
+		}
 	}
 	for _, c := range ef.root().fields {
 		v, ok := clean[c.name]
