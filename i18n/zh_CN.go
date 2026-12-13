@@ -96,9 +96,10 @@ var zhCN = map[string]string{
 	"validation.distinct":       ":attribute 含有重复的值。",
 
 	// G4a: brume-laravel lang/zh_CN/validation.php.
-	"validation.ip":   ":attribute 必须是有效的 IP 地址。",
-	"validation.ipv4": ":attribute 必须是有效的 IPv4 地址。",
-	"validation.ipv6": ":attribute 必须是有效的 IPv6 地址。",
+	"validation.ip":       ":attribute 必须是有效的 IP 地址。",
+	"validation.ipv4":     ":attribute 必须是有效的 IPv4 地址。",
+	"validation.ipv6":     ":attribute 必须是有效的 IPv6 地址。",
+	"validation.timezone": ":attribute 必须是有效的时区。",
 
 	"form.create_title":     "新增:name",
 	"form.edit_title":       "编辑:name",
@@ -111,6 +112,21 @@ var zhCN = map[string]string{
 	"form.upload_too_large": "文件超过 :max，请换一个较小的文件。",
 	"form.upload_type":      "不支持这种文件格式，请上传 :types。",
 	"form.upload_max":       "最多 :max 个文件。",
+
+	// G4a: brume-laravel lang/zh_CN/form.php.
+	"form.slider_step": ":attribute 必须是 :step 的倍数（自 :min 起算）。",
+	"form.months.1":    "一月",
+	"form.months.2":    "二月",
+	"form.months.3":    "三月",
+	"form.months.4":    "四月",
+	"form.months.5":    "五月",
+	"form.months.6":    "六月",
+	"form.months.7":    "七月",
+	"form.months.8":    "八月",
+	"form.months.9":    "九月",
+	"form.months.10":   "十月",
+	"form.months.11":   "十一月",
+	"form.months.12":   "十二月",
 
 	"grid.quick_create": "快速新增",
 }

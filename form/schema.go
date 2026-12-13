@@ -32,6 +32,7 @@ const (
 	telPattern        = `^(?:\+886[- ]?|\(?0)[0-9]{1,3}\)?[- ]?[0-9]{2,4}[- ]?[0-9]{3,4}(?:(?:#| ?ext\.? ?| ?分機 ?| ?轉 ?)[0-9]{1,6})?$`
 	mobilePattern     = `^09[0-9]{8}$`
 	iconPatternSrc    = `^[a-z0-9]+(?:-[a-z0-9]+)*$`
+	timePattern       = `^(?:[01][0-9]|2[0-3]):[0-5][0-9](?::[0-5][0-9])?$`
 
 	maxSwatches    = 24
 	maxIcons       = 200
@@ -44,24 +45,29 @@ var iconPattern = regexp.MustCompile(iconPatternSrc)
 // builtinPatterns are the compiled default patterns, by source.
 var builtinPatterns = func() map[string]*regexp.Regexp {
 	m := map[string]*regexp.Regexp{}
-	for _, p := range []string{colorPattern, colorAlphaPattern, telPattern, mobilePattern, iconPatternSrc} {
+	for _, p := range []string{colorPattern, colorAlphaPattern, telPattern, mobilePattern, iconPatternSrc, timePattern} {
 		m[p] = regexp.MustCompile(p)
 	}
 	return m
 }()
 
-// compiled is the regexp of src, the field's own pattern or one of the built-in ones.
+// compiled is the regexp of src, the field's own pattern or one of the built-in ones. A built-in
+// pattern missing from builtinPatterns is a bug in this package, and panics.
 func (fld *Field) compiled(src string) *regexp.Regexp {
 	if fld.pattern != nil && src == fld.patternSrc {
 		return fld.pattern
 	}
-	return builtinPatterns[src]
+	re, ok := builtinPatterns[src]
+	if !ok {
+		panic("brume: the built-in pattern " + src + " of a " + fld.typ + " field is not compiled (add it to builtinPatterns)")
+	}
+	return re
 }
 
 // impliedRules are the rules a field's type and settings imply, in Laravel's order: the type's
 // rules, required, the sizes (minLength, maxLength, min, max, maxFiles), then regex, then the
 // rules some types add after (Field::impliedRules, Decimal::impliedRules, Upload::impliedRules,
-// Icon::impliedRules, Ip::impliedRules).
+// Icon, Ip, Time, Slider and Timezone::impliedRules).
 func (fld *Field) impliedRules() []ruleSpec {
 	var rules []ruleSpec
 	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
@@ -72,8 +78,11 @@ func (fld *Field) impliedRules() []ruleSpec {
 		add("url", "http", "https")
 	case "number":
 		add("integer")
-	case "decimal", "currency":
+	case "decimal", "currency", "rate":
 		add("string")
+		add("numeric")
+	case "slider":
+		fld.assertSliderBounds()
 		add("numeric")
 	case "select", "radio":
 		add("string")
@@ -122,7 +131,7 @@ func (fld *Field) impliedRules() []ruleSpec {
 	if p := fld.validationPattern(); p != "" {
 		add("regex", p)
 	}
-	if fld.patternSrc != "" && (fld.typ == "decimal" || fld.typ == "currency") {
+	if fld.patternSrc != "" && fld.decimalTyped() {
 		add("regex", fld.strictPattern())
 	}
 	if fld.typ == "upload" && !fld.multiple() {
@@ -141,8 +150,20 @@ func (fld *Field) impliedRules() []ruleSpec {
 			key += "v" + strconv.Itoa(v.(int))
 		}
 		add("ip", key)
+	case "time":
+		add("string")
+	case "slider":
+		add("sliderStep")
+	}
+	if fld.variant == "timezone" {
+		add("timezone", "all")
 	}
 	return rules
+}
+
+// decimalTyped reports whether the field's value is a decimal string (decimal, currency, rate).
+func (fld *Field) decimalTyped() bool {
+	return fld.typ == "decimal" || fld.typ == "currency" || fld.typ == "rate"
 }
 
 // optionValues are the declared choices' values.
@@ -158,14 +179,16 @@ func (fld *Field) optionValues() []string {
 }
 
 // validationPattern is the field's own pattern, else its type's: a decimal's strict one, or the
-// fixed or default pattern of a colour, tel, mobile or icon field.
+// fixed or default pattern of a colour, tel, mobile, icon or time field.
 func (fld *Field) validationPattern() string {
 	if fld.patternSrc != "" {
 		return fld.patternSrc
 	}
 	switch fld.typ {
-	case "decimal", "currency":
+	case "decimal", "currency", "rate":
 		return fld.strictPattern()
+	case "time":
+		return timePattern
 	case "color":
 		if fld.schema.has("alpha") {
 			return colorAlphaPattern
@@ -279,6 +302,9 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 			}
 		}
 	}
+	if fld.typ == "slider" {
+		fld.assertSliderBounds()
+	}
 	o := newObj()
 	if fld.remote != nil {
 		remote, err := fld.remoteSchema(optionsURL)
@@ -311,6 +337,9 @@ func (fld *Field) schemaFor(locale string, rec source.Record, edit bool, options
 				continue
 			}
 			v = *c
+		}
+		if k == "options" && fld.monthLabels {
+			v = monthOptions(locale)
 		}
 		o.set(k, v)
 	}

@@ -28,7 +28,7 @@ import (
 // field cannot be in an action form or quick create.
 func (fld *Field) Remote(src *source.OptionSource, dependsOn map[string]string) *Field {
 	if !slices.Contains([]string{"select", "multipleSelect", "tags", "autocomplete"}, fld.typ) {
-		panic("brume: Remote source requires a form select, multipleSelect or tags (" + fld.name + ").")
+		panic("brume: Remote source requires a form select, multipleSelect, tags or autocomplete (" + fld.name + ").")
 	}
 	if fld.suggestions != nil {
 		panic("brume: Static suggestions cannot also declare a remote source.")

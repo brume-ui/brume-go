@@ -54,6 +54,10 @@ type Field struct {
 	min, max             *float64
 	maxItems, maxFiles   *int
 
+	variant        string // "month" or "timezone": a select with a fixed choice list
+	monthLabels    bool   // a Month whose options are still the months, labelled per locale
+	minSet, maxSet bool   // a slider bound declared with Min or Max
+
 	startColumn, endColumn string // dateRange / datetimeRange
 	directory              string // upload
 	hash                   func(string) (string, error)
@@ -202,25 +206,47 @@ func (fld *Field) MaxLength(n int) *Field {
 	return fld
 }
 
-// Min refuses a smaller number (number, decimal, currency).
+// Min refuses a smaller number (number, decimal, currency, rate, slider). A slider's bounds,
+// once both are declared, must have min below max.
 func (fld *Field) Min(n float64) *Field {
-	fld.only("Min", "number", "decimal", "currency")
+	fld.only("Min", "number", "decimal", "currency", "rate", "slider")
 	fld.min = &n
 	fld.schema.set("min", jsonNumber(n))
+	if fld.typ == "slider" {
+		fld.minSet = true
+		if fld.maxSet {
+			fld.assertSliderBounds()
+		}
+	}
 	return fld
 }
 
-// Max refuses a larger number (number, decimal, currency).
+// Max refuses a larger number (number, decimal, currency, rate, slider). A slider's bounds, once
+// both are declared, must have min below max.
 func (fld *Field) Max(n float64) *Field {
-	fld.only("Max", "number", "decimal", "currency")
+	fld.only("Max", "number", "decimal", "currency", "rate", "slider")
 	fld.max = &n
 	fld.schema.set("max", jsonNumber(n))
+	if fld.typ == "slider" {
+		fld.maxSet = true
+		if fld.minSet {
+			fld.assertSliderBounds()
+		}
+	}
 	return fld
 }
 
-// Step is the input's increment (number, decimal, currency). It is not checked on save.
+// assertSliderBounds panics unless a slider's min is below its max (Slider::assertBounds).
+func (fld *Field) assertSliderBounds() {
+	if *fld.min >= *fld.max {
+		panic("brume: A slider needs min below max.")
+	}
+}
+
+// Step is the input's increment (number, decimal, currency, slider). It is not checked on save,
+// except on a slider, whose value must be on the grid min + k×step.
 func (fld *Field) Step(n float64) *Field {
-	fld.only("Step", "number", "decimal", "currency")
+	fld.only("Step", "number", "decimal", "currency", "slider")
 	if !(n > 0) {
 		panic("brume: Step must be positive.")
 	}
@@ -228,9 +254,9 @@ func (fld *Field) Step(n float64) *Field {
 	return fld
 }
 
-// Decimals is the number of fraction digits (decimal: 2, currency: 0 by default).
+// Decimals is the number of fraction digits (decimal: 2, currency and rate: 0 by default).
 func (fld *Field) Decimals(n int) *Field {
-	fld.only("Decimals", "decimal", "currency")
+	fld.only("Decimals", "decimal", "currency", "rate")
 	if n < 0 {
 		panic("brume: Decimals must be non-negative.")
 	}
@@ -260,6 +286,7 @@ func (fld *Field) Options(options ...Option) *Field {
 		}
 		list[i] = item
 	}
+	fld.monthLabels = false
 	fld.schema.set("options", list)
 	return fld
 }
@@ -321,6 +348,8 @@ func (fld *Field) Pattern(re, message string) *Field {
 		panic("brume: A colour field has a fixed format; use alpha() to allow transparency.")
 	case "icon":
 		panic("brume: An icon field has a fixed name format; use icons() to restrict the choice.")
+	case "time":
+		panic("brume: A time field has a fixed format.")
 	}
 	fld.pattern = regexp.MustCompile(re)
 	fld.patternSrc = re
@@ -425,6 +454,18 @@ func (fld *Field) Swatches(hex ...string) *Field {
 		list[i] = c
 	}
 	fld.schema.set("swatches", list)
+	return fld
+}
+
+// Seconds lets a time field show and take seconds; Seconds(false) takes it back. Either way
+// "HH:mm" and "HH:mm:ss" are both accepted.
+func (fld *Field) Seconds(on bool) *Field {
+	fld.only("Seconds", "time")
+	if on {
+		fld.schema.set("seconds", true)
+	} else {
+		fld.schema.del("seconds")
+	}
 	return fld
 }
 
@@ -576,9 +617,11 @@ func (fld *Field) normalize(v any) (any, error) {
 		v = string(b)
 	}
 	switch fld.typ {
-	case "number":
+	case "number", "slider":
 		return numberValue(v), nil
-	case "decimal", "currency":
+	case "time":
+		return timeDisplay(v, fld.schema.has("seconds")), nil
+	case "decimal", "currency", "rate":
 		if v == nil {
 			return nil, nil
 		}
@@ -639,6 +682,37 @@ func numberValue(v any) any {
 		return rv.Uint()
 	}
 	return nil
+}
+
+// storedTime is a time as a database may hold it: HH:mm, HH:mm:ss, or with an all-zero fraction.
+var storedTime = regexp.MustCompile(`^([01][0-9]|2[0-3]):([0-5][0-9])(?::([0-5][0-9])(?:\.0+)?)?$`)
+
+// timeDisplay is the time a time field shows for a stored value (Time::display): "HH:mm", plus
+// ":ss" with seconds or when the seconds are not ":00". A time.Time is read as its clock; another
+// string is shown as stored (nil when blank), anything else is nil.
+func timeDisplay(v any, seconds bool) any {
+	if t, ok := v.(time.Time); ok {
+		v = t.Format("15:04:05")
+	}
+	s, ok := v.(string)
+	if !ok {
+		return nil
+	}
+	m := storedTime.FindStringSubmatch(s)
+	if m == nil {
+		if phpval.PHPTrim(s) == "" {
+			return nil
+		}
+		return s
+	}
+	rest := m[3]
+	if rest == "" {
+		rest = "00"
+	}
+	if !seconds && rest == "00" {
+		return m[1] + ":" + m[2]
+	}
+	return m[1] + ":" + m[2] + ":" + rest
 }
 
 // dateLayouts are the stored date and time strings a date field reads.

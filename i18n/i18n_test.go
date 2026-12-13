@@ -158,3 +158,24 @@ func TestG4IPKeys(t *testing.T) {
 		}
 	}
 }
+
+// G4a's time-zone, slider and month lines, verbatim from brume-laravel lang/*/{validation,form}.php
+// (en timezone: Laravel's stock line).
+func TestG4NumericKeys(t *testing.T) {
+	for _, c := range []struct{ locale, key, want string }{
+		{"zh_TW", "validation.timezone", ":attribute 必須是有效的時區。"},
+		{"zh_CN", "validation.timezone", ":attribute 必须是有效的时区。"},
+		{"en", "validation.timezone", "The :attribute field must be a valid timezone."},
+		{"zh_TW", "form.slider_step", ":attribute 必須是 :step 的倍數（自 :min 起算）。"},
+		{"zh_CN", "form.slider_step", ":attribute 必须是 :step 的倍数（自 :min 起算）。"},
+		{"en", "form.slider_step", ":attribute must be a multiple of :step from :min."},
+		{"zh_TW", "form.months.1", "一月"},
+		{"zh_CN", "form.months.12", "十二月"},
+		{"en", "form.months.5", "May"},
+		{"en", "form.months.12", "December"},
+	} {
+		if got := catalogs[c.locale][c.key]; got != c.want {
+			t.Errorf("%s %s = %q, want %q", c.locale, c.key, got, c.want)
+		}
+	}
+}

@@ -246,8 +246,8 @@ func TestMultiValueErrorsKeyed(t *testing.T) {
 		"choices.0": {"The selected Choices is invalid."},
 		"picks.0":   {"The selected Picks is invalid."},
 	})
-	// Plain keys first, then the item keys, then the after-hook keys.
-	wantOrder := []string{"name", "tags.1", "tags.2", "tags.3", "choices.0", "tags", "picks.0"}
+	// Plain keys first, then the item keys, then the after-hook keys ("01" fails picks.*'s strict in).
+	wantOrder := []string{"name", "tags.1", "tags.2", "tags.3", "choices.0", "picks.0", "tags"}
 	if got := verr.Order(); !reflect.DeepEqual(got, wantOrder) {
 		t.Errorf("order %v, want %v", got, wantOrder)
 	}
@@ -310,9 +310,10 @@ func TestValidateRuleTable(t *testing.T) {
 			"on":   {"The On field must be true or false."},
 			"pick": {"The selected Pick is invalid."},
 		}},
-		// PHP compares numeric strings as numbers: "01" is the option "1" (Rule::in is loose).
+		// Rule::in is strict (laravel/framework 13, as locked): "01" is not the option "1".
 		{`{"pick":"01","site":"http://[::1]:80/x","mail":"Name <a@b.c>"}`, map[string][]string{
 			"mail": {"The Mail field must be a valid email address."},
+			"pick": {"The selected Pick is invalid."},
 		}},
 		{`{"pick":["1"],"site":"https://例子.測試/路徑"}`, map[string][]string{
 			"pick": {"The Pick field must be a string.", "The selected Pick is invalid."},

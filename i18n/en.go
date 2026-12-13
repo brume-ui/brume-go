@@ -96,9 +96,10 @@ var en = map[string]string{
 	"validation.distinct":       "The :attribute field has a duplicate value.",
 
 	// G4a: Laravel's stock English.
-	"validation.ip":   "The :attribute field must be a valid IP address.",
-	"validation.ipv4": "The :attribute field must be a valid IPv4 address.",
-	"validation.ipv6": "The :attribute field must be a valid IPv6 address.",
+	"validation.ip":       "The :attribute field must be a valid IP address.",
+	"validation.ipv4":     "The :attribute field must be a valid IPv4 address.",
+	"validation.ipv6":     "The :attribute field must be a valid IPv6 address.",
+	"validation.timezone": "The :attribute field must be a valid timezone.",
 
 	"form.create_title":     "Create :name",
 	"form.edit_title":       "Edit :name",
@@ -111,6 +112,21 @@ var en = map[string]string{
 	"form.upload_too_large": "The file exceeds :max. Please choose a smaller file.",
 	"form.upload_type":      "Unsupported file type. Please upload :types.",
 	"form.upload_max":       "At most :max files.",
+
+	// G4a: brume-laravel lang/en/form.php.
+	"form.slider_step": ":attribute must be a multiple of :step from :min.",
+	"form.months.1":    "January",
+	"form.months.2":    "February",
+	"form.months.3":    "March",
+	"form.months.4":    "April",
+	"form.months.5":    "May",
+	"form.months.6":    "June",
+	"form.months.7":    "July",
+	"form.months.8":    "August",
+	"form.months.9":    "September",
+	"form.months.10":   "October",
+	"form.months.11":   "November",
+	"form.months.12":   "December",
 
 	"grid.quick_create": "Quick create",
 }

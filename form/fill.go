@@ -3,6 +3,8 @@ package form
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/brume-ui/brume-go/internal/phpval"
@@ -19,6 +21,8 @@ import (
 //   - A datetime "2006-01-02T15:04" is written "2006-01-02 15:04:00"; a date range writes its
 //     bounds to its two columns (a null range nulls both).
 //   - Multiple selects, checkboxes and tags are written as a JSON array string; a switch as a bool.
+//   - A rate is written as a decimal is; a slider as a number; a time "HH:mm" as "HH:mm:00"; a
+//     month "7" as the int 7.
 //   - A password is written as Hash(value), and not at all when blank.
 //
 // An error is a password hash that failed, or a field whose column is a dotted path (stored JSON
@@ -75,7 +79,7 @@ func (fld *Field) fill(out source.Record, v any) error {
 			return err
 		}
 		v = h
-	case "decimal", "currency":
+	case "decimal", "currency", "rate":
 		if v != nil {
 			d, _ := fld.schema.get("decimals")
 			v = phpval.CanonicalDecimal(phpval.String(v), d.(int))
@@ -98,8 +102,45 @@ func (fld *Field) fill(out source.Record, v any) error {
 		if s, ok := v.(string); ok {
 			v = fld.canonicalText(s)
 		}
+	case "slider":
+		// Slider::canonicalInput: a number as one, a blank string as null.
+		if phpval.Numeric(v) {
+			v = numberValue(v)
+		} else if s, ok := v.(string); ok && phpval.PHPTrim(s) == "" {
+			v = nil
+		}
+	case "time":
+		// Time::storage: "HH:mm" gets ":00", a blank string is null.
+		if s, ok := v.(string); ok {
+			switch {
+			case phpval.PHPTrim(s) == "":
+				v = nil
+			case len(s) == 5:
+				v = s + ":00"
+			}
+		}
+	case "select":
+		if s, ok := v.(string); ok && fld.variant == "month" {
+			v = monthInput(s)
+		}
 	}
 	return writeColumn(out, fld.columnName(), v)
+}
+
+// monthPattern is a month as a Month field takes it: 1 to 12, unpadded.
+var monthPattern = regexp.MustCompile(`^(?:[1-9]|1[0-2])$`)
+
+// monthInput is a month as stored (Month::canonicalInput): "7" is the int 7, "" is nil, anything
+// else is kept.
+func monthInput(s string) any {
+	if monthPattern.MatchString(s) {
+		n, _ := strconv.ParseInt(s, 10, 64)
+		return n
+	}
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // canonicalText is a text-like value as stored (canonicalInput of Color, Tel, Ip and Icon): a

@@ -252,7 +252,8 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 		s, isString := v.(string)
 		ok = isString && validURL(s)
 	case "in":
-		ok = isScalar(v) && slices.ContainsFunc(r.params, func(p string) bool { return looseEqual(phpval.String(v), p) })
+		// validateIn: in_array((string) $value, $choices, true), so "07" is not "7".
+		ok = isScalar(v) && slices.Contains(r.params, phpval.String(v))
 	case "array":
 		ok = isArray(v) && arrayKeysIn(v, r.params)
 	case "list":
@@ -277,7 +278,7 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 		}
 	case "regex":
 		s, isString := stringOrNumber(v)
-		if (fld.typ == "decimal" || fld.typ == "currency") && r.params[0] == fld.strictPattern() {
+		if fld.decimalTyped() && r.params[0] == fld.strictPattern() {
 			d, _ := fld.schema.get("decimals")
 			ok = isString && strictDecimal(s, d.(int))
 		} else {
@@ -293,6 +294,19 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 		}
 		if text := phpval.JSTrim(s); text != "" && !phpval.FilterIP(text, key != "ipv6", key != "ipv4") {
 			return fld.message(locale, key, kind, nil), nil
+		}
+		return "", nil
+	case "timezone":
+		// timezone:all: one of PHP's identifiers, compared strictly.
+		s, isString := v.(string)
+		ok = isString && slices.Contains(timezoneIDs, s)
+	case "sliderStep":
+		// Slider::impliedRules' closure: a number off the grid gets the form line, never the
+		// field's own message.
+		if phpval.Numeric(v) && !onGrid(size(v, true), *fld.min, fld.sliderStep()) {
+			return i18n.T(locale, "form.slider_step", map[string]string{
+				"attribute": fld.label, "step": phpval.Float(fld.sliderStep()), "min": phpval.Float(*fld.min),
+			}), nil
 		}
 		return "", nil
 	case "host":
@@ -494,7 +508,7 @@ func (vd *validation) eval(c Condition, values map[string]any) bool {
 	}
 	_, v := canonical(fld, raw)
 	operand := func(o any) any {
-		if s, ok := o.(string); ok && (fld.typ == "decimal" || fld.typ == "currency") {
+		if s, ok := o.(string); ok && fld.decimalTyped() {
 			if _, cv := canonical(fld, s); cv != nil {
 				return cv
 			}
@@ -517,14 +531,14 @@ func canonical(fld *Field, v any) (bool, any) {
 		return true, v
 	}
 	switch fld.typ {
-	case "decimal", "currency":
+	case "decimal", "currency", "rate":
 		s, ok := v.(string)
 		d, _ := fld.schema.get("decimals")
 		if !ok || !strictDecimal(s, d.(int)) {
 			return false, nil
 		}
 		return true, phpval.CanonicalDecimal(s, d.(int))
-	case "number":
+	case "number", "slider":
 		if _, isBool := v.(bool); isBool || !isNumericValue(v) {
 			return false, v
 		}
@@ -548,7 +562,7 @@ func canonical(fld *Field, v any) (bool, any) {
 		}
 		return false, v
 	case "text", "textarea", "email", "url", "password", "select", "radio", "date", "datetime",
-		"mobile", "tel", "color", "ip", "icon", "autocomplete":
+		"mobile", "tel", "color", "ip", "icon", "autocomplete", "time":
 		_, ok := v.(string)
 		return ok, v
 	}
@@ -596,6 +610,46 @@ func asNumber(v any) (float64, bool) {
 		return n, true
 	}
 	return 0, false
+}
+
+// sliderStep is a slider's step.
+func (fld *Field) sliderStep() float64 {
+	switch s := fld.schema.vals["step"].(type) {
+	case int:
+		return float64(s)
+	case int64:
+		return float64(s)
+	case float64:
+		return s
+	}
+	panic("brume: a slider without a step (" + fld.name + ")")
+}
+
+// onGrid reports whether value is min plus a whole number of steps (Slider::onGrid). It counts on
+// integers scaled by the fraction digits of min and step, so 0.3 is on a 0.1 grid whatever its
+// binary error: float noise below 5e-10 of the scaled value is forgiven, a real fraction is not.
+func onGrid(value, min, step float64) bool {
+	scale := math.Pow10(max(fractionDigits(min), fractionDigits(step)))
+	scaled := value * scale
+	rounded := math.Round(scaled)
+	if math.Abs(scaled-rounded) > math.Max(5e-10, math.Abs(rounded)*4*floatEpsilon) {
+		return false
+	}
+	unit := math.Round(step * scale)
+	return unit > 0 && math.Mod(rounded-math.Round(min*scale), unit) == 0
+}
+
+// floatEpsilon is PHP_FLOAT_EPSILON.
+const floatEpsilon = 0x1p-52
+
+// fractionDigits counts n's fraction digits as PHP prints it with sprintf('%.12F'), trailing zeros
+// dropped (twelve at most).
+func fractionDigits(n float64) int {
+	s := strings.TrimRight(strings.TrimRight(strconv.FormatFloat(n, 'f', 12, 64), "0"), ".")
+	if _, frac, ok := strings.Cut(s, "."); ok {
+		return len(frac)
+	}
+	return 0
 }
 
 // strictDecimal is the strict decimal pattern ^[+-]?[0-9]+(?:\.[0-9]{0,d})?$(?![\s\S]) as code
@@ -677,19 +731,6 @@ func stringOrNumber(v any) (string, bool) {
 		return phpval.String(v), true
 	}
 	return "", false
-}
-
-// looseEqual is PHP 8's == between two strings: equal, or both numeric and equal as numbers.
-func looseEqual(a, b string) bool {
-	if a == b {
-		return true
-	}
-	if !phpval.Numeric(a) || !phpval.Numeric(b) {
-		return false
-	}
-	x, errA := strconv.ParseFloat(strings.TrimSpace(a), 64)
-	y, errB := strconv.ParseFloat(strings.TrimSpace(b), 64)
-	return errA == nil && errB == nil && x == y
 }
 
 // size is what min and max compare: the number when the rules are numeric and v is numeric, the

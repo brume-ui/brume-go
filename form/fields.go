@@ -1,5 +1,11 @@
 package form
 
+import (
+	"strconv"
+
+	"github.com/brume-ui/brume-go/i18n"
+)
+
 // defaultMaxSizeKB is the default upload limit (brume-laravel's brume.uploads.max_size).
 const defaultMaxSizeKB = 10240
 
@@ -89,6 +95,62 @@ func (f *Form) Currency(name, label string) *Field {
 	fld := newField("currency", name, label)
 	fld.schema.set("decimals", 0).set("symbol", "NT$")
 	return f.add(fld)
+}
+
+// Rate is a percentage: a decimal string like Decimal, shown with a % suffix, with no fraction
+// digits by default (see Decimals, Min and Max).
+func (f *Form) Rate(name, label string) *Field {
+	fld := newField("rate", name, label)
+	fld.schema.set("decimals", 0)
+	return f.add(fld)
+}
+
+// Slider is a number on the grid min + k×step, from 0 to 100 in steps of 1 unless Min, Max and
+// Step say otherwise. A value off the grid is refused, never rounded.
+func (f *Form) Slider(name, label string) *Field {
+	fld := newField("slider", name, label)
+	lo, hi := 0.0, 100.0
+	fld.min, fld.max = &lo, &hi
+	fld.schema.set("min", 0).set("max", 100).set("step", 1)
+	return f.add(fld)
+}
+
+// Time is a 24-hour time, "HH:mm" or "HH:mm:ss" whatever Seconds says, stored "HH:mm:ss". It
+// reads back "HH:mm" without Seconds only when that loses nothing: a stored "09:05:30" stays so.
+func (f *Form) Time(name, label string) *Field { return f.add(newField("time", name, label)) }
+
+// Month is a select of the months "1" to "12", labelled in the page's locale. The month is stored
+// as an int (7) and reads back as a string ("7").
+func (f *Form) Month(name, label string) *Field {
+	fld := newField("select", name, label)
+	fld.variant, fld.monthLabels = "month", true
+	fld.schema.set("options", monthOptions(""))
+	return f.add(fld)
+}
+
+// Year is a whole-number input from 1900 to 2100 (Min and Max change the bounds).
+func (f *Form) Year(name, label string) *Field { return f.Number(name, label).Min(1900).Max(2100) }
+
+// Timezone is a searchable select of PHP's time-zone identifiers (DateTimeZone::listIdentifiers),
+// the identifier itself stored.
+func (f *Form) Timezone(name, label string) *Field {
+	fld := newField("select", name, label)
+	fld.variant = "timezone"
+	options := make([]Option, len(timezoneIDs))
+	for i, id := range timezoneIDs {
+		options[i] = Option{Value: id, Label: id}
+	}
+	return f.add(fld.Options(options...).Searchable())
+}
+
+// monthOptions are a Month's choices, labelled in locale.
+func monthOptions(locale string) []any {
+	list := make([]any, 12)
+	for i := range list {
+		n := strconv.Itoa(i + 1)
+		list[i] = newObj().set("value", n).set("label", i18n.T(locale, "form.months."+n, nil))
+	}
+	return list
 }
 
 // Date is a date input (Y-m-d).
