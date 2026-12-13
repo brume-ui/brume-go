@@ -68,6 +68,9 @@ type Config struct {
 	// UploadTTL is how long an uploaded file waits for its form's save (its token's lifetime);
 	// default 24h. Admin.CleanUploads deletes older temp files.
 	UploadTTL time.Duration
+	// MaxImageDimension is the largest width or height, in pixels, of an image uploaded into a
+	// markdown or rich text editor; default 12000.
+	MaxImageDimension int
 
 	// RichText cleans the HTML of RichText fields. Without Sanitize, a form with a RichText field
 	// answers 500.
@@ -140,13 +143,14 @@ func PermissionKey(key string) RouteOption {
 }
 
 const (
-	assetsPath         = "/_brume/assets"
-	localeCookie       = "brume_locale"
-	userIDKey          = "brume.user_id"
-	maxBodyBytes       = 8 << 20
-	defaultUploadTTL   = 24 * time.Hour
-	uploadMaxPerMinute = 60
-	componentName      = "brume/page"
+	assetsPath               = "/_brume/assets"
+	localeCookie             = "brume_locale"
+	userIDKey                = "brume.user_id"
+	maxBodyBytes             = 8 << 20
+	defaultUploadTTL         = 24 * time.Hour
+	defaultMaxImageDimension = 12000
+	uploadMaxPerMinute       = 60
+	componentName            = "brume/page"
 )
 
 var accentRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
@@ -215,6 +219,12 @@ func New(cfg Config) (*Admin, error) {
 		return nil, errors.New("brume: UploadTTL must not be negative")
 	case cfg.UploadTTL == 0:
 		cfg.UploadTTL = defaultUploadTTL
+	}
+	switch {
+	case cfg.MaxImageDimension < 0:
+		return nil, errors.New("brume: MaxImageDimension must not be negative")
+	case cfg.MaxImageDimension == 0:
+		cfg.MaxImageDimension = defaultMaxImageDimension
 	}
 	if cfg.UploadTemp == "" {
 		cfg.UploadTemp = upload.DefaultTempDir(cfg.Secret)

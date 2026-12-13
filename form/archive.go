@@ -27,7 +27,8 @@ type archived struct{ value any }
 // errNoStorage is a form with upload fields on an Admin without Config.Storage.
 var errNoStorage = errors.New("brume: upload fields need Config.Storage")
 
-// UploadSlot is a declared upload field as the upload endpoint judges a file for it.
+// UploadSlot is a declared upload field as the upload endpoint judges a file for it: an upload
+// field, or a markdown or rich text field (Editor) whose images are stored at once.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -36,33 +37,59 @@ type UploadSlot struct {
 	Accept   []string // accepted sniffed types; empty = any safe type
 	MaxSize  int64    // bytes
 	Editable bool     // not read-only, disabled or locked for the form's record
+	Editor   bool     // a markdown or rich text field
+	Images   bool     // an editor whose images are uploaded
+	fld      *Field
 }
 
-// UploadSlot is the upload field declared at path, if any. Editable says whether it takes a
-// file for the form's record; showWhen is not judged here, as in brume-laravel.
+// ImageDir is where an editor slot's images are stored for the form id: the declared
+// ImageDirectory, else brume/<form id>/editor or brume/<form id>/markdown. It is "" for an
+// upload slot.
+func (s UploadSlot) ImageDir(formID string) string {
+	if !s.Editor {
+		return ""
+	}
+	return s.fld.imageDirFor(formID)
+}
+
+// UploadSlot is the upload, markdown or rich text field declared at path, if any. Editable says
+// whether it takes a file for the form's record; showWhen is not judged here, as in
+// brume-laravel.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) UploadSlot(path string) (UploadSlot, bool) {
 	r := f.root()
 	for _, fld := range r.fields {
-		if fld.typ == "upload" && fld.path() == path {
+		if fld.path() != path {
+			continue
+		}
+		switch {
+		case fld.typ == "upload":
 			accept, _ := fld.schema.get("accept")
 			return UploadSlot{Path: path, Accept: slices.Clone(accept.([]string)), MaxSize: fld.maxSize(), Editable: fld.isEditable(r.record)}, true
+		case fld.isEditor():
+			im := fld.images
+			return UploadSlot{Path: path, Accept: slices.Clone(im.accept), MaxSize: im.maxBytes, Editable: fld.isEditable(r.record),
+				Editor: true, Images: im.on, fld: fld}, true
 		}
 	}
 	return UploadSlot{}, false
 }
 
-// MaxUploadSize is the largest maxSize of the form's upload fields in bytes, 0 without any.
+// MaxUploadSize is the largest maxSize of the form's upload fields, and of its editors whose
+// images are on, in bytes; 0 without any.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) MaxUploadSize() int64 {
 	var n int64
 	for _, fld := range f.root().fields {
-		if fld.typ == "upload" {
+		switch {
+		case fld.typ == "upload":
 			n = max(n, fld.maxSize())
+		case fld.isEditor() && fld.images.on:
+			n = max(n, fld.images.maxBytes)
 		}
 	}
 	return n

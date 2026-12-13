@@ -35,7 +35,8 @@ type uploadInput struct {
 	tooLong                      map[string]bool // a context part over maxContextBytes
 	part                         string          // the received file in Temp, "" for none
 	size                         int64
-	name                         string
+	name                         string // clientName of the file name
+	rawName                      string // the file name as sent
 }
 
 // serveUpload answers POST <uri>[/{id}]/_brume/upload of a Resource (view already checked), in
@@ -47,7 +48,8 @@ type uploadInput struct {
 //
 //  1. rowContext and ancestorSources, when sent, must be JSON lists of at most 64 KiB
 //     (422 "Invalid upload context.");
-//  2. field must name a declared upload field (422 field "Invalid upload field.");
+//  2. field must name a declared upload, markdown or rich text field (422 field
+//     "Invalid upload field.");
 //  3. no repeaters in this version, so both contexts must be empty
 //     (422 "Invalid options context.");
 //  4. the field must be editable for the record (422 field "Invalid upload field.");
@@ -56,7 +58,8 @@ type uploadInput struct {
 //  7. the file must fit maxSize (422 file);
 //  8. its sniffed type must be safe and accepted (422 file "Unsupported file type.").
 //
-// The file then waits in Config.UploadTemp under a random name, and the answer is an
+// A markdown or rich text field's image is then judged and stored at once by storeEditorImage.
+// An upload field's file waits in Config.UploadTemp under a random name, and the answer is an
 // UploadTempResponse whose token binds the user, form, field and record.
 func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id string) {
 	st := a.state(r)
@@ -168,7 +171,12 @@ func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id str
 		serverError("brume: upload", errors.New("brume: upload fields need Config.Storage"))
 		return
 	}
-	resp, refusal, err := a.keepUpload(st, rt, slot, id, rec != nil, &in)
+	var resp map[string]any
+	if slot.Editor {
+		resp, refusal, err = a.storeEditorImage(ctx, st, rt, slot, &in)
+	} else {
+		resp, refusal, err = a.keepUpload(st, rt, slot, id, rec != nil, &in)
+	}
 	switch {
 	case err != nil:
 		serverError("brume: store upload", err)
@@ -206,7 +214,8 @@ func (a *Admin) readUpload(r *http.Request) (uploadInput, error) {
 		}
 		switch name := p.FormName(); {
 		case name == "file" && in.part == "" && p.FileName() != "":
-			in.name = clientName(p.FileName())
+			in.rawName = p.FileName()
+			in.name = clientName(in.rawName)
 			if in.part, in.size, err = a.uploads.Temp.Receive(p); err != nil {
 				return in, err
 			}
@@ -234,21 +243,36 @@ func (a *Admin) readUpload(r *http.Request) (uploadInput, error) {
 }
 
 // clientName is the base name of the client's file name (display only, never a path): after the
-// last slash or backslash, without control characters, at most 255 bytes.
+// last slash or backslash, without control characters, at most 255 bytes; "file" when that is
+// empty, "." or "..".
 func clientName(s string) string {
+	return nameOr(cutName(baseName(s)), "file")
+}
+
+// baseName is s after its last slash or backslash, without control characters or invalid UTF-8.
+func baseName(s string) string {
 	s = s[strings.LastIndexAny(s, `/\`)+1:]
-	s = strings.Map(func(r rune) rune {
+	return strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f || r == utf8.RuneError {
 			return -1
 		}
 		return r
 	}, s)
+}
+
+// cutName cuts s to at most 255 bytes on a character boundary.
+func cutName(s string) string {
 	for len(s) > maxNameBytes {
 		_, size := utf8.DecodeLastRuneInString(s)
 		s = s[:len(s)-size]
 	}
+	return s
+}
+
+// nameOr is s, or fallback when s is empty, "." or "..".
+func nameOr(s, fallback string) string {
 	if s == "" || s == "." || s == ".." {
-		return "file"
+		return fallback
 	}
 	return s
 }

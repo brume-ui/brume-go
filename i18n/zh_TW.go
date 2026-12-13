@@ -139,11 +139,14 @@ var zhTW = map[string]string{
 	"form.list.item_length":        "每項不可超過 :max 個字",
 
 	// G4b: brume-laravel lang/zh_TW/form.php.
-	"form.markdown_encoding":    ":attribute 的文字不是有效的 UTF-8。",
-	"form.rich_text_bytes":      ":attribute 的內容過大，無法儲存。",
-	"form.rich_text_depth":      ":attribute 的內容巢狀過深，無法儲存。",
-	"form.rich_text_elements":   ":attribute 的內容元素過多，無法儲存。",
-	"form.rich_text_attributes": ":attribute 的內容含有過長的屬性值，或單一元素的 class 過多，無法儲存。",
+	"form.markdown_encoding":          ":attribute 的文字不是有效的 UTF-8。",
+	"form.rich_text_bytes":            ":attribute 的內容過大，無法儲存。",
+	"form.rich_text_depth":            ":attribute 的內容巢狀過深，無法儲存。",
+	"form.rich_text_elements":         ":attribute 的內容元素過多，無法儲存。",
+	"form.rich_text_attributes":       ":attribute 的內容含有過長的屬性值，或單一元素的 class 過多，無法儲存。",
+	"form.rich_text_images_disabled":  "這個欄位未開放上傳圖片。",
+	"form.rich_text_image_dimensions": "圖片任一邊超過 :max 像素。",
+	"form.rich_text_no_public_url":    "編輯器的上傳磁碟沒有公開網址，請聯絡管理員設定公開磁碟。",
 
 	"grid.quick_create": "快速新增",
 }

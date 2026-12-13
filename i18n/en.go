@@ -139,11 +139,14 @@ var en = map[string]string{
 	"form.list.item_length":        "Each item must not exceed :max characters",
 
 	// G4b: brume-laravel lang/en/form.php.
-	"form.markdown_encoding":    "The :attribute text is not valid UTF-8.",
-	"form.rich_text_bytes":      "The :attribute content is too large to save.",
-	"form.rich_text_depth":      "The :attribute content is nested too deeply to save.",
-	"form.rich_text_elements":   "The :attribute content has too many elements to save.",
-	"form.rich_text_attributes": "The :attribute content has an attribute that is too long, or too many classes on one element, to save.",
+	"form.markdown_encoding":          "The :attribute text is not valid UTF-8.",
+	"form.rich_text_bytes":            "The :attribute content is too large to save.",
+	"form.rich_text_depth":            "The :attribute content is nested too deeply to save.",
+	"form.rich_text_elements":         "The :attribute content has too many elements to save.",
+	"form.rich_text_attributes":       "The :attribute content has an attribute that is too long, or too many classes on one element, to save.",
+	"form.rich_text_images_disabled":  "Image upload is not enabled for this field.",
+	"form.rich_text_image_dimensions": "The image is larger than :max pixels on a side.",
+	"form.rich_text_no_public_url":    "The upload disk of the editor has no public URL; ask an administrator to configure a public disk.",
 
 	"grid.quick_create": "Quick create",
 }
