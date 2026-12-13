@@ -160,6 +160,7 @@ test.describe("colour, telephone and html block (fields-3)", () => {
   });
 
   test("the server refuses a direct PUT of a bad colour and tel with 422", async ({ page }) => {
+    const before = await formValues(page, 20);
     const response = await page.request.put(itemPath(20), {
       headers: await csrfHeaders(page),
       data: { values: { contact_tel: "abc", accent: "red" } },
@@ -167,7 +168,8 @@ test.describe("colour, telephone and html block (fields-3)", () => {
     expect(response.status()).toBe(422);
     const { errors } = await response.json();
     expect(Object.keys(errors)).toEqual(expect.arrayContaining(["contact_tel", "accent"]));
-    expect(await formValues(page, 20)).toMatchObject({ contact_tel: "02-2345-6789#123", accent: null });
+    // Nothing was written.
+    expect(await formValues(page, 20)).toEqual(before);
   });
 
   for (const scheme of ["light", "dark"] as const) {
@@ -405,7 +407,9 @@ test.describe("small fields (fields-4)", () => {
         await expect(page.getByRole("slider", { name: "音量", exact: true })).toHaveValue("35");
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
         await page.evaluate(() => document.fonts.ready);
-        await section(page).scrollIntoViewIfNeeded();
+        // Centred, as on Laravel's longer page (where scrollIntoViewIfNeeded centres it): this
+        // page is shorter, so the region already fits behind the sticky save bar at 1440.
+        await section(page).evaluate((el) => el.scrollIntoView({ block: "center" }));
         await expect(section(page)).toHaveScreenshot(`fields-4-other-fields-${scheme}-${width}.png`, {
           animations: "disabled",
         });

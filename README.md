@@ -571,7 +571,7 @@ f.Section("媒體", func(f *form.Form) {
 | `Color` | `#rgb` or `#rrggbb`, stored lowercase and in full (`#ABC` is written `#aabbcc`). `Alpha(true)` also takes `#rgba` and `#rrggbbaa`; `Swatches(hex...)` offers up to 24 colours (one with transparency needs `Alpha`). |
 | `Tel` | A Taiwanese telephone, an extension allowed (`02-2345-6789#123`); `Pattern` replaces the check. |
 | `Mobile` | A Taiwanese mobile number, `09` and eight digits; `Pattern` replaces the check. |
-| `Ip` | An IPv4 or IPv6 address; `V4()` or `V6()` takes only one. Checked on the server only. |
+| `Ip` | An IPv4 or IPv6 address; `V4()` or `V6()` takes only one. No client rule is sent; the server check is authoritative. |
 | `Icon` | A lucide icon name in kebab-case, at most 64 characters. An unknown name is kept, unless `Icons(names...)` (at most 200) restricts the choice. |
 | `Autocomplete` | Free text with suggestions: `Suggestions(s...)` (at most 500) or `Remote(src, dependsOn)`. Suggestions never restrict the value. |
 
@@ -619,6 +619,11 @@ kept.
 too (a `distinct` failure on this field). It is not a condition: both fields stay active. Choice
 fields only (select, multiple select, tags, radio, checkbox).
 
+**Conditions on key-value and list fields.** A `ShowWhen` or `EnableWhen` condition whose path
+is a `KeyValue` or `List` field may only use `form.Empty(...)` (or `form.Not(form.Empty(...))`);
+any other operator panics at declaration with `Only an empty condition can test a keyValue field:
+<path>`, as brume-laravel refuses it.
+
 **Inactive fields are never written.** A field in a `when()` branch that is not taken, or whose
 `EnableWhen` is false, keeps its stored value whatever is sent for it, and its rules are not
 checked, so a `Required` field in a hidden branch does not block the save.
@@ -651,6 +656,9 @@ for a single file), and stored with the file: the column holds a JSON array of `
 objects (one object for a single file). Without `Extra` the G3 shapes stay. An `extra` that is
 not an object, or an `extra` sent for a field that declares none, is a 422; a key no child
 declares is dropped. `Sortable(bool)` lets the user reorder a multiple upload's files.
+
+**`Sortable` now takes a bool**: G3's `Sortable()` on a multiple upload is `Sortable(true)` (a
+breaking change for G3 callers).
 
 **Per-row edit refusal.** A Resource may implement
 `EditableRows(r *http.Request) func(rec source.Record) bool`, as brume-laravel's

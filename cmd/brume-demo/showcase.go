@@ -44,6 +44,7 @@ func (showcaseResource) Grid(_ *http.Request, g *grid.Grid) error {
 }
 
 func (showcaseResource) Form(_ *http.Request, f *form.Form) error {
+	f.Tabs()
 	f.Section("基本資料", func(f *form.Form) {
 		f.IDField("id", "ID")
 		f.Text("name", "品名").Required().MaxLength(100)
