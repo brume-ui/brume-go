@@ -725,8 +725,9 @@ Behaviour worth knowing (rulings G4-R1 to G4-R8 and the differences from brume-l
 G4b adds the editors, the map field and the form captcha. Their wire shapes are brume-laravel's;
 the server-side pieces that Laravel gets from packages (HTMLPurifier, Nominatim, mews/captcha) are
 the host's choice in Go, and the differences are listed under each. The declarations in these
-snippets compile in `example_g4b_test.go`; the bluemonday and dchest/captcha code is text only,
-because brume-go's core module depends on neither.
+snippets compile in `example_g4b_test.go`; the dchest/captcha code is text only, because brume-go's
+core module depends on neither it nor bluemonday. The bluemonday policy below is compiled and used,
+word for word, by the demo (`cmd/brume-demo/sanitize.go`).
 
 #### Rich text
 
@@ -1050,7 +1051,7 @@ go run . -demo     # http://127.0.0.1:8141/admin  admin / admin-password
 ```
 
 The demo needs Go 1.26 or newer (its own `go.mod`; the library itself needs 1.24). It is a
-separate module, so its dependencies (chi, SQLite, bcrypt) stay out of this module.
+separate module, so its dependencies (chi, SQLite, bcrypt, bluemonday) stay out of this module.
 `-demo` uses a fixed, public secret. Without it, the demo requires `BRUME_SECRET`. `-db file.db`
 keeps the database; otherwise each run starts fresh in a temporary directory. The disabled account
 `blocked` / `blocked-password` shows the refused-login path.
@@ -1067,24 +1068,38 @@ workbench seeds:
   filter and batch actions. The page form has sections 基本資料 (with a 標籤顏色 colour and its
   swatches), 商品介紹 (an `html` note), 圖片 (a cover image and a 相簿 gallery with a 連結 per
   image), 預購 (shown when 預購商品 is on), 銷售與限購 (a remote 分類 select in tree order; a
-  `Saving` hook refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容. Its rich
-  text, FAQ and bundle-component fields are later features.
+  `Saving` hook refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容. 基本資料
+  ends with a read-only 「ERP 備註」 rich text view (set on the ERP rows) and 商品介紹 holds the
+  「商品說明」 rich text editor (images up to 2 MB); both render with a made-up storefront stylesheet
+  served at `/storefront/`, and DEMO-001, 002 and 005 carry its layout sample. The demo's
+  sanitiser is the README's bluemonday policy. Its FAQ and bundle-component fields are later
+  features.
 - 欄位示範 (`showcase.go`): 40 items with the G4a fields, in the section titles of the workbench's
   Grid 示範 form: 基本資料 (with the id), 媒體 (cover, a gallery with a 連結 per image, documents),
   其他欄位 (ip, rate, slider, range, icon, time range, time, month, year, time zone and a
   查看商品列表 button), 結構型欄位 (key-value, list, the 運送方式 select with three `When`
-  branches, listbox, autocomplete and a collapsed 進階設定 fieldset) and 其他 (e-mail, mobile,
-  telephone and an alpha colour). Items 1 to 3 hold the workbench's fixed values.
+  branches, listbox, autocomplete and a collapsed 進階設定 fieldset), Markdown 與地圖 (a Markdown
+  商品介紹 with image uploads and a 門市位置 map) and 其他 (e-mail, mobile, telephone and an alpha
+  colour). Items 1 to 3 hold the workbench's fixed values (item 3 has no document and no point).
+
+驗證碼示範 (`/admin/captcha-demos`, `captcha.go`) is a one-field form with a captcha, kept out of the
+menu as in the workbench. Its provider draws `7777` every time (with one-shot ids): a demo
+answer, never one for a real admin. Without `-e2e` the map uses OpenStreetMap's tiles and has no
+address search (no geocoder is configured).
 
 The 本月 scope means the month of the newest order, so the seeded data never leaves it empty.
 Uploaded images and files are stored in `uploads/` next to the database and served at
 `/uploads/`; a ticker runs `CleanUploads` every hour.
 
-A database kept with `-db` from before G4a lacks the 商品 form's new columns and the 欄位示範
-table: delete the file and let the demo create it again. The demo creates missing tables but never
-adds columns to a kept one.
+A database kept with `-db` from before G4b lacks the 商品 form's rich text columns, the 欄位示範
+Markdown and map columns (or, from before G4a, the whole 欄位示範 table): delete the file and let
+the demo create it again. The demo creates missing tables but never adds columns to a kept one.
 
-The Playwright suite in `e2e/` builds and starts the demo itself:
+The Playwright suite in `e2e/` builds and starts the demo itself with `-e2e`: map tiles come from the
+demo's own `/admin/_demo/tile/…` route, a fake geocoder answers the address search (with
+throttled, failing and empty queries), and `/admin/_demo/rich-text/…` routes reset and read the
+商品 rich text, so no request leaves the machine. Never run `-e2e` on data you keep: its `_demo`
+routes overwrite it and do not ask anyone to sign in.
 
 ```sh
 pnpm --dir e2e install

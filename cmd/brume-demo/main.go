@@ -3,17 +3,22 @@
 //
 //	go run . -demo                       # fixed demo secret, fresh database
 //	BRUME_SECRET=... go run . -db app.db # your own secret and database file
+//	go run . -demo -e2e                  # what the Playwright suite runs: local map tiles, a fake
+//	                                     # geocoder and the _demo routes that reset demo data
 //
 // Uploaded 商品 and 欄位示範 images and files are stored in an uploads directory next to the
-// database and served at /uploads/.
+// database and served at /uploads/. The storefront stylesheet and images the 商品 editors render with
+// are served at /storefront/.
 package main
 
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -29,6 +34,11 @@ import (
 	_ "modernc.org/sqlite"
 )
 
+// storefrontFiles are the workbench's made-up storefront stylesheet and placeholder images.
+//
+//go:embed storefront
+var storefrontFiles embed.FS
+
 // demoSecret is used with -demo only. It is public: never use it for a real deployment.
 const demoSecret = "brume-demo-secret-DO-NOT-USE-IN-PRODUCTION-0123456789"
 
@@ -43,6 +53,7 @@ func run() error {
 	addr := flag.String("addr", "127.0.0.1:8141", "listen address")
 	dbPath := flag.String("db", "", "SQLite database file (default: a new file in a temporary directory)")
 	demo := flag.Bool("demo", false, "use the fixed, public demo secret instead of BRUME_SECRET")
+	e2e := flag.Bool("e2e", false, "e2e mode: local map tiles, a fake geocoder and the _demo reset routes (never for real data)")
 	flag.Parse()
 
 	secret := []byte(os.Getenv("BRUME_SECRET"))
@@ -77,7 +88,26 @@ func run() error {
 	}
 
 	uploads := filepath.Join(filepath.Dir(*dbPath), "uploads")
-	admin, err := newAdmin(secret, db, upload.Local{Dir: uploads, BaseURL: "/uploads"})
+	sanitize := newSanitizer()
+	captcha, err := newFixedCaptcha()
+	if err != nil {
+		return err
+	}
+	cfg := brume.Config{
+		Prefix:     "/admin",
+		AppName:    "Brume Demo",
+		Secret:     secret,
+		Auth:       users{db: db},
+		Authorizer: authorizer{},
+		Storage:    upload.Local{Dir: uploads, BaseURL: "/uploads"},
+		RichText:   brume.RichTextConfig{Sanitize: sanitize},
+		Captcha:    captcha,
+	}
+	if *e2e {
+		cfg.Map = e2eMapSettings(cfg.Prefix)
+		cfg.Geocoder = fakeGeocoder{}
+	}
+	admin, err := newAdmin(cfg, db)
 	if err != nil {
 		return err
 	}
@@ -87,6 +117,9 @@ func run() error {
 	r.Get("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/admin", http.StatusFound)
 	})
+	if *e2e {
+		mountE2E(r, "/admin", db, sanitize)
+	}
 	r.Handle("/admin", admin)
 	r.Handle("/admin/*", admin)
 	// The stored uploads, files only (no directory listings). nosniff keeps a browser from
@@ -99,6 +132,17 @@ func run() error {
 		}
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		files.ServeHTTP(w, r)
+	})
+
+	storefront, _ := fs.Sub(storefrontFiles, "storefront")
+	assets := http.StripPrefix("/storefront/", http.FileServer(http.FS(storefront)))
+	r.Get("/storefront/*", func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/") {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		assets.ServeHTTP(w, r)
 	})
 
 	srv := &http.Server{Addr: *addr, Handler: r, ReadHeaderTimeout: 10 * time.Second}
@@ -132,15 +176,8 @@ func cleanUploads(ctx context.Context, admin *brume.Admin) {
 	}
 }
 
-func newAdmin(secret []byte, db *sql.DB, storage upload.Storage) (*brume.Admin, error) {
-	admin, err := brume.New(brume.Config{
-		Prefix:     "/admin",
-		AppName:    "Brume Demo",
-		Secret:     secret,
-		Auth:       users{db: db},
-		Authorizer: authorizer{},
-		Storage:    storage,
-	})
+func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
+	admin, err := brume.New(cfg)
 	if err != nil {
 		return nil, err
 	}
@@ -157,6 +194,8 @@ func newAdmin(secret []byte, db *sql.DB, storage upload.Storage) (*brume.Admin, 
 	admin.Resource("/orders", "訂單", orderResource{db: db}, brume.PermissionKey("orders"))
 	admin.Resource("/products", "商品", productResource{db: db}, brume.PermissionKey("products"))
 	admin.Resource("/field-showcase", "欄位示範", showcaseResource{db: db}, brume.PermissionKey("field-showcase"))
+	// 驗證碼示範 is not in the menu, as in the workbench.
+	admin.Resource("/captcha-demos", "驗證碼示範", captchaDemoResource{db: db}, brume.PermissionKey("captcha-demos"))
 
 	admin.Menu(
 		brume.MenuItem{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"},

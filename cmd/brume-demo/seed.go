@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	_ "embed"
 	"fmt"
 	"strings"
 	"time"
@@ -40,6 +41,8 @@ var catalogSchema = []string{
 		is_bundle    BOOLEAN NOT NULL DEFAULT 0,
 		category_id  INTEGER REFERENCES product_categories (id),
 		label_color       TEXT,
+		erp_note          TEXT,
+		description       TEXT,
 		cover             TEXT,
 		gallery           TEXT,
 		is_preorder       BOOLEAN NOT NULL DEFAULT 0,
@@ -55,7 +58,8 @@ var catalogSchema = []string{
 	)`,
 	// showcase_items is 欄位示範. Its value columns hold what the fields store: month and year as
 	// integers, the rate and range bounds as decimal strings, times as "HH:mm:ss", key-value pairs
-	// as a JSON object string, lists, list boxes and uploads as JSON array strings.
+	// as a JSON object string, lists, list boxes and uploads as JSON array strings, and the map
+	// point as two REAL columns (null for no point).
 	`CREATE TABLE IF NOT EXISTS showcase_items (
 		id              INTEGER PRIMARY KEY AUTOINCREMENT,
 		name            TEXT NOT NULL,
@@ -89,8 +93,18 @@ var catalogSchema = []string{
 		contact_mobile  TEXT,
 		contact_tel     TEXT,
 		accent          TEXT,
+		description_md  TEXT,
+		store_lat       REAL,
+		store_lng       REAL,
 		created_at      TIMESTAMP NOT NULL,
 		updated_at      TIMESTAMP NOT NULL
+	)`,
+	// captcha_demos is 驗證碼示範: one message per row.
+	`CREATE TABLE IF NOT EXISTS captcha_demos (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		message    TEXT NOT NULL,
+		created_at TIMESTAMP NOT NULL,
+		updated_at TIMESTAMP NOT NULL
 	)`,
 	// order_customers is one row per customer (its first order), for the 客戶 filter's choices.
 	`CREATE VIEW IF NOT EXISTS order_customers AS
@@ -203,7 +217,8 @@ const showcaseItems = 40
 var showcaseNames = []string{"霧面馬克杯", "亞麻餐墊", "木柄湯匙", "帆布托特包", "玻璃水瓶", "陶瓷小碟", "筆記本", "黃銅書籤", "棉麻抱枕", "桌燈", "香氛蠟燭", "竹製砧板"}
 
 // showcaseFixed are the values DatabaseSeeder::seedShowcaseItems writes on Grid 示範 items 1 to 3:
-// the telephones, the small fields and the structural fields.
+// the telephones, the small fields, the structural fields and the Markdown and map values
+// (item 3 has no document and no point).
 var showcaseFixed = []map[string]any{
 	{
 		"contact_tel": "02-2345-6789#123",
@@ -214,6 +229,7 @@ var showcaseFixed = []map[string]any{
 		"selling_points":  `["霧面釉不留指紋","可微波、可洗碗機","附贈木質杯墊"]`,
 		"shipping_method": "home", "delivery_slot": "afternoon",
 		"badges": `["hot","gift"]`, "brand": "霧島生活", "internal_code": "K-0301", "warranty_months": 12,
+		"description_md": showcaseMarkdown, "store_lat": 25.0339, "store_lng": 121.5645,
 	},
 	{
 		"contact_tel": "(04)2345-6789",
@@ -224,6 +240,7 @@ var showcaseFixed = []map[string]any{
 		"selling_points":  `["天然纖維","耐洗不縮水"]`,
 		"shipping_method": "store", "store_chain": "family",
 		"badges": `["eco"]`, "brand": "織田布行",
+		"description_md": "亞麻桌巾，**天然纖維**，可機洗。\n", "store_lat": 22.6273, "store_lng": 120.3014,
 	},
 	{
 		"contact_tel": "+886 2 8765 4321",
@@ -241,7 +258,7 @@ var showcaseColumns = []string{
 	"contact_tel", "server_ip", "discount_rate", "volume", "weight_min", "weight_max", "icon", "opens_at",
 	"closes_at", "reminder_at", "birth_month", "founded_year", "timezone", "specs", "selling_points",
 	"shipping_method", "delivery_slot", "store_chain", "pickup_note", "badges", "brand", "internal_code",
-	"warranty_months",
+	"warranty_months", "description_md", "store_lat", "store_lng",
 }
 
 // seedCatalog creates the demo tables and fills each empty one with the demo rows, so a kept
@@ -309,12 +326,13 @@ func seedCatalog(ctx context.Context, db *sql.DB) error {
 			if c, ok := labelColors[i]; ok {
 				labelColor = c
 			}
+			description, erpNote := productRichText(i)
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO products (identifier, name, label_color, price, stock, barcode, is_published, is_bundle,
-					category_id, is_preorder, preorder_ships_at, preorder_note, per_order_limit, total_limit,
-					remaining_limit, sold_count, erp_updated_at, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				fmt.Sprintf("DEMO-%03d", i), fmt.Sprintf("示範商品 %03d", i), labelColor, 50+i*15, 100-i,
+				`INSERT INTO products (identifier, name, label_color, description, erp_note, price, stock, barcode,
+					is_published, is_bundle, category_id, is_preorder, preorder_ships_at, preorder_note,
+					per_order_limit, total_limit, remaining_limit, sold_count, erp_updated_at, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				fmt.Sprintf("DEMO-%03d", i), fmt.Sprintf("示範商品 %03d", i), labelColor, description, erpNote, 50+i*15, 100-i,
 				fmt.Sprintf("471000%07d", i), i%4 != 0, i == demoProducts, category,
 				i%10 == 0, shipsAt, preorderNote, perOrder, total, remaining, sold, erpAt, at, at); err != nil {
 				return fmt.Errorf("seed product %d: %w", i, err)
@@ -363,4 +381,36 @@ func isEmpty(ctx context.Context, tx *sql.Tx, table string) (bool, error) {
 		return false, fmt.Errorf("count %s: %w", table, err)
 	}
 	return n == 0, nil
+}
+
+// showcaseMarkdown is the 商品介紹 document of 欄位示範 item 1, as the workbench seeds it: a heading,
+// a GFM table, a task list, an autolink and a strikethrough.
+const showcaseMarkdown = "## 霧島手作馬克杯\n\n" +
+	"每只杯子都由師傅**手工拉坯**、施釉後以 1250 度高溫燒製，*每一只的紋理都略有不同*。\n\n" +
+	"| 容量 | 重量 | 適用 |\n| --- | --- | --- |\n| 350 毫升 | 320 公克 | 微波、洗碗機 |\n\n" +
+	"出貨前檢查：\n\n- [x] 外觀檢查\n- [x] 容量測試\n- [ ] 禮盒包裝（需另購）\n\n" +
+	"更多保養方式請見 https://example.test/care 。~~舊款釉色已停產~~"
+
+// storefrontSampleFile is the workbench's hand-written storefront layout (headings, lists, a
+// table, images, a YouTube embed), seeded raw as content migrated from an older system would be.
+//
+//go:embed storefront-sample.html
+var storefrontSampleFile string
+
+// storefrontSample is the sample without its trailing newline, as CatalogSeeder::storefrontSample.
+func storefrontSample() string { return strings.TrimRight(storefrontSampleFile, " \t\r\n") }
+
+// productRichText is DEMO-<i>'s seeded 商品說明 and ERP 備註 (CatalogSeeder::richText without the
+// FAQ rows): the storefront sample on DEMO-001, 002 and 005, an ERP note on the ERP rows 003 and
+// 005. Both are written unsanitised; the form cleans them when it reads them.
+func productRichText(i int) (description, erpNote any) {
+	switch i {
+	case 1, 2, 5:
+		description = storefrontSample()
+	}
+	switch i {
+	case 3, 5:
+		erpNote = "<p class=\"font_lv5\"><strong>ERP 出貨備註</strong>：本品由中央倉出貨。</p>\n<ul>\n<li>每箱 24 入</li>\n<li>效期標示於盒底</li>\n</ul>"
+	}
+	return description, erpNote
 }

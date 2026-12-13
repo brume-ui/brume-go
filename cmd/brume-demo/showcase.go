@@ -15,8 +15,8 @@ import (
 )
 
 // showcaseResource is 欄位示範: the fields of brume-laravel's workbench Grid 示範 form
-// (GridShowcaseController) that brume-go has, under the same section titles. The table, tree,
-// Markdown, map and JSON meta fields of that form are later features.
+// (GridShowcaseController) that brume-go has, under the same section titles. The table, tree and
+// JSON meta fields of that form are later features.
 type showcaseResource struct{ db *sql.DB }
 
 // The choices of the showcase's selects, as the workbench's ShowcaseItem constants.
@@ -88,6 +88,11 @@ func (showcaseResource) Form(_ *http.Request, f *form.Form) error {
 			f.Text("internal_code", "內部代碼").MaxLength(8)
 			f.Number("warranty_months", "保固月數").Min(0).Max(60)
 		}).Collapsed()
+	})
+	f.Section("Markdown 與地圖", func(f *form.Form) {
+		f.Markdown("description_md", "商品介紹").Images().Height(280).
+			Help("支援 GFM 表格與待辦清單；網頁中的 HTML 一律當成文字顯示。")
+		f.Map("store", "門市位置", "store_lat", "store_lng").Help("點選地圖、拖曳標記、搜尋地名或直接輸入座標。")
 	})
 	f.Section("其他", func(f *form.Form) {
 		f.Email("contact_email", "聯絡信箱")

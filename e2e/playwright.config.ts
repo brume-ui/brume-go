@@ -22,8 +22,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    // Builds the demo and runs it with the public demo secret and a fresh temporary database.
-    command: `go build -o brume-demo . && exec ./brume-demo -demo -addr 127.0.0.1:${PORT}`,
+    // Builds the demo and runs it with the public demo secret, a fresh temporary database and -e2e
+    // (local map tiles, the fake geocoder and the _demo routes that reset demo data).
+    command: `go build -o brume-demo . && exec ./brume-demo -demo -e2e -addr 127.0.0.1:${PORT}`,
     cwd: "../cmd/brume-demo",
     url: `http://127.0.0.1:${PORT}/admin/login`,
     // Never reuse: the suite counts on a fresh database and an empty login throttle.

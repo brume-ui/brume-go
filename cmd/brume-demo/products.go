@@ -17,8 +17,12 @@ import (
 // labelSwatches are the 標籤顏色 swatches of the workbench 商品 form.
 var labelSwatches = []string{"#e53935", "#fb8c00", "#fdd835", "#43a047", "#00897b", "#1e88e5", "#8e24aa", "#546e7a"}
 
+// storefrontCSS is the made-up storefront stylesheet (storefront/content.css, served by the demo)
+// the 商品 editors render with, as the workbench's ProductController::STOREFRONT_CSS.
+const storefrontCSS = "/storefront/content.css"
+
 // productResource is 商品: brume-laravel's workbench ProductController, its list and the parts
-// of its page form brume-go has (no rich text, FAQ repeater or bundle components).
+// of its page form brume-go has (no FAQ repeater or bundle components).
 type productResource struct{ db *sql.DB }
 
 func (p productResource) Source(*http.Request) source.DataSource {
@@ -97,10 +101,15 @@ func (p productResource) Form(_ *http.Request, f *form.Form) error {
 		f.Switch("is_published", "上架").Default(false)
 		f.Color("label_color", "標籤顏色").Swatches(labelSwatches...)
 		f.Display("erp_updated_at", "ERP 同步時間").Value(func(rec source.Record) any { return minutesOrNil(rec["erp_updated_at"]) })
+		// Written by the ERP sync only: a read-only editor shows the stored HTML (sanitised).
+		f.RichText("erp_note", "ERP 備註").ReadOnly().WithoutImages().ContentCSS(storefrontCSS).
+			Help("由 ERP 同步，後台唯讀。")
 	})
-	// The rich-text 商品說明 and the FAQ repeater of the workbench section are later features.
+	// The FAQ repeater of the workbench section is a later feature (G5).
 	f.Section("商品介紹", func(f *form.Form) {
 		f.HTML(`<p>撰寫商品說明前，請先參考<a href="/admin/product-categories">商品分類</a>的命名規則；圖片與標題請維持與其他商品一致。</p>`, "")
+		f.RichText("description", "商品說明").Height(520).ContentCSS(storefrontCSS).MaxSize(2048).
+			Help("貼上或拖放的圖片會立即上傳（JPEG、PNG、GIF、WebP，2 MB 以內）。")
 	})
 	f.Section("圖片", func(f *form.Form) {
 		f.Image("cover", "封面圖")
