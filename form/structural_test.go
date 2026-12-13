@@ -1,6 +1,7 @@
 package form
 
 import (
+	"context"
 	"encoding/json"
 	"reflect"
 	"slices"
@@ -168,7 +169,7 @@ func TestStructuralDeclarationPanics(t *testing.T) {
 		"not in on list": {func(f *Form) {
 			f.List("points", "")
 			f.Text("t", "").ShowWhen(Any(Empty(Root("points")), Not(In(Root("points"), "a"))))
-			f.Validate(nil, Env{}, map[string]any{})
+			f.Validate(context.Background(), Env{}, map[string]any{})
 		}, "brume: Only an empty condition can test a list field: points"},
 	}
 	for name, c := range cases {
