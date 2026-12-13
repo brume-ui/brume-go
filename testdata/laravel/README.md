@@ -95,9 +95,10 @@ Nothing else is masked.
 
 ## G4a fields
 
-- **Source**: brume-laravel `tests/Feature/GoParity/GoParityFieldTest.php`, commit `89596f3`
-  (branch `feat/go-parity-fields`, from `main` at `7c2afa4`). The `form-fields-*.json` and
-  `validate-fields.json` files here are its `tests/fixtures/go-parity/` files, copied unchanged.
+- **Source**: brume-laravel `tests/Feature/GoParity/GoParityFieldTest.php`, commit `716908c`
+  (branch `feat/go-parity-fields`, from `main` at `7c2afa4`). The `form-fields-*.json`,
+  `validate-fields.json` and `validate-conditions.json` files here are its
+  `tests/fixtures/go-parity/` files, copied unchanged.
   The same run leaves the grid and form fixtures above byte-identical.
 - **Command**: as above; `vendor/bin/pest tests/Feature/GoParity` writes all three sets.
 - **Setup**: time frozen at `2026-12-01 10:00:00` (UTC). `GoParityFieldResource` at
@@ -121,10 +122,23 @@ Nothing else is masked.
 `validate-fields.json` is a list of `{label, payload, status, errors}`: `payload` is row 1's
 complete form values (as the edit dialog serves them) with only the case's values replaced, `status`
 is 200 or 422 and `errors` the 422 body's `errors` (null on 200). The cases are fields-4's
-`serverCases` plus the Task 3–7 ones (ip forms `filter_var` refuses, colour, tel, mobile, icon list,
-rate decimals, time seconds, keyValue/list/listbox limits and shapes, `when()` branches, `enableWhen`,
-upload `extra`). Cases that pass are written, so Go replays them in the same order on the same rows,
-compares the status and, for a 422, every key and message.
+`serverCases` plus one or more cases per G4a rule (ip forms `filter_var` refuses, colour, tel, mobile,
+icon list, rate decimals, time seconds, keyValue/list/listbox limits and shapes, `when()` branches,
+`enableWhen`, upload `extra`). Cases that pass are written, so Go replays them in the same order on
+the same rows and compares the status and, for a 422, the errors: the same keys (in any order, as
+JSON objects are compared) and, under each key, the same messages in the same order.
+
+`validate-conditions.json` comes from the same file's `GoParityChainResource` at `parity-chains`
+over `parity_chains` (1 row) and `parity_customers` (2 rows), compared by
+`dbtest/parity_conditions_test.go`. Its form puts conditions behind conditions: a switch `x` shows
+a select `c`, which shows a required `note` when `"b"`; a remote select `customer_id` is shown while
+`c` is empty; `x` also shows a required select `kind`, which shows `tax` (max 3) when `"q"`. Each
+case PUTs only its own values (a partial payload), and the file is a list of `{label, payload,
+status, errors, stored}`, `stored` being row 1's values after the request. The cases cover a hidden
+controller whose stored value decides (its sent value ignored), a hidden remote select neither
+checked nor written, a shown one checked against its source, and a hidden required controller not
+sent (the field it shows fails open) or sent valid (its stored value decides). Go replays them in
+order on the same rows and compares the status, the errors as above, and `stored`.
 
 The page masking is the form masking above. One documented difference is asserted, not masked:
 Laravel's zh_TW catalog has no `validation.list` text and falls back to English

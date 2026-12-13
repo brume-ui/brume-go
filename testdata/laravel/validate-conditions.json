@@ -1,0 +1,152 @@
+[
+    {
+        "label": "hidden controller keeps its stored value",
+        "payload": {
+            "name": "Alpha",
+            "x": false,
+            "customer_id": "99"
+        },
+        "status": 422,
+        "errors": {
+            "note": [
+                "備註 為必填。"
+            ]
+        },
+        "stored": {
+            "x": 0,
+            "c": "b",
+            "note": "n",
+            "customer_id": "1",
+            "kind": "p",
+            "tax": null
+        }
+    },
+    {
+        "label": "hidden remote select not checked nor written",
+        "payload": {
+            "name": "Alpha",
+            "x": false,
+            "note": "ok",
+            "customer_id": "99"
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "x": 0,
+            "c": "b",
+            "note": "ok",
+            "customer_id": "1",
+            "kind": "p",
+            "tax": null
+        }
+    },
+    {
+        "label": "hidden controller ignores its sent value",
+        "payload": {
+            "name": "Alpha",
+            "x": false,
+            "c": null,
+            "note": "",
+            "customer_id": "99"
+        },
+        "status": 422,
+        "errors": {
+            "note": [
+                "備註 為必填。"
+            ]
+        },
+        "stored": {
+            "x": 0,
+            "c": "b",
+            "note": "ok",
+            "customer_id": "1",
+            "kind": "p",
+            "tax": null
+        }
+    },
+    {
+        "label": "shown remote select checked",
+        "payload": {
+            "name": "Alpha",
+            "x": true,
+            "c": null,
+            "kind": "p",
+            "customer_id": "99"
+        },
+        "status": 422,
+        "errors": {
+            "customer_id": [
+                "Selection is not currently eligible."
+            ]
+        },
+        "stored": {
+            "x": 0,
+            "c": "b",
+            "note": "ok",
+            "customer_id": "1",
+            "kind": "p",
+            "tax": null
+        }
+    },
+    {
+        "label": "shown remote select eligible",
+        "payload": {
+            "name": "Alpha",
+            "x": true,
+            "c": null,
+            "kind": "p",
+            "customer_id": "2"
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "x": 1,
+            "c": null,
+            "note": "ok",
+            "customer_id": "2",
+            "kind": "p",
+            "tax": null
+        }
+    },
+    {
+        "label": "hidden required controller not sent",
+        "payload": {
+            "name": "Alpha",
+            "x": false,
+            "tax": "toolong"
+        },
+        "status": 422,
+        "errors": {
+            "tax": [
+                "統編 不得超過 3 個字元。"
+            ]
+        },
+        "stored": {
+            "x": 1,
+            "c": null,
+            "note": "ok",
+            "customer_id": "2",
+            "kind": "p",
+            "tax": null
+        }
+    },
+    {
+        "label": "hidden controller sent valid",
+        "payload": {
+            "name": "Alpha",
+            "x": false,
+            "kind": "q",
+            "tax": "toolong"
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "x": 0,
+            "c": null,
+            "note": "ok",
+            "customer_id": "2",
+            "kind": "p",
+            "tax": null
+        }
+    }
+]
