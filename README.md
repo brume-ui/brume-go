@@ -1310,7 +1310,7 @@ browser never reads a stored file as a type other than the one it is served as.
 
 G5a adds the JSON-mode repeater (rows stored in one JSON column), `embeds` blocks (a JSON object
 column) and the checkbox tree field. Relation pickers and relation-mode repeaters (rows in
-another table) are G5b. The snippets compile in `example_g5a_test.go`.
+another table) are G5b (see Relations below). The snippets compile in `example_g5a_test.go`.
 
 #### Declaring rows
 
@@ -1428,7 +1428,7 @@ repeaters above it, or a key over 512 bytes is a 422 `rowContext: Invalid option
 token for row A submitted in row B, or a kept `{path}` that is not one of that same row's stored
 files, is a 422 at that path. Tokens issued before G5a carry no chain and stay valid at the root.
 
-`ancestorSources` belongs to relation pickers (G5b); until then it must be absent or empty, as
+`ancestorSources` belongs to relation rows inside relations (G5d); until then it must be absent or empty, as
 brume-laravel answers each endpoint:
 
 - options: anything but an empty list is a 422 `ancestorSources: Invalid options context.`;
@@ -1507,6 +1507,190 @@ A row whose parent is empty, equal to `RootParentID` (`"0"` by default; a string
 beyond 20, a duplicate id or a cycle make the page and the save fail with a logged 500.
 
 The grid's tree view, reordering and child-adding (`?_brume_parent`) are G5c.
+
+### Relations
+
+G5b adds relation pickers (choose rows of another table) and relation-mode repeaters (rows kept
+in another table). They work on the page form of a Resource, one level deep. The snippets compile
+in `example_g5b_test.go`.
+
+#### Pickers
+
+```go
+products := source.Options(func(ctx context.Context, oc source.OptionContext) (source.DataSource, error) {
+	return sqlsource.New(db, sqlsource.Postgres, "products"), nil
+}, "name").Search("name", "sku").
+	Column("sku", "貨號").Column("price", "售價")
+
+// Pivot: one link row per selection, with its extras and its position.
+f.RelationPicker("components", "組合內容", products).
+	Pivot(sqlsource.Pivot(db, sqlsource.Postgres, "product_components", "product_id", "component_id")).
+	OrderColumn("position").
+	Extra(func(e *form.Form) {
+		e.Number("quantity", "數量").Min(1).Required()
+	})
+
+// BelongsTo: the selected id goes into a column of the record.
+f.RelationPicker("category", "分類", products).Multiple(false).BelongsTo("category_id")
+
+// Direct: the chosen rows point at this record with a nullable foreign key.
+f.RelationPicker("members", "商品", products).
+	Direct(sqlsource.Direct(db, sqlsource.Postgres, "products", "category_id"))
+
+// JSON (no relation call): a list of {id, ...extras} in the field's own column.
+f.RelationPicker("related", "相關商品", products).
+	Extra(func(e *form.Form) { e.Text("note", "備註") })
+```
+
+`RelationPicker(name, label, options)` searches the option source page by page through the
+form's options endpoint. `Multiple(false)` makes the value one selection or `null` (the default is
+a list). A selection is `{id: "<key>", ...extras}`; the id is a string. Where it is stored depends
+on the mode:
+
+| Mode | Declared with | Stored |
+| --- | --- | --- |
+| JSON | nothing | The field's own column, a JSON list (one object with `Multiple(false)`). Extras allowed. |
+| BelongsTo | `BelongsTo(column)` | The id in `column` of the record. `Multiple(false)` only. No extras. |
+| Pivot | `Pivot(store)` | One link row per selection. Extras and `OrderColumn` allowed. |
+| Direct | `Direct(store)` | The chosen rows themselves point at the record. No extras. |
+
+A picker takes one of `BelongsTo`, `Pivot` and `Direct`. There is no HasOne picker. `Extra` on a
+BelongsTo or Direct picker panics (`extras on a BelongsTo or Direct picker are not supported
+yet`). An extra may not be named `id` or `_brume`.
+
+`Column(field, label)` on the option source (repeatable, in order) adds columns to each choice in
+the picker; the search answer carries them as `columns`. Other remote fields ignore them. A
+Pivot or JSON picker with extras also sends `hydrateAuthority: true` and answers lookups with
+`authority`, so the page can fill the extras of a row it already has.
+
+**Eligibility.** A submitted selection must be a JSON string equal to the key (`"7"`, not `7` or
+`"007"`), listed once, and a row the option source lists for this form. Otherwise the save is
+`Selection is not currently eligible.` at the field (a bad shape is `Invalid relation graph.`).
+Eligibility is checked without a lock. A BelongsTo whose stored column points at a row that no
+longer exists reads as `{id}`; submitting it fails eligibility, so the user has to clear it.
+
+A BelongsTo writes the selection's id as a string, so a `Saved` hook sees a string in the
+column, not the integer the database stores:
+
+```go
+f.Saved(func(ctx context.Context, rec source.Record) (*page.Feedback, error) {
+	id, _ := rec["category_id"].(string)
+	_ = id
+	return nil, nil
+})
+```
+
+A stored JSON picker that is not valid JSON, or holds a selection without a valid id, is a logged
+500; the stored text is never shown.
+
+#### Relation repeaters
+
+```go
+f.Repeater("lines", "明細", func(r *form.Form) {
+	r.Text("sku", "貨號").Required()
+	r.Number("qty", "數量").Min(1)
+}).HasMany(sqlsource.HasMany(db, sqlsource.Postgres, "order_lines", "order_id")).
+	OrderColumn("position").Min(1).Max(50)
+```
+
+`HasMany(store)` on a repeater keeps its rows as rows of another table that point at the record.
+The repeater is declared on the page form with a plain name (no dot). Its row keys come from the
+store: a stored row reads as `_brume: {key: "record:<id>", id: "<id>"}`, and the browser sends
+`_brume.id` back for a row that already exists. A new row has no `id`. A submitted id is used only
+after Go has matched it against this record's stored rows: another record's row, a deleted row
+and `"007"` are `Invalid relation graph.` at `lines.<i>`, and nothing is written. On create, a
+row with an id is refused the same way. Row fields, `Min`, `Max`, `Distinct`, `Table` and row
+conditions work as in JSON repeaters (see above). An object submitted for the repeater, `{}`
+included, is `Invalid relation graph.`; Laravel treats `{}` as `[]`.
+
+`OrderColumn(column)` makes the rows sortable and writes each row's position, a 0-based list
+index, to `column` (on a Pivot picker, each selection's position). Without it the rows come back
+ordered by id. The column may not be a row field, an extra, or a column the store identifies rows
+by.
+
+#### Child stores
+
+```go
+type ChildStore interface {
+	Children(ctx context.Context, parent, order string) ([]source.Child, error)
+	Save(ctx context.Context, parent string, diff source.ChildDiff) error
+}
+```
+
+`sqlsource.HasMany`, `Pivot` and `Direct` are the SQL stores. All take `(db, dialect, table, ...)`
+and `sqlsource.StringParent()` when the parent key is a string. Ids are the table key (`Key`,
+`StringKey`; integer `id` by default); for a pivot the key is the related column.
+
+| Store | Removed | New row | Existing row |
+| --- | --- | --- | --- |
+| `HasMany(db, d, table, foreignKey)` | `DELETE` | `INSERT` with the foreign key set | `UPDATE` of the changed columns, by key and parent |
+| `Pivot(db, d, table, parentColumn, relatedColumn)` | `DELETE` of the link | `INSERT` of both columns and the extras | `UPDATE` of the changed columns, by the pair |
+| `Direct(db, d, table, foreignKey)` | foreign key set to `NULL` | none | foreign key set to the record, wherever the row was |
+
+A removed row is deleted for good (no soft delete). A child table that has rows of its own
+needs a database foreign key rule (cascade or restrict).
+
+`Children(ctx, parent, order)` returns the parent's children, locked inside a transaction, ordered
+by `order` when set, then by id. `parent` is the record's key. `Save(ctx, parent, diff)` applies a
+`ChildDiff`: `Removed` ids first, then `Rows` in submitted order. A `ChildWrite` has the child
+`ID` (`""` for a new repeater row), `Exists` (the row is already a child) and `Values`, which for
+an existing row holds only the changed columns, plus the order column when its position changed.
+
+A host with its own storage implements the two methods:
+
+```go
+func (s memLines) Save(ctx context.Context, parent string, diff source.ChildDiff) error {
+	tx, ok := sqlsource.Tx(ctx)
+	if !ok {
+		return nil
+	}
+	for _, id := range diff.Removed {
+		_, _ = tx.ExecContext(ctx, "DELETE FROM lines WHERE parent = ? AND id = ?", parent, id)
+	}
+	for _, w := range diff.Rows {
+		_ = w.Exists // true: update w.Values by w.ID; false: insert
+	}
+	return nil
+}
+
+// Optional: lets the form refuse an OrderColumn or extra that names these columns.
+func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
+```
+
+- **Transactions.** A save runs in one transaction, and a store must join it with
+  `sqlsource.Tx(ctx)`. The sqlsource helpers return an error, a logged 500, when the context
+  carries a transaction on another `*sql.DB`, so all relations of one form must use the database
+  of the Resource. Any error from `Save` rolls back the record and every store written before it.
+- **`source.ChildIdentity`.** The sqlsource stores implement this optional interface
+  (`IdentityColumns() []string`). Without it, a host store gets no check that `OrderColumn` or an
+  extra does not name the identity column.
+- **`Exists: true` with no matching row.** The sqlsource stores do nothing and report no error.
+  The form only sends ids it has matched.
+
+#### What a save does
+
+- The write order is: the record (with its BelongsTo columns), then each relation container in
+  declaration order, removals before upserts.
+- A container missing from the request keeps every child. `[]` removes every child. A read-only
+  container, or one that is inactive (hidden by `ShowWhen`, say), keeps its children and ignores
+  what was submitted.
+- A container that was submitted but whose diff is empty (nothing removed, no new row, no changed
+  column) calls no `Save`; neither does an absent, read-only or inactive one.
+- On create, children are written with the new record's key.
+- A selection or row that is reordered keeps its extras; undeclared link columns keep their values.
+
+#### Limits
+
+- Relation containers are declared on the page form, one level deep. Inside a JSON repeater row
+  the declaration panics with `An Eloquent relation requires a model owner, not a JSON row.`;
+  inside a relation row or picker extras, with `nested relations are not supported yet`.
+- Not supported inside relation rows or picker extras (the declaration panics): `Unique`
+  fields, uploads, editor images and remote fields, nested relations, and a JSON picker inside a
+  JSON repeater row.
+- An action form, quick create and upload `extra` refuse relation fields with the plain-fields
+  panic.
+- Clearing a NOT NULL BelongsTo, or deselecting a Direct row whose foreign key is NOT NULL, is a
+  database error: a logged 500 and a rollback. Go does not read the schema (Laravel answers a 422).
 
 ## Demo
 
@@ -1618,13 +1802,14 @@ workflow's `update-snapshots` dispatch.
 G4a adds the remaining small and structural fields, `when()` branches, `enableWhen`,
 `excludeSelectedIn`, the `block`, `html` and `button` nodes, upload `extra` sub-forms and
 per-row edit refusal, G4b the rich text, markdown, map and captcha fields with editor images
-and address search, and G5a the JSON repeater, `embeds` blocks and the tree field, to G3's
-forms, G2's grids and G1's foundation (shell, menu, sign-in, permissions, dashboards and error
+and address search, G5a the JSON repeater, `embeds` blocks and the tree field, and G5b relation
+pickers and relation repeaters, to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in, permissions, dashboards and error
 pages). Not built yet (each is a later batch, on request); there is no declaration for any of
 these in the Go API:
 
-- G5b: relation pickers and relation-mode repeaters (rows in another table: `relation`,
-  `orderColumn`, `associateBy`, `ancestorSources`);
+- G5d: nested relations (a relation inside a relation row), soft delete and `restoreRemoved`,
+  extras on BelongsTo and Direct pickers, uploads and remote fields in relation rows, picker
+  `sections` and `rowContext`/`ancestorSources`, and the promotions and compositions pages;
 - G5c: the grid tree view, reordering, adding a child (新增子項) and tree parents
   (`?_brume_parent`);
 - G6: form `widget()` nodes, `selectTable` grid filters, the extra grid editors, widgets and
