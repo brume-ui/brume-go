@@ -1765,9 +1765,11 @@ g.Column("title", "Title").Primary()
   matches what the page showed (a row added or removed meanwhile) is a 409; a move under its own
   descendant or beyond `MaxDepth` is a 422. The texts come from `grid.reorder.*` in `i18n`
   (Laravel's).
-- **`OrderSaved(fn)`** runs after a save changed something, inside the same transaction, with the
-  normalized keys (strings) of the rows whose value changed. An error rolls the order back: a
-  `*page.ValidationError` is answered as a 422, any other error is a logged 500. Without
+- **`OrderSaved(fn)`** runs after a save changed something, with the
+  normalized keys (strings) of the rows whose value changed. On a `source.Transactor` source
+  (`sqlsource`) it runs inside the same transaction and an error rolls the order back; without a
+  Transactor the earlier writes stay. Either way a `*page.ValidationError` is answered as a 422
+  and any other error is a logged 500. Without
   `Orderable` or `TreeView` the grid panics when it is built.
 - **新增子項.** A Resource's tree gets a row action `add-child` (key reserved) that opens the
   create form with `?_brume_parent=<id>`; the form then starts with the parent field set to that
