@@ -1339,9 +1339,13 @@ read-only or not shown changes nothing (nothing is deleted).
 
 - A submitted row that is not an object, whose `_brume` has other keys than `key`, whose key is
   empty, over 512 bytes or used by an earlier row, is refused with `Invalid relation graph.`
-  (untranslated, as brume-laravel's planner answers) at `items.<i>`; a `Distinct` duplicate is
-  refused with the same text at `items.<i>.<child>`. A non-list repeater value is refused at the
-  repeater's own path, and a count outside `Min`/`Max` takes the array-size message.
+  (untranslated, as brume-laravel's planner answers) at `items.<i>`. A `Distinct` duplicate is
+  refused with the same text at `items.<i>.<path>`, where `<i>` is the later of the two rows and
+  `<path>` is the path given to `Distinct` (`size_chart.1.meta.code`); a missing, null or empty
+  value is never a duplicate. A repeater value that is not a list (a non-empty object, a scalar)
+  gets the same text at the repeater's own path. A row count outside `Min`/`Max` is refused at the
+  repeater's path with the standard array-size message (`The items field must have at least 1
+  items.`); a repeater that was not submitted is not counted.
 - **Stored rows** may be a JSON string, `[]byte` or already decoded values (see below). A stored
   row without `_brume` (data written before it existed) gets the key `legacy:` plus the hex
   SHA-256 of Go's JSON of `[form name, record key or null, template, ancestors, index]`; the key
@@ -1353,7 +1357,7 @@ read-only or not shown changes nothing (nothing is deleted).
 - Row errors are reported as Laravel's Resource save does (G5a-R1): root field errors come first
   and, when there are any, no row error is shown; otherwise only the **first failing row's**
   errors are returned, keyed `faqs.<i>.<child>` (nested: `variants.0.stock.1.qty`); otherwise the
-  first `Distinct` duplicate.
+  first `Distinct` duplicate (a row error beats a duplicate).
 - A password in a row reads `""` (the stored hash is never sent), as at the root.
 - Rich text in a row is sanitised through `Config.RichText.Sanitize` on every read and once on
   save, as at the root; an empty `<p>&nbsp;</p>` answer fails `Required`.
@@ -1367,7 +1371,8 @@ the page sends that chain as the `rowContext` parameter of the upload and option
 list of `{path, key}`; an `id`, more than the field's depth, or a key over 512 bytes is a 422
 `rowContext: Invalid options context.`). A token for row A submitted in row B, or a kept `{path}`
 that is not one of that same row's stored files, is a 422 at that path. Tokens issued before G5a
-carry no chain and stay valid at the root. `ancestorSources` is still refused (G5b).
+carry no chain and stay valid at the root. A non-empty `ancestorSources` is a 422
+`ancestorSources: Invalid options context.` on both the upload and the options endpoints (G5b).
 
 A form whose uploads are only in rows needs `form.ID` (a Resource always has one); a bare form
 without it answers the upload with the configure-`FormID` error, as brume-laravel's
@@ -1544,9 +1549,10 @@ workflow's `update-snapshots` dispatch.
 G4a adds the remaining small and structural fields, `when()` branches, `enableWhen`,
 `excludeSelectedIn`, the `block`, `html` and `button` nodes, upload `extra` sub-forms and
 per-row edit refusal, G4b the rich text, markdown, map and captcha fields with editor images
-and address search, and G5a the JSON repeater, `embeds` blocks and the tree field, to G3's forms, G2's grids and
-G1's foundation (shell, menu, sign-in, permissions, dashboards and error pages). Not built yet (each is a later batch, on request);
-there is no declaration for any of these in the Go API:
+and address search, and G5a the JSON repeater, `embeds` blocks and the tree field, to G3's
+forms, G2's grids and G1's foundation (shell, menu, sign-in, permissions, dashboards and error
+pages). Not built yet (each is a later batch, on request); there is no declaration for any of
+these in the Go API:
 
 - G5b: relation pickers and relation-mode repeaters (rows in another table: `relation`,
   `orderColumn`, `associateBy`, `ancestorSources`);
