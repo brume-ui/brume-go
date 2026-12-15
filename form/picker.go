@@ -44,6 +44,7 @@ func (fld *Field) pickerMultiple() bool {
 
 // The declaration panics of relation pickers (brume-laravel's texts, and rulings G5b-R2 and R4).
 const (
+	panicPickerJSONOrder      = "brume: associateBy, orderColumn and restoreRemoved require a picker relation; JSON selections keep their submitted order."
 	panicPickerOrdering       = "brume: Picker ordering requires multiple owned intermediary or pivot selections."
 	panicPickerOrderIdentity  = "brume: Picker ordering cannot replace relation identity."
 	panicPickerOrderExtra     = "brume: Picker ordering is metadata, not an editable extra."
@@ -257,6 +258,9 @@ func (fld *Field) checkOrderColumn() {
 			panic("brume: OrderColumn requires a HasMany repeater or a multiple Pivot picker (" + fld.name + ").")
 		}
 		return // its row fields are checked with the repeater (checkRelationRepeater)
+	}
+	if fld.relKind == relJSON {
+		panic(panicPickerJSONOrder)
 	}
 	if fld.relKind != relPivot || !fld.pickerMultiple() {
 		panic(panicPickerOrdering)

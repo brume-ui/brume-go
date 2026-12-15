@@ -1647,7 +1647,7 @@ and `sqlsource.StringParent()` when the parent key is a string. Ids are the tabl
 | --- | --- | --- | --- |
 | `HasMany(db, d, table, foreignKey)` | `DELETE` | `INSERT` with the foreign key set | `UPDATE` of the changed columns, by key and parent |
 | `Pivot(db, d, table, parentColumn, relatedColumn)` | `DELETE` of the link | `INSERT` of both columns and the extras | `UPDATE` of the changed columns, by the pair |
-| `Direct(db, d, table, foreignKey)` | foreign key set to `NULL` | none | foreign key set to the record, wherever the row was |
+| `Direct(db, d, table, foreignKey)` | foreign key set to `NULL` | moved (`UPDATE`), never inserted | foreign key set to the record, wherever the row was |
 
 A removed row is deleted for good (no soft delete). A child table that has rows of its own
 needs a database foreign key rule (cascade or restrict).
@@ -1664,10 +1664,12 @@ A host with its own storage implements the two methods:
 func (s memLines) Save(ctx context.Context, parent string, diff source.ChildDiff) error {
 	tx, ok := sqlsource.Tx(ctx)
 	if !ok {
-		return nil
+		return errors.New("lines: no transaction in ctx")
 	}
 	for _, id := range diff.Removed {
-		_, _ = tx.ExecContext(ctx, "DELETE FROM lines WHERE parent = ? AND id = ?", parent, id)
+		if _, err := tx.ExecContext(ctx, "DELETE FROM lines WHERE parent = ? AND id = ?", parent, id); err != nil {
+			return err
+		}
 	}
 	for _, w := range diff.Rows {
 		_ = w.Exists // true: update w.Values by w.ID; false: insert
@@ -1679,8 +1681,10 @@ func (s memLines) Save(ctx context.Context, parent string, diff source.ChildDiff
 func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
 ```
 
-- **Transactions.** A save runs in one transaction, and a store must join it with
-  `sqlsource.Tx(ctx)`. The sqlsource helpers return an error, a logged 500, when the context
+- **Transactions.** A save runs in one transaction only when the Resource's `Source` is a
+  `source.Transactor`; otherwise each sqlsource store opens its own transaction and a failure
+  cannot undo the stores written before it. A store must join the form's transaction with
+  `sqlsource.Tx(ctx)`, and return an error when there is none. The sqlsource helpers return an error, a logged 500, when the context
   carries a transaction on another `*sql.DB`, so all relations of one form must use the database
   of the Resource. Any error from `Save` rolls back the record and every store written before it.
 - **`source.ChildIdentity`.** The sqlsource stores implement this optional interface
@@ -1708,8 +1712,10 @@ func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
   relation requires a model owner, not a JSON row.`. A JSON picker there panics with `nested
   relations are not supported yet`, as does any relation inside a relation row or picker extras.
 - Not supported inside relation rows or picker extras (the declaration panics): `Unique`
-  fields, uploads, editor images and remote fields, nested relations, and a JSON picker inside a
-  JSON repeater row.
+  fields, uploads, editor images and remote fields, and nested relations.
+- A JSON picker inside a JSON repeater row is not supported (the declaration panics).
+- A Pivot, Direct or BelongsTo picker, or a HasMany repeater, inside an `Embeds` block panics
+  `An Eloquent relation requires a model owner, not a JSON row.`.
 - An action form and quick create refuse relation fields with the existing plain-fields panic
   (`PlainFields`). An upload `Extra` refuses them with `Upload extras must be flat non-upload
   fields.`
@@ -1742,8 +1748,8 @@ workbench seeds:
   swatches), 商品介紹 (an `html` note), 圖片 (a cover image and a 相簿 gallery with a 連結 per
   image), 預購 (shown when 預購商品 is on), 銷售與限購 (a remote 分類 select in tree order; a
   `Saving` hook refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容 (shown when
-組合商品 is on: a Pivot relation picker over `product_components` that offers every product but the
-one edited, with a 數量 per component and its order; DEMO-030 holds DEMO-001 ×2 and DEMO-002 ×1). 基本資料
+  組合商品 is on: a Pivot relation picker over `product_components` that offers every product but the
+  one edited, with a 數量 per component and its order; DEMO-030 holds DEMO-001 ×2 and DEMO-002 ×1). 基本資料
   ends with a read-only 「ERP 備註」 rich text view (set on the ERP rows) and 商品介紹 holds the
   「商品說明」 rich text editor (images up to 2 MB); both render with a made-up storefront stylesheet
   served at `/storefront/`, and DEMO-001, 002 and 005 carry its layout sample. 商品介紹 ends with

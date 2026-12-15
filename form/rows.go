@@ -283,7 +283,13 @@ func (s *snapshot) relationRows(fld *Field) ([]any, error) {
 		return nil, err
 	}
 	template := fld.path()
+	seen := map[string]bool{}
 	for _, c := range children {
+		// A store answering an empty or repeated id is a 500, never rendered.
+		if c.ID == "" || seen[c.ID] {
+			return nil, errors.New("brume: the child store answered an empty or repeated child id (field " + template + ")")
+		}
+		seen[c.ID] = true
 		rec := c.Values
 		if rec == nil {
 			rec = source.Record{}

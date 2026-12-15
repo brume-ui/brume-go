@@ -65,7 +65,11 @@ func HasMany(db *sql.DB, d Dialect, table, foreignKey string, opts ...Option) *C
 // pair, updates existing rows by the pair with only the given columns, and inserts new rows
 // with both columns. The table needs no key of its own.
 func Pivot(db *sql.DB, d Dialect, table, parentColumn, relatedColumn string, opts ...Option) *Children {
-	return newChildren(pivot, db, d, table, parentColumn, source.Key{Field: relatedColumn, Integer: true}, opts)
+	c := newChildren(pivot, db, d, table, parentColumn, source.Key{Field: relatedColumn, Integer: true}, opts)
+	if c.src.key.Field != relatedColumn {
+		panic(`sqlsource: a pivot's key must be its related column "` + relatedColumn + `" (use StringKey(` + strconv.Quote(relatedColumn) + `) for string ids)`)
+	}
+	return c
 }
 
 // Direct stores a picker over a table that points at the parent with foreignKey: the rows

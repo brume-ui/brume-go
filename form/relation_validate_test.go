@@ -234,6 +234,9 @@ func TestRelationContainerPresence(t *testing.T) {
 			`[{"field":"components","touched":true,"removed":["3","2"],"rows":null}]`},
 		"null removes every child": {bundled, `{"is_bundle":true,"components":null}`,
 			`[{"field":"components","touched":true,"removed":["3","2"],"rows":null}]`},
+		// Go-only: parity by analysis (Laravel's ConvertEmptyStringsToNull makes "" null).
+		"empty string removes every child": {bundled, `{"is_bundle":true,"components":""}`,
+			`[{"field":"components","touched":true,"removed":["3","2"],"rows":null}]`},
 		"inactive keeps them": {bundled, `{"is_bundle":false,"components":[{"id":"4","quantity":1}]}`, untouched},
 		"read-only keeps them": {func(s source.ChildStore) *Form {
 			f := New("商品")
@@ -566,7 +569,7 @@ func TestRelationRowScopes(t *testing.T) {
 }
 
 // Fill and Archive leave relation containers to the relation save: no column is written for a
-// HasMany repeater or a Pivot or Direct picker; a BelongsTo picker writes its own column (Task 5).
+// HasMany repeater or a Pivot or Direct picker; a BelongsTo picker writes its own column.
 func TestRelationContainersAreNotColumns(t *testing.T) {
 	f := New("訂單").ForRecord(source.Record{"id": int64(5), "owner_id": int64(2)})
 	f.Text("name", "名稱")

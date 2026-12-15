@@ -3,6 +3,7 @@ package brume_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 
 	"github.com/brume-ui/brume-go/form"
@@ -58,19 +59,23 @@ func ExampleField_HasMany() {
 type memLines struct{ db *sql.DB }
 
 func (s memLines) Children(ctx context.Context, parent, order string) ([]source.Child, error) {
-	if tx, ok := sqlsource.Tx(ctx); ok {
-		_ = tx // read the parent's rows with tx.QueryContext (locked), ordered by order, then id
+	tx, ok := sqlsource.Tx(ctx)
+	if !ok {
+		return nil, errors.New("lines: no transaction in ctx")
 	}
+	_ = tx // read the parent's rows with tx.QueryContext (locked), ordered by order, then id
 	return nil, nil
 }
 
 func (s memLines) Save(ctx context.Context, parent string, diff source.ChildDiff) error {
 	tx, ok := sqlsource.Tx(ctx)
 	if !ok {
-		return nil
+		return errors.New("lines: no transaction in ctx")
 	}
 	for _, id := range diff.Removed {
-		_, _ = tx.ExecContext(ctx, "DELETE FROM lines WHERE parent = ? AND id = ?", parent, id)
+		if _, err := tx.ExecContext(ctx, "DELETE FROM lines WHERE parent = ? AND id = ?", parent, id); err != nil {
+			return err
+		}
 	}
 	for _, w := range diff.Rows {
 		_ = w.Exists // true: update w.Values by w.ID; false: insert (w.ID is "" for a new repeater row)

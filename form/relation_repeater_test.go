@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/brume-ui/brume-go/internal/contract"
+	"github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -248,5 +249,22 @@ func TestRelationRepeaterNeedsRecordKey(t *testing.T) {
 	s.recordKey = nil
 	if _, err := s.relationRows(f.fieldAt("lines")); err == nil {
 		t.Error("want an error, not a panic")
+	}
+}
+
+// A store that answers an empty or repeated child id is a 500, never a rendered "record:" row
+// (as plannedChildren and storedSelections refuse it).
+func TestRelationRowsRefuseBadStoreIDs(t *testing.T) {
+	for name, rows := range map[string][]source.Child{
+		"empty":    {{ID: "", Values: source.Record{"sku": "A"}}},
+		"repeated": {{ID: "7", Values: source.Record{"sku": "A"}}, {ID: "7", Values: source.Record{"sku": "B"}}},
+	} {
+		f, _ := linesForm(&fakeChildren{rows: rows}, false)
+		f.ForRecord(source.Record{"id": int64(5)})
+		_, err := f.Envelope(Env{Locale: zh, SubmitURL: "/admin/orders/5", RecordKey: "5"}, "edit")
+		var verr *page.ValidationError
+		if err == nil || errors.As(err, &verr) || !strings.Contains(err.Error(), "empty or repeated child id") {
+			t.Errorf("%s: err = %v, want a 500", name, err)
+		}
 	}
 }

@@ -70,6 +70,13 @@ func TestChildrenIdentifiers(t *testing.T) {
 	mustPanic(t, bad, func() { sqlsource.Direct(nil, sqlsource.SQLite, "t", "x; drop") })
 	mustPanic(t, bad, func() { sqlsource.Pivot(nil, sqlsource.SQLite, "t", "a", "x; drop") })
 	mustPanic(t, bad, func() { sqlsource.Pivot(nil, sqlsource.SQLite, "t", "x; drop", "b") })
+	// Key replaces the related column as the link row's key: refused (StringKey of it is allowed).
+	const key = `sqlsource: a pivot's key must be its related column "component_id" (use StringKey("component_id") for string ids)`
+	mustPanic(t, key, func() { sqlsource.Pivot(nil, sqlsource.SQLite, "t", "bundle_id", "component_id", sqlsource.Key("id")) })
+	mustPanic(t, key, func() {
+		sqlsource.Pivot(nil, sqlsource.SQLite, "t", "bundle_id", "component_id", sqlsource.StringKey("id"))
+	})
+	sqlsource.Pivot(nil, sqlsource.SQLite, "t", "bundle_id", "component_id", sqlsource.StringKey("component_id"))
 	mustPanic(t, bad, func() {
 		sqlsource.HasMany(nil, sqlsource.SQLite, "t", "fk").BuildChildrenSelect(int64(1), "x; drop", false)
 	})

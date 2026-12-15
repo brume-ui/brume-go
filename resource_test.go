@@ -836,3 +836,38 @@ func TestDeleteRunsFormHooksInTx(t *testing.T) {
 		t.Errorf("422: %d %v", w.Code, body)
 	}
 }
+
+// logChildren is a ChildStore that notes its Save in the source's log.
+type logChildren struct{ src *memSource }
+
+func (logChildren) Children(context.Context, string, string) ([]source.Child, error) {
+	return nil, nil
+}
+
+func (l logChildren) Save(ctx context.Context, _ string, _ source.ChildDiff) error {
+	l.src.note(ctx, "relations")
+	return nil
+}
+
+// SaveRelations runs before Saved: a Saved hook sees the relation stores already written, all in
+// the form's transaction.
+func TestSavedSeesRelationsWritten(t *testing.T) {
+	src := newMemSource()
+	res := &ordersResource{src: src}
+	res.hooks = func(f *form.Form) {
+		f.Repeater("lines", "明細", func(r *form.Form) { r.Text("sku", "貨號") }).HasMany(logChildren{src})
+		f.Saved(func(ctx context.Context, _ source.Record) (*bpage.Feedback, error) {
+			src.note(ctx, "saved")
+			return nil, nil
+		})
+	}
+	a := resourceAdmin(t, admin, everything, res)
+	src.log = nil
+	w := withTokenBody(a, "POST", "/admin/orders", saveBody(map[string]any{"customer": "zoe", "lines": []any{map[string]any{"_brume": map[string]any{"key": "n"}, "sku": "A"}}}), formHdr)
+	if w.Code != 200 {
+		t.Fatalf("store: %d %s", w.Code, w.Body)
+	}
+	if got, want := src.log, []string{"form", "begin", "form", "create(tx)", "relations(tx)", "saved(tx)", "commit"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("order %v, want %v", got, want)
+	}
+}

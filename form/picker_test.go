@@ -142,7 +142,7 @@ func TestPickerDeclarationChecks(t *testing.T) {
 		"order on json": {func(f *Form) {
 			f.RelationPicker("p", "P", src).OrderColumn("position")
 			render(f)
-		}, ordering},
+		}, "brume: associateBy, orderColumn and restoreRemoved require a picker relation; JSON selections keep their submitted order."},
 		"order on single pivot": {func(f *Form) {
 			f.RelationPicker("p", "P", src).Pivot(pivot()).OrderColumn("position").Multiple(false)
 			render(f)

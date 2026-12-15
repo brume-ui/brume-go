@@ -43,7 +43,7 @@ func (fld *Field) RemoteWith(src *source.OptionSource, dependsOn map[string]Path
 		panic("brume: A listbox takes static options only.")
 	}
 	if !slices.Contains([]string{"select", "multipleSelect", "tags", "autocomplete", "relation"}, fld.typ) {
-		panic("brume: Remote source requires a form select, multipleSelect, tags or autocomplete (" + fld.name + ").")
+		panic("brume: Remote source requires a form select, multipleSelect, tags, autocomplete or relation (" + fld.name + ").")
 	}
 	if fld.suggestions != nil {
 		panic("brume: Static suggestions cannot also declare a remote source.")
@@ -485,8 +485,10 @@ func (f *Form) dependencyValue(ctx context.Context, env Env, name string, target
 // (value: the submitted ones, or the stored ones for a field not taken; a Row path read in the
 // same row). Each id must be a string equal to its normalized key and not repeated, else a 422
 // "Invalid relation graph."; it must then be among the source's rows, else "Selection is not
-// currently eligible.", both at the field's concrete path (items.0.product). The first failure is
-// the answer. Remote tags and autocompletes are not checked.
+// currently eligible.", both at the field's concrete path (items.0.product). The ids before the
+// first malformed or repeated one are looked up in the source first, so one of them that is not
+// there is answered "Selection is not currently eligible." even when a later id is malformed;
+// only then is the malformed id answered "Invalid relation graph.". Remote tags and autocompletes are not checked.
 //
 // A relation picker in clean (of any kind: JSON, BelongsTo, Pivot or Direct; ruling G5b-R7) has
 // its selections' ids checked the same way, at the field's path, in submitted order. Its new

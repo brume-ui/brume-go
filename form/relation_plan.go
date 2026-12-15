@@ -54,7 +54,7 @@ type relationRow struct {
 
 // relationPlan is the plan of the last ValidateSave that passed: nil before one has, and after a
 // run that refused. Every relation container of the page form has an entry, in declaration
-// order; containerPlan.touched says whether it is to be written. For SaveRelations (G5b Task 5).
+// order; containerPlan.touched says whether it is to be written. It is what SaveRelations writes.
 func (f *Form) relationPlan() *relationPlan { return f.root().relations }
 
 // container is fld's entry, nil when fld is not a relation container of the form.

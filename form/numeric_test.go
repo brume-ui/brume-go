@@ -129,7 +129,7 @@ func TestNumericPanics(t *testing.T) {
 		"seconds on text":             {func(f *Form) { f.Text("t", "").Seconds(true) }, "brume: Seconds does not apply to a text field (t)"},
 		"uncompiled built-in pattern": {func(f *Form) { f.Text("t", "").compiled(`^nope$`) }, "brume: the built-in pattern ^nope$ of a text field is not compiled (add it to builtinPatterns)"},
 		"remote on a radio": {func(f *Form) { f.Radio("r", "").Remote(customersBy(customerRows(), nil), nil) },
-			"brume: Remote source requires a form select, multipleSelect, tags or autocomplete (r)."},
+			"brume: Remote source requires a form select, multipleSelect, tags, autocomplete or relation (r)."},
 		"rate step": {func(f *Form) { f.Rate("r", "").Step(1) }, "brume: Step does not apply to a rate field (r)"},
 	}
 	for name, c := range cases {
@@ -191,7 +191,7 @@ func TestSliderStepGrid(t *testing.T) {
 	wantErrors(t, verr, map[string][]string{"tenth": {"Tenth 必須是 0.1 的倍數（自 0 起算）。"}})
 }
 
-// showcaseSmallFields is the fields-4 item form cut down to the Task 2 types
+// showcaseSmallFields is the fields-4 item form cut down to the numeric types
 // (GridShowcaseController.php:197-205), with a complete valid payload.
 func showcaseSmallFields() (*Form, map[string]any) {
 	f := New("商品")
