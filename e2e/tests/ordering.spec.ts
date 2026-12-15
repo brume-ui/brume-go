@@ -8,7 +8,8 @@ import { axeViolations, login, useScheme } from "./support";
 // the trees through 復原 or the opposite move. The tree groups also reset to the seed first.
 // Ported from brume-laravel's e2e/tests/ordering.spec.ts with the same assertions, against
 // cmd/brume-demo (navmenus.go, banners.go, categories.go). The playwright config runs this file
-// in its own project after every other spec, as Laravel's does, so no other file sees its moves.
+// in its own project after every other spec (on CI; see playwright.config.ts), as Laravel's does,
+// so no other file sees its moves.
 // Linux baselines come from the CI snapshot dispatch only; run locally with --grep-invert @visual.
 test.beforeEach(async ({ page }) => {
   await login(page);

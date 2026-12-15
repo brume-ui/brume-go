@@ -23,7 +23,8 @@ export default defineConfig({
     },
     {
       // ordering.spec.ts moves 外套 between parents (which catalog.spec.ts screenshots), so on CI it
-      // runs alone after every other spec, one test at a time (brume-laravel's ordering project).
+      // runs alone after every other spec, one test at a time and without retries (brume-laravel's
+      // ordering project).
       // A dependency project ignores --grep-invert, so a local run (--grep-invert @visual) has no
       // dependency; it skips the screenshots the moves could disturb. Its baselines keep the
       // -chromium- name of every other baseline.
@@ -32,6 +33,7 @@ export default defineConfig({
       testMatch: "ordering.spec.ts",
       dependencies: process.env.CI ? ["chromium"] : [],
       fullyParallel: false,
+      retries: 0,
       snapshotPathTemplate: "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}-chromium{-snapshotSuffix}{ext}",
     },
   ],

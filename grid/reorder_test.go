@@ -432,7 +432,8 @@ func TestReorderListSave(t *testing.T) {
 	status, body := move(t, g, map[string]any{"ids": many})
 	wantJSON(t, "1001 ids", map[string]any{"status": status, "body": body},
 		`{"status":422,"body":{"message":"項目太多，無法一次調整順序。","errors":{"ids":["項目太多，無法一次調整順序。"]}}}`)
-	// A list-shaped keyed object is refused, though PHP would save it as a list (ruling G5c-P4).
+	// Keyed objects are refused. PHP would save the list-shaped {"0":1,"1":2,"2":3} as a list;
+	// every other keyed object is 422 there too (ruling G5c-P4).
 	for _, bad := range []any{"x", nil, map[string]any{"a": 1}, 3, map[string]any{"0": 1, "1": 2, "2": 3}} {
 		status, body := move(t, g, map[string]any{"ids": bad})
 		wantJSON(t, fmt.Sprint("ids ", bad), map[string]any{"status": status, "body": body},
