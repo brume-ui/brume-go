@@ -362,11 +362,12 @@ Recorded rulings, kept out of the fixtures (each pinned by a Go test):
   so the 1001-id `{ids}` save and the 1001-row 調整順序 list (422 `ids`) are not here;
   `grid/reorder_test.go` (`TestReorderListSave`, `TestReorderItems`) covers them with Laravel's
   text.
-- **G5c-P4, `ids` as a keyed JSON object.** PHP decodes `{"ids":{"0":1,"1":2}}` to a list and
-  saves it; Go keeps only `{}` as PHP's empty list and answers any other object 422 `ids`, since a
-  Go map loses the key order. Cost: none for the page, which always sends an array; a hand-written
-  client sending keyed objects gets a 422 instead of a save. (`{"ids":{"a":1}}` is a 422 on both
-  sides and is in the fixtures. `TestReorderListSave` pins the keyed object.)
+- **G5c-P4, `ids` as a keyed JSON object.** PHP turns an object whose keys are exactly
+  `"0"…"n-1"` in ascending order (e.g. `{"0":1,"1":2}`) into a list and saves it. Any other keyed
+  object (keys out of order, a gap, `"00"`, `"a"`) is 422 on both sides. Go refuses every non-empty
+  object; it chose not to decode the key order. Cost: a hand-written client sending that exact
+  list-shaped object gets a 422 instead of a save. The page always sends arrays. (`{"ids":{"a":1}}`
+  is in the fixtures; `TestReorderListSave` pins the list-shaped object.)
 - **G5c-P5, a stored parent with leading zeros.** On an integer key Go matches a stored parent
   `"007"` (a string column) to row 7 (`source.NormalizeKey`); Laravel compares the stored text
   `"007"` with `"7"` and shows the row as an orphan root. The fixtures' parent column is an integer,
