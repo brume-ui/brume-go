@@ -59,9 +59,8 @@ const invalidGraph = "Invalid relation graph."
 
 // plannedRows plans fld's rows (RelationPlanner::prepareCollection), once per scope: a relation
 // container's with plannedChildren or plannedSelections, a JSON repeater's with plannedJSONRows,
-// as follows. The stored rows are read
-// from the record (a root repeater) or the stored row (a nested one) and hydrated; storage Go
-// cannot read is an error (a 500). The rows judged are the submitted ones when the repeater is
+// as follows. The stored rows are read from the record (a root repeater) or the stored row (a
+// nested one) and hydrated; storage Go cannot read is an error (a 500). The rows judged are the submitted ones when the repeater is
 // editable, in editable repeaters, taken and submitted; otherwise the stored ones, so a read-only
 // or inactive repeater never uses request identities. Each submitted row must be an object whose
 // _brume is exactly {key}, the key a string of 1 to 512 bytes not used by an earlier row. The
