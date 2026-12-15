@@ -885,6 +885,14 @@ func TestOrderSaved(t *testing.T) {
 		t.Errorf("log %v / %s", src.log, logs.String())
 	}
 
+	// Even one that wraps source.ErrNotFound (ruling R5): only a scope read or an Update maps
+	// that to the 409.
+	fail = fmt.Errorf("cache lookup: %w", source.ErrNotFound)
+	if status, _ := reorder(t, g, env, "POST", map[string]any{"ids": []any{4, 3, 2, 1}}); status != 500 || !strings.Contains(logs.String(), "cache lookup") {
+		t.Errorf("hook ErrNotFound: %d %s", status, logs.String())
+	}
+	wantSorts(t, src.orderSource, map[string]int64{"A": 1, "C": 2, "B": 3, "D": 4})
+
 	// A *page.ValidationError is its ErrorResponse.
 	fail = page.Invalid("sort", "順序被鎖定")
 	status, body = reorder(t, g, env, "POST", map[string]any{"id": 1, "after": 4})

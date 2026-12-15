@@ -69,9 +69,12 @@ func (g *Grid) serveReorder(ctx context.Context, env Env, w http.ResponseWriter,
 		answer, err = g.move(ctx, env.Locale, o, body)
 	}
 	var refusal *page.ValidationError
+	var hook *orderSavedError
 	switch {
 	case errors.As(err, &refusal):
 		refusal.Write(w)
+	case errors.As(err, &hook):
+		serverError(env, w, r, "grid reorder", hook.err)
 	case errors.Is(err, errReorderConflict), errors.Is(err, source.ErrNotFound):
 		WriteError(w, http.StatusConflict, i18n.T(env.Locale, "grid.reorder.conflict", nil), nil)
 	case err != nil:
@@ -464,13 +467,25 @@ func (g *Grid) moveInTree(ctx context.Context, locale string, o *orderingSpec, i
 	return map[string]any{"undo": undo}, nil
 }
 
-// saved hands the keys of the rows that changed to OrderSaved, when any did.
+// saved hands the keys of the rows that changed to OrderSaved, when any did. Its error comes
+// back as an *orderSavedError.
 func (g *Grid) saved(ctx context.Context, changed []string) error {
 	if len(changed) == 0 || g.orderSaved == nil {
 		return nil
 	}
-	return g.orderSaved(ctx, changed)
+	if err := g.orderSaved(ctx, changed); err != nil {
+		return &orderSavedError{err}
+	}
+	return nil
 }
+
+// orderSavedError is an OrderSaved error, kept apart so that only the scope reads and the
+// Updates map source.ErrNotFound to the 409: the hook's own errors are a *page.ValidationError's
+// answer or a logged 500 (ruling R5), whatever they wrap.
+type orderSavedError struct{ err error }
+
+func (e *orderSavedError) Error() string { return e.err.Error() }
+func (e *orderSavedError) Unwrap() error { return e.err }
 
 // sameOrderValue reports whether a stored order value equals value as PHP's is_numeric and
 // float comparison see it: "3.00", 3.0 and int64(3) are all 3; NULL and a bool never are.
