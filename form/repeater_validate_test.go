@@ -501,3 +501,30 @@ func declare(rec source.Record, build func(*Form)) *Form {
 	build(f)
 	return f
 }
+
+// A Row condition reads an Embeds field of its row, at the top level of rows and in a nested
+// row: the field it shows is judged and saved only while the embedded value matches.
+func TestRowConditionReadsEmbeds(t *testing.T) {
+	build := func() *Form {
+		f := New("x").ForRecord(source.Record{"id": int64(1), "items": `[{"_brume":{"key":"a"},"meta":{"kind":"x","z":1},"lines":[{"_brume":{"key":"l"},"spec":{"kind":"y"}}]}]`})
+		f.Repeater("items", "Items", func(r *Form) {
+			r.Embeds("meta", "Meta", func(m *Form) { m.Text("kind", "Kind") })
+			r.Text("note", "Note").Required().ShowWhen(Eq(Row("meta.kind"), "x"))
+			r.Repeater("lines", "Lines", func(l *Form) {
+				l.Embeds("spec", "Spec", func(s *Form) { s.Text("kind", "Kind") })
+				l.Text("memo", "Memo").Required().ShowWhen(Eq(Row("spec.kind"), "x"))
+			})
+		})
+		return f
+	}
+	_, verr := validateSave(t, build(), rowEnv(), `{"items":[{"_brume":{"key":"a"},"meta":{"kind":"x"},"lines":[{"_brume":{"key":"l"},"spec":{"kind":"y"}}]}]}`)
+	wantErrors(t, verr, map[string][]string{"items.0.note": {"Note 為必填。"}})
+	_, verr = validateSave(t, build(), rowEnv(), `{"items":[{"_brume":{"key":"a"},"meta":{"kind":"y"},"note":"n","lines":[{"_brume":{"key":"l"},"spec":{"kind":"x"}}]}]}`)
+	wantErrors(t, verr, map[string][]string{"items.0.lines.0.memo": {"Memo 為必填。"}})
+
+	// Shown fields are saved; a hidden one is not, the embedded objects keep their other keys.
+	out := fillSave(t, build(), rowEnv(), `{"items":[{"_brume":{"key":"a"},"meta":{"kind":"y"},"note":"dropped","lines":[{"_brume":{"key":"l"},"spec":{"kind":"x"},"memo":"m"}]}]}`)
+	if want := `[{"_brume":{"key":"a"},"meta":{"kind":"y","z":1},"lines":[{"_brume":{"key":"l"},"spec":{"kind":"x"},"memo":"m"}]}]`; out["items"] != want {
+		t.Errorf("items %v\nwant  %s", out["items"], want)
+	}
+}

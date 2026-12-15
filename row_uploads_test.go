@@ -32,7 +32,18 @@ const (
 // whether B's file still existed inside the transaction.
 func rowUploadEnv(t *testing.T, readOnly bool, inTx *[]bool) uploadEnv {
 	t.Helper()
-	e := newUploadEnv(t, admin, productAbilities, source.Record{"name": "P", "items": rowsK})
+	return rowUploadEnvWith(t, rowsK, inTx, func(items *form.Field) {
+		if readOnly {
+			items.ReadOnly()
+		}
+	})
+}
+
+// rowUploadEnvWith is rowUploadEnv over the stored rows items, more declaring more on the
+// repeater.
+func rowUploadEnvWith(t *testing.T, items string, inTx *[]bool, more func(items *form.Field)) uploadEnv {
+	t.Helper()
+	e := newUploadEnv(t, admin, productAbilities, source.Record{"name": "P", "items": items})
 	e.res.fields = func(f *form.Form) {
 		f.Text("name", "名稱")
 		items := f.Repeater("items", "明細", func(r *form.Form) {
@@ -40,9 +51,7 @@ func rowUploadEnv(t *testing.T, readOnly bool, inTx *[]bool) uploadEnv {
 			r.Image("photo", "照片")
 			r.Repeater("lines", "行", func(l *form.Form) { l.Image("pic", "圖") })
 		})
-		if readOnly {
-			items.ReadOnly()
-		}
+		more(items)
 		f.Saved(func(context.Context, source.Record) (*bpage.Feedback, error) {
 			if inTx != nil {
 				*inTx = append(*inTx, e.stored(rowB))
@@ -468,4 +477,97 @@ func TestRowEditorImages(t *testing.T) {
 	if errs := errorsOf(t, w); w.Code != 422 || !reflect.DeepEqual(errs, map[string]any{"rowContext": []any{"Invalid options context."}}) {
 		t.Errorf("no row: %d %v", w.Code, errs)
 	}
+}
+
+// TestRowUploadsMore covers the row file cases the final review listed: an inactive repeater, a
+// nested row removed from a kept row, a legacy row's token and a nested row's token.
+func TestRowUploadsMore(t *testing.T) {
+	keptB := map[string]any{"path": rowB}
+	keptC := map[string]any{"path": rowC}
+	put := func(t *testing.T, e uploadEnv, items []any) {
+		t.Helper()
+		if w := withTokenBody(e.a, "PUT", "/admin/products/1", saveBody(map[string]any{"name": "P", "items": items}), formHdr); w.Code != 200 {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+	}
+	storedRows := func(t *testing.T, e uploadEnv) []map[string]any {
+		t.Helper()
+		var rows []map[string]any
+		if err := json.Unmarshal([]byte(e.src.row(1)["items"].(string)), &rows); err != nil {
+			t.Fatalf("items %v", e.src.row(1)["items"])
+		}
+		return rows
+	}
+
+	t.Run("an inactive repeater keeps its rows and files", func(t *testing.T) {
+		e := rowUploadEnvWith(t, rowsK, nil, func(items *form.Field) {
+			items.ShowWhen(form.Eq(form.Root("name"), "show"))
+		})
+		put(t, e, []any{row("C", "sku", "c", "photo", keptC)})
+		if e.src.row(1)["items"] != rowsK || len(e.storedFiles(t)) != 3 {
+			t.Errorf("row %v files %v", e.src.row(1), e.storedFiles(t))
+		}
+	})
+
+	t.Run("a nested row removed from a kept row deletes only its file", func(t *testing.T) {
+		e := rowUploadEnv(t, false, nil)
+		put(t, e, []any{row("A", "sku", "a", "lines", []any{}), row("B", "sku", "b", "photo", keptB), row("C", "sku", "c", "photo", keptC)})
+		if got := e.storedFiles(t); !reflect.DeepEqual(sorted(got), sorted([]string{rowB, rowC})) {
+			t.Errorf("files %v", got)
+		}
+		if rows := storedRows(t, e); len(rows) != 3 || !reflect.DeepEqual(rows[0]["lines"], []any{}) || rows[0]["x"] != "ka" {
+			t.Errorf("rows %v", rows)
+		}
+	})
+
+	t.Run("a legacy row takes a token issued for its key", func(t *testing.T) {
+		e := rowUploadEnvWith(t, `[{"sku":"old","x":"kx"}]`, nil, func(*form.Field) {})
+		w := withToken(e.a, "GET", "/admin/products/1/edit", formHdr)
+		if w.Code != 200 {
+			t.Fatalf("edit: %d %s", w.Code, w.Body)
+		}
+		var body struct {
+			Page struct {
+				Values struct {
+					Items []map[string]any `json:"items"`
+				} `json:"values"`
+			} `json:"page"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Page.Values.Items) != 1 {
+			t.Fatalf("values %s", w.Body)
+		}
+		key := body.Page.Values.Items[0]["_brume"].(map[string]any)["key"].(string)
+		if !strings.HasPrefix(key, "legacy:") {
+			t.Fatalf("key %q", key)
+		}
+		tok := uploadRowPNG(t, e.a, "items.0.photo", rowCtx("items", key))
+		put(t, e, []any{row(key, "sku", "old", "photo", map[string]any{"token": tok})})
+		rows := storedRows(t, e)
+		photo, _ := rows[0]["photo"].(string)
+		if len(rows) != 1 || rows[0]["_brume"].(map[string]any)["key"] != key || rows[0]["x"] != "kx" || !e.stored(photo) {
+			t.Errorf("rows %v", rows)
+		}
+	})
+
+	t.Run("a nested row's token is saved in that row", func(t *testing.T) {
+		e := rowUploadEnv(t, false, nil)
+		tok := uploadRowPNG(t, e.a, "items.0.lines.0.pic", rowCtx("items", "A", "items.*.lines", "L"))
+		put(t, e, []any{
+			row("A", "sku", "a", "lines", []any{row("L", "pic", map[string]any{"token": tok})}),
+			row("B", "sku", "b", "photo", keptB), row("C", "sku", "c", "photo", keptC),
+		})
+		rows := storedRows(t, e)
+		lines, _ := rows[0]["lines"].([]any)
+		if len(lines) != 1 {
+			t.Fatalf("rows %v", rows)
+		}
+		line := lines[0].(map[string]any)
+		pic, _ := line["pic"].(string)
+		if line["_brume"].(map[string]any)["key"] != "L" || pic == rowA || !e.stored(pic) {
+			t.Errorf("line %v", line)
+		}
+		if got := e.storedFiles(t); !reflect.DeepEqual(sorted(got), sorted([]string{pic, rowB, rowC})) {
+			t.Errorf("files %v", got)
+		}
+	})
 }
