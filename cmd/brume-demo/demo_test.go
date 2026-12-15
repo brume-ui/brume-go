@@ -11,9 +11,12 @@ import (
 	"net/http/httptest"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
+	"github.com/brume-ui/brume-go/grid"
+	"github.com/brume-ui/brume-go/source"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -272,5 +275,102 @@ func TestSeededRowsAndRawFAQs(t *testing.T) {
 	}
 	if sizeChart.Valid || related.Valid || meta != `{"color":"teal"}` {
 		t.Errorf("showcase item 4: %v %v %q", sizeChart, related, meta)
+	}
+}
+
+// 商品's 下架 / 上架 row buttons: a published row offers only 下架, an unpublished one only 上架,
+// and posting the hidden one is refused with 403 and changes nothing.
+func TestDemoPublishRowActions(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if err := migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedCatalog(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+	res := productResource{db: db}
+	env := grid.Env{Locale: "zh_TW", BaseURL: "/admin/products"}
+	newGrid := func() *grid.Grid {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/admin/products", nil)
+		g := grid.New("商品").Source(res.Source(req))
+		if err := res.Grid(req, g); err != nil {
+			t.Fatal(err)
+		}
+		return g
+	}
+	published := func(id int) bool {
+		t.Helper()
+		var on bool
+		if err := db.QueryRowContext(ctx, `SELECT is_published FROM products WHERE id = ?`, id).Scan(&on); err != nil {
+			t.Fatal(err)
+		}
+		return on
+	}
+
+	// The seeded DEMO-001 is published, DEMO-004 is not.
+	pg, _, err := newGrid().Envelope(ctx, env, grid.State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(pg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list struct {
+		Rows []struct {
+			ID   any `json:"id"`
+			Meta struct {
+				Actions []string `json:"actions"`
+			} `json:"_meta"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal(b, &list); err != nil {
+		t.Fatal(err)
+	}
+	actions := map[string][]string{}
+	for _, row := range list.Rows {
+		actions[fmt.Sprint(row.ID)] = row.Meta.Actions
+	}
+	if a := actions["1"]; !slices.Contains(a, "unpublish_row") || slices.Contains(a, "publish_row") {
+		t.Errorf("published row 1 actions %v, want unpublish_row and not publish_row", a)
+	}
+	if a := actions["4"]; !slices.Contains(a, "publish_row") || slices.Contains(a, "unpublish_row") {
+		t.Errorf("unpublished row 4 actions %v, want publish_row and not unpublish_row", a)
+	}
+
+	post := func(key string, id int) int {
+		t.Helper()
+		body := fmt.Sprintf(`{"target":"row","ids":[%d]}`, id)
+		req := httptest.NewRequest(http.MethodPost, "/admin/products/_brume/actions/"+key, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		rec := httptest.NewRecorder()
+		newGrid().ServeEndpoint(ctx, env, rec, req, grid.EndpointAction, key)
+		return rec.Code
+	}
+	if code := post("publish_row", 1); code != http.StatusForbidden || !published(1) {
+		t.Errorf("publish_row on a published row: %d, published %v; want 403 and still published", code, published(1))
+	}
+	if code := post("unpublish_row", 4); code != http.StatusForbidden || published(4) {
+		t.Errorf("unpublish_row on an unpublished row: %d, published %v; want 403 and still unpublished", code, published(4))
+	}
+	if code := post("publish_row", 4); code != http.StatusOK || !published(4) {
+		t.Errorf("publish_row on an unpublished row: %d, published %v; want 200 and published", code, published(4))
+	}
+	if code := post("unpublish_row", 4); code != http.StatusOK || published(4) {
+		t.Errorf("unpublish_row on a published row: %d, published %v; want 200 and unpublished", code, published(4))
+	}
+
+	// is_published reads truthily, whatever type the driver hands back.
+	for v, want := range map[any]bool{int64(1): true, true: true, "1": true, int64(0): false, false: false, "0": false, nil: false} {
+		if got := isPublished(source.Record{"is_published": v}); got != want {
+			t.Errorf("isPublished(%#v) = %v, want %v", v, got, want)
+		}
 	}
 }

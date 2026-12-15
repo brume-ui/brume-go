@@ -102,9 +102,12 @@ func (a *Action) Icon(s string) *Action { a.icon = s; return a }
 // Danger shows the action in the danger tone.
 func (a *Action) Danger() *Action { a.danger = true; return a }
 
-// Confirm asks before running. "{count}" in the texts is left for the page, which fills in the
-// number of rows the action runs on. description "" shows none; confirmLabel "" is the action's
-// label.
+// Confirm asks before running. The texts may hold placeholders, which the page fills in:
+// "{count}" is the number of rows the action runs on; "{label}" is the row's label (its Primary
+// column's text, else the first column's, else "#<id>"), and "{row.<key>}" the text of its column
+// <key>, both only for a row action run on one row (elsewhere they stay as written). An unknown
+// <key> stays as written, and the texts are filled in one pass, so a row value holding "{count}"
+// shows as is. description "" shows none; confirmLabel "" is the action's label.
 func (a *Action) Confirm(title, description, confirmLabel string) *Action {
 	if confirmLabel == "" {
 		confirmLabel = a.label
@@ -151,8 +154,9 @@ func (a *Action) Visible(fn func(row source.Record) bool) *Action {
 // dotted name or remote options; anything else panics here), shown in a dialog titled title (""
 // for the action's label) with the submit button submitLabel ("" for the page's default). The
 // request's input is validated as a form save is (422 with the field names as keys), after
-// every other check and before the handler, which gets it as ActionCall.Input. Unique on one
-// of its fields looks in the grid's Source.
+// every other check and before the handler, which gets it as ActionCall.Input. A field's Default
+// is where the dialog starts, and is posted when the user leaves it alone (the server adds no
+// defaults of its own). Unique on one of its fields looks in the grid's Source.
 func (a *Action) Form(fields func(f *form.Form), title, submitLabel string) *Action {
 	if fields == nil {
 		panic(fmt.Sprintf("brume: Form of action %q needs a func", a.key))

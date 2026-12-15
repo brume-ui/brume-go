@@ -4,7 +4,7 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release, batch G3 (forms). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.46`).
+Status: pre-release, batch G3 (forms). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.47`).
 
 ## Install
 
@@ -306,7 +306,33 @@ Behaviour worth knowing:
 - **Action forms**: `g.RowAction(...).Form(fields, title, submitLabel)` asks for input in a dialog
   before the action runs. The input is validated as a form save is (a 422 names the fields), and
   the handler gets it as `ActionCall.Input`. Action forms are flat: no layout, uploads, dotted
-  names or remote options.
+  names or remote options. A field's `Default` is where the dialog starts, and it is posted when
+  the user leaves the field alone: `f.Switch("notify", "Notify the customer").Default(true)` opens
+  switched on and sends `"notify": true`. The server adds no defaults of its own to the input.
+- **Confirm texts take placeholders**, which the page fills in:
+  - `{count}` is the number of rows the action runs on, wherever the action is declared.
+  - `{label}` is the row's label: its `Primary` column's text (else the first column's), or
+    `#<id>`.
+  - `{row.<key>}` is the text of that row's column `<key>`, as the list shows it.
+
+  `{label}` and `{row.<key>}` are filled only for a row action run on one row; on a batch
+  action or a tool they stay as written. An unknown `<key>` also stays as written, so a typo
+  shows on the page. The texts are filled in one pass: a row value that itself contains
+  `{count}` is shown as is.
+- **Two buttons for one flag**: declare two row actions, `Exposed()`, with `Visible` on the same
+  flag, so each row shows the one that applies, each with its own confirm:
+
+  ```go
+  published := func(row source.Record) bool { return row["is_published"] == int64(1) }
+  g.RowAction("unpublish_row", "Unpublish").Icon("eye-off").Danger().Exposed().
+  	Visible(published).Confirm("Unpublish {label}?", "", "").Handle(publish(false))
+  g.RowAction("publish_row", "Publish").Icon("eye").Exposed().
+  	Visible(func(row source.Record) bool { return !published(row) }).
+  	Confirm("Publish {label}?", "", "").Handle(publish(true))
+  ```
+
+  A request that posts the hidden one anyway (`publish_row` on a published row) is refused with
+  403 and runs nothing.
 - **Handlers run in a transaction** when the grid's Source implements `source.Transactor`
   (`sqlsource` does): a returned error rolls back, a `*page.ValidationError` becomes a 422 with
   its own keys.

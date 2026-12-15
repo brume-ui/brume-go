@@ -199,12 +199,17 @@ test("order edit keyboard navigation, dirty confirmation, cancel action and quic
   const action = page.getByRole("dialog", { name: "取消訂單", exact: true });
   await expect(action).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "取消訂單", exact: true }).click();
+  // 通知顧客 opens on its default (switched on) and is posted untouched.
+  await expect(action.getByRole("switch", { name: "通知顧客", exact: true })).toBeChecked();
   await action.getByRole("button", { name: "取消訂單", exact: true }).click();
   await expect(action.getByRole("textbox", { name: "取消原因", exact: true })).toHaveAttribute("aria-invalid", "true");
   await action.getByRole("textbox", { name: "取消原因", exact: true }).fill("客戶要求取消");
   await action.getByRole("button", { name: "取消訂單", exact: true }).click();
   await expect(action).toHaveCount(0);
   await expect(row).toContainText("已取消");
+  await row.getByRole("link", { name: /^BR-/ }).click();
+  const edit = page.getByRole("dialog", { name: "編輯訂單", exact: true });
+  await expect(edit.getByRole("textbox", { name: "備註", exact: true })).toHaveValue("取消原因：客戶要求取消\n已通知顧客");
 });
 
 test("editing an order's status in its 編輯訂單 dialog saves and closes it", async ({ page }) => {

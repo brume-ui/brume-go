@@ -340,3 +340,20 @@ func TestActionHandlerRunsInTx(t *testing.T) {
 		t.Errorf("delete: %d, log %v", status, src.log)
 	}
 }
+
+// A field's Default is sent as its defaultValue: the page opens the action dialog with it and
+// posts it when the user leaves it alone.
+func TestActionFormDefault(t *testing.T) {
+	g := New("Orders").Source(actionRows())
+	g.RowAction("x", "X").Form(func(f *form.Form) { f.Text("mode", "M").Default("off") }, "", "").Handle(noop)
+	pg, _, err := g.Envelope(context.Background(), zhEnv, State{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract.Assert(t, map[string]any{"schemaVersion": "0.4.0", "page": pg}, "PageEnvelope")
+	row := decode(t, pg)["actions"].(map[string]any)["row"].([]any)
+	fields := row[0].(map[string]any)["form"].(map[string]any)["fields"].([]any)
+	if got := fields[0].(map[string]any)["defaultValue"]; got != "off" {
+		t.Errorf("defaultValue %#v, want \"off\"", got)
+	}
+}

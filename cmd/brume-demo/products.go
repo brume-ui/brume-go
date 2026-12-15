@@ -82,6 +82,12 @@ func (p productResource) Grid(r *http.Request, g *grid.Grid) error {
 	}
 	g.BatchAction("publish", "上架").Confirm("將 {count} 件商品上架？", "", "").Handle(publish(true))
 	g.BatchAction("unpublish", "下架").Confirm("將 {count} 件商品下架？", "", "").Handle(publish(false))
+	// One button per row: 下架 on a published product, 上架 on an unpublished one. Each confirm names the
+	// row ({label} is its 貨號); posting the hidden one is refused with 403.
+	g.RowAction("unpublish_row", "下架").Icon("eye-off").Danger().Exposed().Visible(isPublished).
+		Confirm("下架「{label}」？", "", "").Handle(publish(false))
+	g.RowAction("publish_row", "上架").Icon("eye").Exposed().Visible(func(row source.Record) bool { return !isPublished(row) }).
+		Confirm("上架「{label}」？", "", "").Handle(publish(true))
 	return nil
 }
 
@@ -208,4 +214,18 @@ func categoryFilterOptions(ctx context.Context, db *sql.DB) ([]grid.Option, erro
 		opts = append(opts, grid.Option{Value: fmt.Sprint(id), Label: name})
 	}
 	return opts, rows.Err()
+}
+
+// isPublished reads a product's is_published truthily: SQLite hands back 1, a driver may give
+// true or "1".
+func isPublished(row source.Record) bool {
+	switch v := row["is_published"].(type) {
+	case bool:
+		return v
+	case int64:
+		return v != 0
+	case string:
+		return v == "1"
+	}
+	return false
 }

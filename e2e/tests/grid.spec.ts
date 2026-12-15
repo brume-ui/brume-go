@@ -6,6 +6,7 @@ import { login } from "./support";
 // ones that change data come after the ones that read it. form.spec.ts adds orders beside them,
 // all newer than the seeded ones and with amounts of 800 or more, and edits only the rows it
 // created and the newest rows (a customer, a status); the tests here read older rows.
+// The 商品 tests at the end cover the 下架 / 上架 row buttons.
 test.describe.configure({ mode: "serial" });
 
 const toastWith = (page: Page, text: string | RegExp) => page.locator("[data-brume-toaster]").getByText(text);
@@ -160,6 +161,21 @@ test.describe("訂單", () => {
     expect((await download).suggestedFilename()).toMatch(/\.xlsx$/);
   });
 
+  test("退款 on a paid row asks with its order number", async ({ page }) => {
+    const row = rows(page)
+      .filter({ has: page.getByRole("button", { name: "標記出貨" }) })
+      .first();
+    const number = await numberOf(row);
+    expect(number).toMatch(/^BR-/);
+    await row.getByRole("button", { name: "退款" }).click();
+    // {row.number} in the confirm title is the row's 訂單編號 cell.
+    const confirm = page.getByRole("alertdialog", { name: `確定要退款訂單 ${number}？`, exact: true });
+    await expect(confirm).toContainText("訂單會改成已取消。");
+    await confirm.getByRole("button", { name: "取消", exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(row).toContainText("已付款");
+  });
+
   test("標記出貨 on a paid row toasts and the row becomes 已出貨", async ({ page }) => {
     const row = rows(page)
       .filter({ has: page.getByRole("button", { name: "標記出貨" }) })
@@ -203,5 +219,43 @@ test.describe("訂單", () => {
     await confirm.getByRole("button", { name: "刪除" }).click();
     await expect(toastWith(page, "已刪除 1 筆")).toBeVisible();
     await expect(rows(page).filter({ hasText: number })).toHaveCount(0);
+  });
+});
+
+// 商品 (cmd/brume-demo/products.go): one 下架 or 上架 button per row, by 上架 state. The test that
+// flips a row works on DEMO-021, off the first page catalog.spec.ts screenshots, and flips it back.
+test.describe("商品", () => {
+  const product = (page: Page, identifier: string) =>
+    rows(page).filter({ has: page.getByRole("cell", { name: identifier, exact: true }) });
+
+  test("a published product offers 下架 and an unpublished one 上架", async ({ page }) => {
+    await page.goto("/admin/products");
+    await expect(rows(page)).toHaveCount(20);
+    const published = product(page, "DEMO-001");
+    await expect(published.getByRole("button", { name: "下架", exact: true })).toBeVisible();
+    await expect(published.getByRole("button", { name: "上架", exact: true })).toHaveCount(0);
+    const unpublished = product(page, "DEMO-004");
+    await expect(unpublished.getByRole("button", { name: "上架", exact: true })).toBeVisible();
+    await expect(unpublished.getByRole("button", { name: "下架", exact: true })).toHaveCount(0);
+  });
+
+  test("下架 asks with the 貨號, flips the row to 上架, and 上架 flips it back", async ({ page }) => {
+    await page.goto("/admin/products?q=DEMO-021");
+    const row = product(page, "DEMO-021");
+    await expect(rows(page)).toHaveCount(1);
+
+    await row.getByRole("button", { name: "下架", exact: true }).click();
+    const unpublish = page.getByRole("alertdialog", { name: "下架「DEMO-021」？", exact: true });
+    await unpublish.getByRole("button", { name: "下架", exact: true }).click();
+    await expect(toastWith(page, "1 件商品已下架")).toBeVisible();
+    await expect(unpublish).toHaveCount(0);
+    await expect(row.getByRole("button", { name: "上架", exact: true })).toBeVisible();
+    await expect(row.getByRole("button", { name: "下架", exact: true })).toHaveCount(0);
+
+    await row.getByRole("button", { name: "上架", exact: true }).click();
+    const publish = page.getByRole("alertdialog", { name: "上架「DEMO-021」？", exact: true });
+    await publish.getByRole("button", { name: "上架", exact: true }).click();
+    await expect(toastWith(page, "1 件商品已上架")).toBeVisible();
+    await expect(row.getByRole("button", { name: "下架", exact: true })).toBeVisible();
   });
 });

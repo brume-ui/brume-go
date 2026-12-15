@@ -121,7 +121,7 @@ func (o orderResource) Grid(r *http.Request, g *grid.Grid) error {
 			s := row["status"]
 			return s == "paid" || s == "shipped" || s == "completed"
 		}).
-		Confirm("確定要退款？", "訂單會改成已取消。", "").
+		Confirm("確定要退款訂單 {row.number}？", "訂單會改成已取消。", "").
 		Handle(func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
 			for i, row := range c.Rows { // Rows[i] is the row of Keys[i]
 				if err := src.Update(ctx, c.Keys[i], source.Record{"status": "cancelled", "note": appendNote(row, "已退款"), "updated_at": now()}); err != nil {
@@ -130,14 +130,23 @@ func (o orderResource) Grid(r *http.Request, g *grid.Grid) error {
 			}
 			return grid.Toast("success", "已退款").Refresh(), nil
 		})
-	// 取消訂單 asks for a reason first; the handler gets it validated as c.Input.
+	// 取消訂單 asks for a reason first, and whether to notify the customer (on by default: the
+	// dialog opens with the switch on and posts it untouched); the handler gets them validated as c.Input.
 	g.RowAction("cancel", "取消訂單").
 		Visible(func(row source.Record) bool { return row["status"] == "pending" || row["status"] == "paid" }).
-		Form(func(f *form.Form) { f.Textarea("reason", "取消原因").Required().MaxLength(200) }, "取消訂單", "取消訂單").
+		Form(func(f *form.Form) {
+			f.Textarea("reason", "取消原因").Required().MaxLength(200)
+			f.Switch("notify", "通知顧客").Default(true)
+		}, "取消訂單", "取消訂單").
 		Handle(func(ctx context.Context, c *grid.ActionCall) (*grid.Feedback, error) {
 			reason, _ := c.Input["reason"].(string)
+			notify, _ := c.Input["notify"].(bool)
 			for i, row := range c.Rows {
-				if err := src.Update(ctx, c.Keys[i], source.Record{"status": "cancelled", "note": appendNote(row, "取消原因："+reason), "updated_at": now()}); err != nil {
+				note := appendNote(row, "取消原因："+reason)
+				if notify {
+					note += "\n已通知顧客"
+				}
+				if err := src.Update(ctx, c.Keys[i], source.Record{"status": "cancelled", "note": note, "updated_at": now()}); err != nil {
 					return nil, err
 				}
 			}
