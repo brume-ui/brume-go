@@ -35,7 +35,8 @@ var errReorderConflict = errors.New("brume: the rows to reorder have changed")
 // Query.Lock inside the Source's transaction (when it is a source.Transactor). A list save
 // renumbers the whole scope 1..N (N..1 with desc), a tree move the old and the new sibling
 // groups; only rows whose value changes are written, each with one Update of the order field (and
-// the parent field for the moved row). OrderSaved then runs in the same transaction.
+// the parent field for the moved row). OrderSaved then runs, in the same transaction when the
+// Source is a source.Transactor.
 func (g *Grid) serveReorder(ctx context.Context, env Env, w http.ResponseWriter, r *http.Request) {
 	post := r.Method == http.MethodPost
 	if post && !env.can("update") {
