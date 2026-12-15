@@ -171,6 +171,13 @@ func TestOrderingDeclarationPanics(t *testing.T) {
 	batch.BatchAction("x", "X").Handle(noop)
 	mustPanic(t, "BatchAction", treePrefix+"BatchAction()（樹狀列表不能多選）。請拿掉 BatchAction()；Deletable() 的刪除在樹狀列表只會出現在每個節點上。", build(batch))
 
+	fixed := tree()
+	fixed.Column("code", "Code").Fixed("right")
+	mustPanic(t, "Fixed", "brume: 列表「Tree」用了 TreeView()，樹狀列表不支援固定欄位（Fixed()）。請拿掉 Fixed()，或拿掉 TreeView()。", build(fixed))
+	fixedList := New("x").Source(bannerRows()).Orderable("sort", false)
+	fixedList.Column("title", "Title").Fixed("left")
+	envelopeWith(t, fixedList, testEnv, "")
+
 	mustPanic(t, "Orderable + DefaultSort", "brume: Orderable() 和 DefaultSort() 不能同時使用：可拖曳排序的列表依排序欄位的順序顯示。請拿掉 DefaultSort()。",
 		build(New("x").Source(newFake()).DefaultSort("name", false).Orderable("sort", false)))
 	editedOrder := New("x").Source(newFake()).Orderable("sort", false)

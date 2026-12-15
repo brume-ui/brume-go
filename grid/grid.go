@@ -159,6 +159,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	g.checkActions()
 	g.checkEditors()
 	ordering := g.ordering()
+	g.checkTreeLayout()
 	st = g.correct(st)
 
 	ep := endpoints(env.BaseURL, ordering != nil && env.can("update"))

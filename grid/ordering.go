@@ -149,6 +149,19 @@ func (g *Grid) checkTreeCompatible() {
 	}
 }
 
+// checkTreeLayout panics on a fixed column in a tree, as Laravel's columnLayout() (Grid.php:444):
+// a tree lays its first column out with indents and elbows. Go has no combined headers.
+func (g *Grid) checkTreeLayout() {
+	if g.tree == nil {
+		return
+	}
+	for _, c := range g.columns {
+		if c.fixed != "" {
+			panic("brume: 列表「" + g.title + "」用了 TreeView()，樹狀列表不支援固定欄位（Fixed()）。請拿掉 Fixed()，或拿掉 TreeView()。")
+		}
+	}
+}
+
 // checkOrderNotEdited panics on an inline editor of the order field, which would fight with the
 // order saves.
 func (g *Grid) checkOrderNotEdited() {
