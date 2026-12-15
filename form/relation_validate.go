@@ -57,7 +57,8 @@ func (vd *validation) submittedRows(fld *Field) (raw any, taken bool, err error)
 // "007" or another parent's child); no key and no id may repeat. A row breaking any of that is
 // left out and its path (lines.3) is the plan's shape error, the last one kept. A row with an id
 // is that child's row; one without is a new row. null is no rows (every child removed, as
-// Laravel's $raw ?? []); an object, even {}, is refused at the field.
+// Laravel's $raw ?? []); an object, even {}, is refused at the field (the array check answers
+// first, ruling T7-a).
 func (vd *validation) plannedChildren(fld *Field) (*rowsPlan, error) {
 	template := fld.path()
 	plan := &rowsPlan{byIndex: map[string]*plannedRow{}}
@@ -97,8 +98,8 @@ func (vd *validation) plannedChildren(fld *Field) (*rowsPlan, error) {
 	case []any:
 		items = x
 	default:
-		// An object, even {} (which brume-laravel's PHP decoding reads as []), is refused: only a
-		// list or null may remove children (fix round 1, as a picker refuses one).
+		// An object, even {}, is refused: only a list or null may remove children. The validator's
+		// array check (canonical) answers it first, as brume-laravel's does (ruling T7-a).
 		plan.shape = template
 	}
 	seenKeys, seenIDs := map[string]bool{}, map[string]bool{}
@@ -158,9 +159,10 @@ func (vd *validation) plannedChildren(fld *Field) (*rowsPlan, error) {
 // null; each selection an object whose id is a non-empty string no earlier selection has. A
 // value that is not a list refuses the field's path; a selection that is not an object (or is
 // empty) its index path, a Multiple(false) picker's too (owner.0, as RelationPlanner); a bad or
-// repeated id the selection's path (picks.1, or owner). Whether an id is canonical and in the
-// option source is checkEligibility's question. A selection whose id is a stored selection's is
-// that selection.
+// repeated id the selection's path (picks.1, or owner); a wrong shape is the validator's array
+// check first (canonical). Whether an id is canonical and a new selection in the option source is
+// checkNewSelections' question, whether a kept one still is checkEligibility's. A selection whose
+// id is a stored selection's is that selection.
 func (vd *validation) plannedSelections(fld *Field) (*rowsPlan, error) {
 	path := fld.path()
 	plan := &rowsPlan{byIndex: map[string]*plannedRow{}}

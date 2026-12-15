@@ -135,6 +135,10 @@ func (vd *validation) judge() (map[string]any, *errorList, error) {
 				}
 			}
 		}
+		// Then, before any rule, each new picker selection is looked up in its source.
+		if err := vd.checkNewSelections(); err != nil {
+			return nil, nil, err
+		}
 	}
 	var plain, items []ruleSet
 	for _, fld := range r.fields {
@@ -693,15 +697,15 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 	return okFirst && okSecond && !first.Before(second)
 }
 
-// afterChecks are the validator's after hooks, in order: a multi-value, keyValue, list or tree field
-// must have its shape ("array"), then a map without an error so far gets its point checks
+// afterChecks are the validator's after hooks, in order: a repeater, relation picker, multi-value,
+// keyValue, list or tree field must have its shape ("array", at the field's path), then a map without an error so far gets its point checks
 // (mapErrors), then a keyValue or list without an error so far gets its count,
 // key, value and item checks (structuralErrors), then each choice must be a declared option,
 // exactly ("in"), then no choice may be one an ExcludeSelectedIn field holds ("distinct").
 func (vd *validation) afterChecks() error {
 	locale := vd.env.Locale
 	for _, fld := range vd.form.fields {
-		if !vd.active[fld] || !slices.Contains([]string{"repeater", "multipleSelect", "checkbox", "tags", "keyValue", "list", "tree"}, fld.typ) {
+		if !vd.active[fld] || !slices.Contains([]string{"repeater", "relation", "multipleSelect", "checkbox", "tags", "keyValue", "list", "tree"}, fld.typ) {
 			continue
 		}
 		v, _ := lookup(vd.values, fld.path())
@@ -1094,9 +1098,11 @@ func canonical(fld *Field, v any) (bool, any) {
 	}
 	switch fld.typ {
 	case "repeater":
-		// A list of objects (an empty object is PHP's empty array).
+		// A list of objects. A JSON repeater takes an empty object as PHP's empty array; a HasMany
+		// repeater refuses any object, {} included, as brume-laravel does (JsonValues keeps the
+		// request's {} an object, which Conditions::canonical refuses; ruling T7-a).
 		if m, ok := v.(map[string]any); ok {
-			return len(m) == 0, v
+			return len(m) == 0 && fld.relation() != relRepeater, v
 		}
 		rows, ok := v.([]any)
 		if !ok {
@@ -1104,6 +1110,22 @@ func canonical(fld *Field, v any) (bool, any) {
 		}
 		for _, row := range rows {
 			if _, ok := row.(map[string]any); !ok {
+				return false, v
+			}
+		}
+		return true, v
+	case "relation":
+		// A list of selections, or with Multiple(false) one selection: each an object whose id is
+		// a non-empty string (Conditions::canonical; ruling T7-a).
+		if !fld.pickerMultiple() {
+			return isSelection(v), v
+		}
+		rows, ok := v.([]any)
+		if !ok {
+			return false, v
+		}
+		for _, row := range rows {
+			if !isSelection(row) {
 				return false, v
 			}
 		}
@@ -1156,6 +1178,17 @@ func canonical(fld *Field, v any) (bool, any) {
 		return ok, v
 	}
 	return true, v
+}
+
+// isSelection reports whether v is a relation selection's shape: an object with a non-empty
+// string id.
+func isSelection(v any) bool {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	id, ok := m["id"].(string)
+	return ok && id != ""
 }
 
 // isNumericValue is is_numeric with a finite value.

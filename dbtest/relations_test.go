@@ -184,8 +184,8 @@ func TestPivotReorderKeepsExtras(t *testing.T) {
 	})
 }
 
-// Review Focus 1: a foreign, deleted or non-canonical _brume.id, and a selection outside the
-// option source, are refused; nothing is written and the other parent's row is unchanged.
+// Review Focus 1: a foreign, deleted or non-canonical _brume.id, and a new selection outside the
+// option source, are refused (Invalid relation graph.); nothing is written and the other parent's row is unchanged.
 func TestRelationSaveRefusesForeignRows(t *testing.T) {
 	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
 		childTables(t, db, d)
@@ -213,9 +213,10 @@ func TestRelationSaveRefusesForeignRows(t *testing.T) {
 			"a non-canonical id": {map[string]any{"lines": []any{
 				map[string]any{"_brume": map[string]any{"key": "record:1", "id": "01"}, "name": "padded"},
 			}}, map[string]any{"lines.0": graph}},
+			// A new selection outside the source: RelationPlanner::owner's refusal (ruling T7-a).
 			"the bundle picking itself": {map[string]any{"components": []any{
 				map[string]any{"id": "1", "quantity": 1},
-			}}, map[string]any{"components": []any{"Selection is not currently eligible."}}},
+			}}, map[string]any{"components": graph}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				values := map[string]any{"name": "Renamed"}

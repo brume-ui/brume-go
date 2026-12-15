@@ -1567,12 +1567,25 @@ the picker; the search answer carries them as `columns`. Other remote fields ign
 Pivot or JSON picker with extras also sends `hydrateAuthority: true` and answers lookups with
 `authority`, so the page can fill the extras of a row it already has.
 
-**Eligibility.** Two checks run, in this order. First the shape: each id must be a JSON string
-equal to its canonical key (`"7"`, not `7` or `"007"`) and listed once; otherwise the save is
-`Invalid relation graph.` at the field. Then each well-formed id must be a row the option source
-lists for this form; otherwise it is `Selection is not currently eligible.` at the field. The
-first failure is the answer. Eligibility is checked without a lock. A BelongsTo whose stored column points at a row that no
-longer exists reads as `{id}`; submitting it fails eligibility, so the user has to clear it.
+**Shape and eligibility.** These checks follow brume-laravel's, in its order:
+
+1. Before any field rule, each picker whose selections are submitted (editable, active and
+   present) has every id checked to be its canonical key (`"7"`, not `"007"`), and every *new*
+   selection (one the record does not hold yet) looked up in the option source. A failure is
+   `Invalid relation graph.` at the field, and it is the whole answer.
+2. With the field rules, a value of the wrong shape (not a list of objects with a non-empty string
+   `id`, or with `Multiple(false)` not one such object or `null`: `7` as an id, a list for a
+   single picker, a bare string) is `<label> 必須是陣列。` at the field.
+3. After the rules, a selection listed twice is `Invalid relation graph.` at its path
+   (`picks.1`).
+4. Last, a selection the record already holds that the option source no longer lists is
+   `Selection is not currently eligible.` at the field.
+
+Eligibility is checked without a lock. A BelongsTo whose stored column points at a row that no
+longer exists reads as `{id}`; it counts as a selection the record holds, so submitting it is
+`Selection is not currently eligible.` and the user has to clear it. (Laravel reads such a
+dangling BelongsTo as `null`, so only a hand-made request resubmits it, and Laravel answers
+that with `Invalid relation graph.`.)
 
 A BelongsTo writes the selection's id as a string, so a `Saved` hook sees a string in the
 column, not the integer the database stores:
@@ -1605,8 +1618,8 @@ store: a stored row reads as `_brume: {key: "record:<id>", id: "<id>"}`, and the
 after Go has matched it against this record's stored rows: another record's row, a deleted row
 and `"007"` are `Invalid relation graph.` at `lines.<i>`, and nothing is written. On create, a
 row with an id is refused the same way. Row fields, `Min`, `Max`, `Distinct`, `Table` and row
-conditions work as in JSON repeaters (see above). An object submitted for the repeater, `{}`
-included, is `Invalid relation graph.`; Laravel treats `{}` as `[]`.
+conditions work as in JSON repeaters (see above). A value that is not a list of objects, `{}`
+included, is `<label> 必須是陣列。` at the field, as in Laravel, and every child is kept.
 
 `OrderColumn(column)` makes the rows sortable and writes each row's position, a 0-based list
 index, to `column` (on a Pivot picker, each selection's position). Without it the rows come back

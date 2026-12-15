@@ -489,7 +489,8 @@ func (f *Form) dependencyValue(ctx context.Context, env Env, name string, target
 // the answer. Remote tags and autocompletes are not checked.
 //
 // A relation picker in clean (of any kind: JSON, BelongsTo, Pivot or Direct; ruling G5b-R7) has
-// its selections' ids checked the same way, at the field's path, in submitted order. Its Extra
+// its selections' ids checked the same way, at the field's path, in submitted order. Its new
+// selections have already passed checkNewSelections, so only a kept selection can fail here. Its Extra
 // fields hold no remote field (checkRelationRowTypes), nor do relation repeater rows.
 func (vd *validation) checkEligibility(clean map[string]any) error {
 	for _, fld := range vd.form.fields {
@@ -565,30 +566,7 @@ func (vd *validation) eligible(fld *Field, v any) error {
 	if len(ids) == 0 {
 		return nil
 	}
-	oc := source.OptionContext{Record: vd.rec, Depends: map[string]any{}}
-	for _, d := range fld.dependsOn {
-		// The dependency's value in whichever scope holds it: the page's, or this row's.
-		var target *Field
-		var dv any
-		err := vd.top.walk(vd.concrete(d.path), func(scope *validation, f *Field) error {
-			var err error
-			target = f
-			dv, err = scope.value(f)
-			return err
-		})
-		if err != nil {
-			return err
-		}
-		if target == nil {
-			return fmt.Errorf("brume: dependency %q of %s names no field", d.name, path)
-		}
-		ok, canon := canonical(target, dv)
-		if !ok {
-			return page.Invalid(path, invalidGraph)
-		}
-		oc.Depends[d.name] = canon
-	}
-	set, err := fld.remote.Open(vd.ctx, oc)
+	set, err := vd.openSource(fld, path)
 	if err != nil {
 		return err
 	}
@@ -606,15 +584,9 @@ func (vd *validation) eligible(fld *Field, v any) error {
 		}
 		valid = append(valid, s)
 	}
-	found := map[string]bool{}
-	if len(valid) > 0 {
-		items, err := set.Lookup(vd.ctx, valid)
-		if err != nil {
-			return err
-		}
-		for _, it := range items {
-			found[it.Value] = true
-		}
+	found, err := lookupIDs(vd, set, valid)
+	if err != nil {
+		return err
 	}
 	for _, s := range valid {
 		if !found[s] {
@@ -623,6 +595,100 @@ func (vd *validation) eligible(fld *Field, v any) error {
 	}
 	if bad >= 0 {
 		return page.Invalid(path, invalidGraph)
+	}
+	return nil
+}
+
+// lookupIDs is which of ids the option set lists (one lookup; none for no ids).
+func lookupIDs(vd *validation, set *source.OptionSet, ids []string) (map[string]bool, error) {
+	found := map[string]bool{}
+	if len(ids) == 0 {
+		return found, nil
+	}
+	items, err := set.Lookup(vd.ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		found[it.Value] = true
+	}
+	return found, nil
+}
+
+// openSource opens fld's option source for the record and its dependencies' values (the
+// submitted ones, or the stored ones for a field not taken; a Row path read in the same row). A
+// dependency value of the wrong shape is a 422 "Invalid relation graph." at path.
+func (vd *validation) openSource(fld *Field, path string) (*source.OptionSet, error) {
+	oc := source.OptionContext{Record: vd.rec, Depends: map[string]any{}}
+	for _, d := range fld.dependsOn {
+		// The dependency's value in whichever scope holds it: the page's, or this row's.
+		var target *Field
+		var dv any
+		err := vd.top.walk(vd.concrete(d.path), func(scope *validation, f *Field) error {
+			var err error
+			target = f
+			dv, err = scope.value(f)
+			return err
+		})
+		if err != nil {
+			return nil, err
+		}
+		if target == nil {
+			return nil, fmt.Errorf("brume: dependency %q of %s names no field", d.name, path)
+		}
+		ok, canon := canonical(target, dv)
+		if !ok {
+			return nil, page.Invalid(path, invalidGraph)
+		}
+		oc.Depends[d.name] = canon
+	}
+	return fld.remote.Open(vd.ctx, oc)
+}
+
+// checkNewSelections is RelationPlanner::owner for the root's relation pickers, which runs while
+// the planner first evaluates the form, before any rule: in declaration order, each picker whose
+// selections are the submitted ones (editable, active and submitted) has each selection's id
+// checked to be canonical, and each new selection (one the record does not hold) to be in the
+// option source. Either failure is a 422 "Invalid relation graph." at the picker's path; the first
+// is the answer. A selection the record holds that has left the source is
+// checkEligibility's "Selection is not currently eligible.", after the rules (ruling T7-a).
+func (vd *validation) checkNewSelections() error {
+	for _, fld := range vd.form.fields {
+		if fld.typ != "relation" {
+			continue
+		}
+		plan, err := vd.plannedRows(fld)
+		if err != nil {
+			return err
+		}
+		if !plan.taken || len(plan.rows) == 0 {
+			continue
+		}
+		path := fld.path()
+		set, err := vd.openSource(fld, path)
+		if err != nil {
+			return err
+		}
+		k := set.Key()
+		var fresh []string
+		for _, r := range plan.rows {
+			canon, ok := source.NormalizeKey(k, r.id)
+			if !ok || canon != r.id {
+				return page.Invalid(path, invalidGraph)
+			}
+			if !r.exists {
+				fresh = append(fresh, r.id)
+			}
+		}
+		found, err := lookupIDs(vd, set, fresh)
+		if err != nil {
+			return err
+		}
+		for _, id := range fresh {
+			if !found[id] {
+				return page.Invalid(path, invalidGraph)
+			}
+		}
 	}
 	return nil
 }

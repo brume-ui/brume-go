@@ -92,7 +92,8 @@ func planJSON(t *testing.T, f *Form) string {
 	return string(b)
 }
 
-// Review Focus 1: a foreign or stale id never names another parent's row.
+// Review Focus 1: a foreign or stale id never names another parent's row. A new selection outside
+// the option source is "Invalid relation graph." at the field (RelationPlanner::owner, ruling T7-a).
 func TestRelationForeignIDs(t *testing.T) {
 	order := source.Record{"id": int64(5)}
 	env := Env{Locale: zh, RecordKey: "5"}
@@ -114,7 +115,8 @@ func TestRelationForeignIDs(t *testing.T) {
 			"unknown identity key":   {`{"lines":[{"_brume":{"key":"a","parent":"6"},"sku":"A"}]}`, map[string][]string{"lines.0": graph}},
 			"no identity":            {`{"lines":[{"sku":"A"}]}`, map[string][]string{"lines.0": graph}},
 			"not a list":             {`{"lines":{"_brume":{"key":"a"}}}`, map[string][]string{"lines": {"明細 必須是清單。", "明細 必須是陣列。"}}},
-			"an empty object":        {`{"lines":{}}`, map[string][]string{"lines": graph}},
+			// Laravel keeps the request's {} an object, which the array check refuses (ruling T7-a).
+			"an empty object": {`{"lines":{}}`, map[string][]string{"lines": {"明細 必須是陣列。"}}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				store := orderLines()
@@ -179,7 +181,7 @@ func TestRelationForeignIDs(t *testing.T) {
 				f := New("商品").ForRecord(source.Record{"id": int64(12)})
 				build(f)
 				_, verr := validateSave(t, f, Env{Locale: zh, RecordKey: "12"}, `{"components":[{"id":"2"},{"id":"12"}]}`)
-				wantErrors(t, verr, map[string][]string{"components": {"Selection is not currently eligible."}})
+				wantErrors(t, verr, map[string][]string{"components": graph})
 				if got := planJSON(t, f); got != "null" {
 					t.Errorf("a refused save left a plan: %s", got)
 				}
@@ -189,8 +191,23 @@ func TestRelationForeignIDs(t *testing.T) {
 			f := New("商品").ForRecord(source.Record{"id": int64(12), "owner_id": int64(3)})
 			f.RelationPicker("owner", "Owner", products()).Multiple(false).BelongsTo("owner_id")
 			_, verr := validateSave(t, f, Env{Locale: zh, RecordKey: "12"}, `{"owner":{"id":"12"}}`)
-			wantErrors(t, verr, map[string][]string{"owner": {"Selection is not currently eligible."}})
+			wantErrors(t, verr, map[string][]string{"owner": graph})
 		})
+	})
+
+	// A selection the record already holds that has since left the source is checked after the
+	// rules, as RelationPlanner::eligible: "Selection is not currently eligible." (ruling T7-a).
+	t.Run("a kept selection outside the option source", func(t *testing.T) {
+		notEligible := []string{"Selection is not currently eligible."}
+		f := New("商品").ForRecord(source.Record{"id": int64(12), "owner_id": int64(9), "picks": `[{"id":"9"}]`})
+		f.RelationPicker("owner", "Owner", products()).Multiple(false).BelongsTo("owner_id")
+		_, verr := validateSave(t, f, Env{Locale: zh, RecordKey: "12"}, `{"owner":{"id":"9"}}`)
+		wantErrors(t, verr, map[string][]string{"owner": notEligible})
+
+		f = New("商品").ForRecord(source.Record{"id": int64(12), "picks": `[{"id":"9"}]`})
+		f.RelationPicker("picks", "Picks", products())
+		_, verr = validateSave(t, f, Env{Locale: zh, RecordKey: "12"}, `{"picks":[{"id":"2"},{"id":"9"}]}`)
+		wantErrors(t, verr, map[string][]string{"picks": notEligible})
 	})
 }
 
@@ -262,8 +279,11 @@ func TestRelationContainerPresence(t *testing.T) {
 	})
 }
 
+// A value of the wrong shape is the validator's array failure at the field (ruling T7-a, as
+// Conditions::canonical); a well-shaped value whose identities are bad is the planner's refusal.
 func TestPickerSelectionShapes(t *testing.T) {
 	graph := []string{"Invalid relation graph."}
+	picksArray, ownerArray := []string{"Picks 必須是陣列。"}, []string{"Owner 必須是陣列。"}
 	build := func() *Form {
 		f := New("x")
 		f.RelationPicker("picks", "Picks", products())
@@ -271,21 +291,22 @@ func TestPickerSelectionShapes(t *testing.T) {
 		return f
 	}
 	for raw, want := range map[string]map[string][]string{
-		`{"picks":[{"id":7}]}`:                           {"picks.0": graph},
-		`{"picks":[{"id":"007"}]}`:                       {"picks": graph},
-		`{"picks":[{"id":""}]}`:                          {"picks.0": graph},
-		`{"picks":[{"quantity":1}]}`:                     {"picks.0": graph},
-		`{"picks":[{"id":"2"},{"id":"2"}]}`:              {"picks.1": graph},
-		`{"picks":[{"id":"2"},{"id":"02"}]}`:             {"picks": graph},
-		`{"picks":{"id":"2"}}`:                           {"picks": graph},
-		`{"picks":"2"}`:                                  {"picks": graph},
-		`{"picks":["2"]}`:                                {"picks.0": graph},
-		`{"picks":[[]]}`:                                 {"picks.0": graph},
-		`{"owner":[{"id":"2"}]}`:                         {"owner.0": graph},
-		`{"owner":"2"}`:                                  {"owner.0": graph},
-		`{"owner":{"id":2}}`:                             {"owner": graph},
-		`{"owner":{"id":"9"}}`:                           {"owner": {"Selection is not currently eligible."}},
-		`{"picks":[{"id":"9"},{"id":"x"}]}`:              {"picks": {"Selection is not currently eligible."}},
+		`{"picks":[{"id":7}]}`:               {"picks": picksArray},
+		`{"picks":[{"id":"007"}]}`:           {"picks": graph},
+		`{"picks":[{"id":""}]}`:              {"picks": picksArray},
+		`{"picks":[{"quantity":1}]}`:         {"picks": picksArray},
+		`{"picks":[{"id":"2"},{"id":"2"}]}`:  {"picks.1": graph},
+		`{"picks":[{"id":"2"},{"id":"02"}]}`: {"picks": graph},
+		`{"picks":{"id":"2"}}`:               {"picks": picksArray},
+		`{"picks":"2"}`:                      {"picks": picksArray},
+		`{"picks":["2"]}`:                    {"picks": picksArray},
+		`{"picks":[[]]}`:                     {"picks": picksArray},
+		`{"owner":[{"id":"2"}]}`:             {"owner": ownerArray},
+		`{"owner":"2"}`:                      {"owner": ownerArray},
+		`{"owner":{"id":2}}`:                 {"owner": ownerArray},
+		// A new selection outside the source is refused while the planner evaluates (owner()).
+		`{"owner":{"id":"9"}}`:                           {"owner": graph},
+		`{"picks":[{"id":"9"},{"id":"x"}]}`:              {"picks": graph},
 		`{"picks":[{"id":"2"},{"id":"3"}],"owner":null}`: nil,
 	} {
 		t.Run(raw, func(t *testing.T) {
@@ -357,7 +378,7 @@ func TestPickerExtrasErrors(t *testing.T) {
 		_, verr := validateSave(t, f, Env{Locale: zh, RecordKey: "1"}, `{"meta":{"picks":[{"id":"3"}]}}`)
 		wantErrors(t, verr, map[string][]string{"meta.picks.0.note": {"備註 為必填。"}})
 		_, verr = validateSave(t, f, Env{Locale: zh, RecordKey: "1"}, `{"meta":{"picks":[{"id":"12","note":"x"}]}}`)
-		wantErrors(t, verr, map[string][]string{"meta.picks": {"Selection is not currently eligible."}})
+		wantErrors(t, verr, map[string][]string{"meta.picks": {"Invalid relation graph."}})
 		clean, verr := validateSave(t, f, Env{Locale: zh, RecordKey: "1"}, `{"meta":{"color":"blue","picks":[{"id":"4","note":"n"},{"id":"3","note":"o"}]}}`)
 		wantErrors(t, verr, nil)
 		meta := clean["meta"].(map[string]any)
