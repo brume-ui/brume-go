@@ -103,11 +103,13 @@ func (a *Action) Icon(s string) *Action { a.icon = s; return a }
 func (a *Action) Danger() *Action { a.danger = true; return a }
 
 // Confirm asks before running. The texts may hold placeholders, which the page fills in:
-// "{count}" is the number of rows the action runs on; "{label}" is the row's label (its Primary
-// column's text, else the first column's, else "#<id>"), and "{row.<key>}" the text of its column
-// <key>, both only for a row action run on one row (elsewhere they stay as written). An unknown
-// <key> stays as written, and the texts are filled in one pass, so a row value holding "{count}"
-// shows as is. description "" shows none; confirmLabel "" is the action's label.
+// "{count}" is the number of rows the action runs on; "{label}" is the row's label (the plain text
+// of its Primary column, else the first column, else "#<id>"), and "{row.<key>}" the row's <key>
+// value as plain text, both only for a row action run on one row (elsewhere they stay as written).
+// The value is what the server sent: a Display result is used, but the page's own displays (Label
+// and badge mappings, number, currency and date formats) are not applied, so a Label column
+// "status" showing 已付款 gives "paid". An unknown <key> stays as written, and the texts are filled in one pass, so a
+// row value holding "{count}" shows as is. description "" shows none; confirmLabel "" is the action's label.
 func (a *Action) Confirm(title, description, confirmLabel string) *Action {
 	if confirmLabel == "" {
 		confirmLabel = a.label

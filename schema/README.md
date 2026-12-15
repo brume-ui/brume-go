@@ -9,7 +9,7 @@ Registry integrity:
 Schema SHA-256: `b20c85b36f68aee28b136c5058b57500ee147db51124dbc436212ee10e662e5e`.
 
 This is schema `0.4.0` (`brume.SchemaVersion`), published from UI commit
-`c4259130f1f2213ed7a442498a9cb4c6fd1191cb` by the `v0.1.0-alpha.47` release.
+`c4259130f1f2213ed7a442498a9cb4c6fd1191cb` by the `v0.1.0-alpha.47` release. It is the same UI commit that brume-laravel's `.ci/ui-integration.json` pins (Go has no such file; the commit is recorded here).
 Since alpha.14 it has gained, among others, the `richText` form field (`height`, `contentCss`, `images { accept, maxSize }`; value
 `string | null`), which is not a plain field: it is rejected in Action forms, quick-create
 forms and upload `extra` fields. Alpha.26 adds the plain `color` and `tel` form fields and the

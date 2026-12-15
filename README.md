@@ -311,9 +311,12 @@ Behaviour worth knowing:
   switched on and sends `"notify": true`. The server adds no defaults of its own to the input.
 - **Confirm texts take placeholders**, which the page fills in:
   - `{count}` is the number of rows the action runs on, wherever the action is declared.
-  - `{label}` is the row's label: its `Primary` column's text (else the first column's), or
-    `#<id>`.
-  - `{row.<key>}` is the text of that row's column `<key>`, as the list shows it.
+  - `{label}` is the row's label: the plain text of its `Primary` column (else the first column),
+    or `#<id>`.
+  - `{row.<key>}` is that row's `<key>` value as plain text, the value the server sent: a
+    server-side `Display` result is what is sent, but the page's own displays (`Label` and badge
+    mappings, number, currency and date formats) are not applied. A `Label` column `status`
+    shows 已付款, yet `{row.status}` gives `paid`; `{label}` is plain text in the same way.
 
   `{label}` and `{row.<key>}` are filled only for a row action run on one row; on a batch
   action or a tool they stay as written. An unknown `<key>` also stays as written, so a typo
@@ -323,7 +326,21 @@ Behaviour worth knowing:
   flag, so each row shows the one that applies, each with its own confirm:
 
   ```go
-  published := func(row source.Record) bool { return row["is_published"] == int64(1) }
+  // The driver decides the type of a stored flag (int64, bool, []byte, string), so compare
+  // loosely; the demo's isPublished does the same.
+  published := func(row source.Record) bool {
+  	switch v := row["is_published"].(type) {
+  	case bool:
+  		return v
+  	case int64:
+  		return v != 0
+  	case string:
+  		return v == "1" || v == "t" || v == "true"
+  	case []byte:
+  		return string(v) == "1"
+  	}
+  	return false
+  }
   g.RowAction("unpublish_row", "Unpublish").Icon("eye-off").Danger().Exposed().
   	Visible(published).Confirm("Unpublish {label}?", "", "").Handle(publish(false))
   g.RowAction("publish_row", "Publish").Icon("eye").Exposed().
