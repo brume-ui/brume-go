@@ -181,7 +181,7 @@ func scalarString(v any) string {
 // treeRows is the tree of every Source row, read in one query in sibling order (the order field
 // NULLs last, then the key), with no search, filter, paging or count. An unlocked read is cached
 // on the grid for the request, as Laravel's builtTree; lock reads with Query.Lock (inside the
-// reorder transaction) and is never cached. A row whose key cannot be a row id is an error.
+// reorder transaction, locking before it reads the order: see scopeRows) and is never cached. A row whose key cannot be a row id is an error.
 func (g *Grid) treeRows(ctx context.Context, lock bool) (*hierarchy, error) {
 	if g.tree == nil {
 		return nil, fmt.Errorf("brume: the grid has no TreeView")
@@ -189,18 +189,16 @@ func (g *Grid) treeRows(ctx context.Context, lock bool) (*hierarchy, error) {
 	if !lock && g.builtTree != nil {
 		return g.builtTree, nil
 	}
-	key := g.src.Key()
-	q := source.Query{Sort: g.orderingSort(), NoCount: true, Lock: lock}
-	res, err := g.src.Query(ctx, q)
+	rows, err := g.scopeRows(ctx, lock)
 	if err != nil {
 		return nil, err
 	}
-	for _, r := range res.Rows {
+	for _, r := range rows {
 		if _, err := g.rowID(r); err != nil {
 			return nil, err
 		}
 	}
-	h := newHierarchy(res.Rows, key, g.tree.parent, g.orderDecl.column, g.tree.opts.Root)
+	h := newHierarchy(rows, g.src.Key(), g.tree.parent, g.orderDecl.column, g.tree.opts.Root)
 	if !lock {
 		g.builtTree = h
 	}

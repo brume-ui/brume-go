@@ -161,3 +161,122 @@ func TestReorderTreeOnDatabase(t *testing.T) {
 		}
 	})
 }
+
+// A reorder that waited on another's lock renumbers the order that one committed, not the order
+// it would have read before it waited: PostgreSQL sorts a SELECT ... FOR UPDATE before it takes
+// the locks, so grid locks the scope first and reads its order afterwards. The first move (D to
+// the top) is held open in OrderSaved while the second (C before B) waits on its locks.
+func TestReorderWaitsForCommittedOrder(t *testing.T) {
+	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
+		if d == sqlsource.SQLite {
+			t.Skip("SQLite has no row locks")
+		}
+		for _, tree := range []bool{false, true} {
+			t.Run(map[bool]string{false: "list", true: "tree"}[tree], func(t *testing.T) {
+				exec(t, db, d, "DROP TABLE IF EXISTS banners")
+				exec(t, db, d, "CREATE TABLE banners (id "+autoPK(d)+", parent_id BIGINT NULL, position INTEGER NULL, name VARCHAR(50))")
+				for i, n := range []string{"A", "B", "C", "D"} {
+					exec(t, db, d, "INSERT INTO banners (id, parent_id, position, name) VALUES (?, 0, ?, ?)", i+1, i+1, n)
+				}
+				held, release := make(chan struct{}), make(chan struct{})
+				var once sync.Once
+				releaseOnce := func() { once.Do(func() { close(release) }) }
+				defer releaseOnce()
+				newGrid := func(hold bool) *grid.Grid {
+					g := grid.New("Banners").Source(sqlsource.New(db, d, "banners"))
+					g.Column("name", "Name").Primary()
+					if tree {
+						g.TreeView("parent_id", "position", grid.TreeOptions{Root: 0})
+					} else {
+						g.Orderable("position", false)
+					}
+					if hold {
+						g.OrderSaved(func(context.Context, []string) error {
+							close(held)
+							<-release
+							return nil
+						})
+					}
+					return g
+				}
+				post := func(g *grid.Grid, body string) string {
+					if tree {
+						body = strings.Replace(body, "{", `{"parent":null,`, 1)
+					}
+					w := httptest.NewRecorder()
+					r := httptest.NewRequest("POST", "/admin/banners/_brume/reorder", strings.NewReader(body))
+					g.ServeEndpoint(context.Background(), grid.Env{Locale: "en", BaseURL: "/admin/banners"}, w, r, grid.EndpointReorder, "")
+					return fmt.Sprintf("%d %s", w.Code, strings.TrimSpace(w.Body.String()))
+				}
+
+				first := make(chan string, 1)
+				go func() { first <- post(newGrid(true), `{"id":4,"before":1}`) }()
+				select {
+				case <-held:
+				case got := <-first:
+					t.Fatalf("first move ended early: %s", got)
+				case <-time.After(10 * time.Second):
+					t.Fatal("first move never reached OrderSaved")
+				}
+				second := make(chan string, 1)
+				go func() { second <- post(newGrid(false), `{"id":3,"before":2}`) }()
+				waitForLockWait(t, db, d, second)
+				releaseOnce()
+				for name, ch := range map[string]chan string{"first": first, "second": second} {
+					select {
+					case got := <-ch:
+						if !strings.HasPrefix(got, "200 ") {
+							t.Errorf("%s move: %s", name, got)
+						}
+					case <-time.After(10 * time.Second):
+						t.Fatalf("%s move never answered", name)
+					}
+				}
+
+				rows, err := db.Query("SELECT name FROM banners ORDER BY position, id")
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer rows.Close()
+				var got []string
+				for rows.Next() {
+					var name string
+					if err := rows.Scan(&name); err != nil {
+						t.Fatal(err)
+					}
+					got = append(got, name)
+				}
+				if want := []string{"D", "A", "C", "B"}; !reflect.DeepEqual(got, want) {
+					t.Errorf("order %v, want %v (the second move undid the first)", got, want)
+				}
+			})
+		}
+	})
+}
+
+// waitForLockWait returns once some session of db waits on a row lock, or fails t after ten
+// seconds; it fails at once if answered (the waiting request) answers first.
+func waitForLockWait(t *testing.T, db *sql.DB, d sqlsource.Dialect, answered chan string) {
+	t.Helper()
+	q := "SELECT COUNT(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+	if d == sqlsource.MySQL {
+		q = "SELECT COUNT(*) FROM performance_schema.data_lock_waits"
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		select {
+		case got := <-answered:
+			t.Fatalf("the second move did not wait for the first: %s", got)
+		default:
+		}
+		var n int
+		if err := db.QueryRow(q).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n > 0 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("the second move never waited on a lock")
+}

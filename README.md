@@ -1788,6 +1788,9 @@ g.Column("title", "Title").Primary()
   `<col> IS NULL, <col> <dir>` and, inside `InTx` on PostgreSQL or MySQL, `FOR UPDATE`; it
   ignores `Lock` outside a transaction and on SQLite. A host `DataSource` that ignores these
   fields still works, but its NULL order values may sort first and its reads are not locked.
+  On a `Transactor` a reorder reads its scope twice: a locking read in key order, then the
+  ordered read, so a reorder that waited on another's locks sees the committed order
+  (PostgreSQL sorts a `FOR UPDATE` read before it locks).
 - G5c-R4: writes are one `DataSource.Update` per changed row, only the order column (and the
   parent column for the moved row), with no model events. `sqlsource` does not stamp
   `updated_at`; a host source that does differs from Laravel's `toBase()->update()`. Without a

@@ -598,6 +598,31 @@ func wantLayout(t *testing.T, what string, s *orderSource, want map[string]strin
 	}
 }
 
+// Inside a transaction the scope is locked (in key order) before it is read in order: PostgreSQL
+// sorts a locking read before it locks, so a reorder that waited would renumber the old order
+// (dbtest's TestReorderWaitsForCommittedOrder). Without a Transactor there is one read.
+func TestReorderLocksBeforeReadingOrder(t *testing.T) {
+	ordered := source.Query{Sort: []source.Order{{Field: "sort", NullsLast: true}, {Field: "id"}}, NoCount: true, Lock: true}
+	tx := txOrderSource{sortRows(int64(1), int64(2), int64(3))}
+	if status, body := move(t, listGrid(tx, false), map[string]any{"id": 3, "before": 1}); status != 200 {
+		t.Fatalf("%d %v", status, body)
+	}
+	if want := []source.Query{{Sort: []source.Order{{Field: "id"}}, NoCount: true, Lock: true}, ordered}; !reflect.DeepEqual(tx.queries, want) {
+		t.Errorf("transactor queries %+v", tx.queries)
+	}
+	if want := []string{"begin", "query lock=true tx=true", "query lock=true tx=true"}; !reflect.DeepEqual(tx.log[:3], want) {
+		t.Errorf("log %v", tx.log)
+	}
+
+	plain := sortRows(int64(1), int64(2), int64(3))
+	if status, body := move(t, listGrid(plain, false), map[string]any{"id": 3, "before": 1}); status != 200 {
+		t.Fatalf("%d %v", status, body)
+	}
+	if !reflect.DeepEqual(plain.queries, []source.Query{ordered}) {
+		t.Errorf("plain queries %+v", plain.queries)
+	}
+}
+
 func TestReorderTreeMove(t *testing.T) {
 	// Within siblings: only that group is renumbered, no parent written.
 	g := treeOf(nil, TreeOptions{})
@@ -611,10 +636,13 @@ func TestReorderTreeMove(t *testing.T) {
 	if !reflect.DeepEqual(src.updates, []update{{"3", source.Record{"position": int64(1)}}, {"2", source.Record{"position": int64(2)}}}) {
 		t.Errorf("siblings updates %v", src.updates)
 	}
-	if want := (source.Query{Sort: []source.Order{{Field: "position", NullsLast: true}, {Field: "id"}}, NoCount: true, Lock: true}); !reflect.DeepEqual(src.queries, []source.Query{want}) {
+	if want := []source.Query{
+		{Sort: []source.Order{{Field: "id"}}, NoCount: true, Lock: true},
+		{Sort: []source.Order{{Field: "position", NullsLast: true}, {Field: "id"}}, NoCount: true, Lock: true},
+	}; !reflect.DeepEqual(src.queries, want) {
 		t.Errorf("tree scope %+v", src.queries)
 	}
-	if want := []string{"begin", "query lock=true tx=true", "update 3 tx=true", "update 2 tx=true", "commit"}; !reflect.DeepEqual(src.log, want) {
+	if want := []string{"begin", "query lock=true tx=true", "query lock=true tx=true", "update 3 tx=true", "update 2 tx=true", "commit"}; !reflect.DeepEqual(src.log, want) {
 		t.Errorf("log %v", src.log)
 	}
 	move(t, g, body["undo"].(map[string]any))

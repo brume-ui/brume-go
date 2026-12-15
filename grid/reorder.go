@@ -301,13 +301,13 @@ type listScope struct {
 }
 
 func (g *Grid) listScope(ctx context.Context) (*listScope, error) {
-	res, err := g.src.Query(ctx, source.Query{Sort: g.orderingSort(), NoCount: true, Lock: true})
+	rows, err := g.scopeRows(ctx, true)
 	if err != nil {
 		return nil, err
 	}
 	k := g.src.Key()
 	cur := &listScope{rows: map[string]source.Record{}, ids: map[string]any{}}
-	for _, row := range res.Rows {
+	for _, row := range rows {
 		id, err := g.rowID(row)
 		if err != nil {
 			return nil, err
@@ -321,6 +321,28 @@ func (g *Grid) listScope(ctx context.Context) (*listScope, error) {
 		cur.ids[norm] = id
 	}
 	return cur, nil
+}
+
+// scopeRows reads every row of the Source in the ordering's order (the order field NULLs last,
+// then the key), with no search, filter, paging or count. With lock the rows are read with
+// Query.Lock; when the Source is a source.Transactor they are locked first, by a locking read in
+// key order, and only then read in order. PostgreSQL sorts a SELECT ... FOR UPDATE before it takes
+// the locks, so a reorder that waited on another's locks would otherwise get the committed values
+// back in the old order and renumber them, undoing the other reorder. The second read sees the
+// committed rows: on PostgreSQL each statement takes a new snapshot, and a MySQL locking read
+// reads the latest rows. The cost is one more read of the whole scope per reorder.
+func (g *Grid) scopeRows(ctx context.Context, lock bool) ([]source.Record, error) {
+	if _, ok := g.src.(source.Transactor); ok && lock {
+		first := source.Query{Sort: []source.Order{{Field: g.src.Key().Field}}, NoCount: true, Lock: true}
+		if _, err := g.src.Query(ctx, first); err != nil {
+			return nil, err
+		}
+	}
+	res, err := g.src.Query(ctx, source.Query{Sort: g.orderingSort(), NoCount: true, Lock: lock})
+	if err != nil {
+		return nil, err
+	}
+	return res.Rows, nil
 }
 
 // writeList numbers order 1..N (N..1 with desc), updates the rows whose value changes and hands

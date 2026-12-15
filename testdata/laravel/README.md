@@ -375,6 +375,10 @@ Recorded rulings, kept out of the fixtures (each pinned by a Go test):
   (`grid/tree_test.go`, `TestHierarchy`).
 - Laravel writes each reorder to its operation log; Go has none (README "Ordering and trees").
   Nothing in the answers shows it.
+- Go locks the scope (a locking read in key order) before it reads the order, because PostgreSQL
+  sorts a `SELECT … FOR UPDATE` before it locks and a reorder that waited would renumber the old
+  order, undoing the other one (`dbtest`, `TestReorderWaitsForCommittedOrder`). Laravel reads once
+  and has that lost update. Cost: one more read of the whole scope per reorder.
 
 ## Tree canonical cases
 
