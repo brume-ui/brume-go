@@ -210,7 +210,7 @@ func (s *snapshot) values() (map[string]any, error) {
 					stored = recordGet(s.rec, fld.columnName())
 				}
 			}
-			v, err = s.rows(fld, stored, fld.path(), nil)
+			v, err = s.rows(fld, stored, fld.path(), nil, s.rec)
 		default:
 			v, err = fld.valueFor(s.rec)
 			if err == nil && fld.typ == "upload" && s.rec != nil {
@@ -227,8 +227,10 @@ func (s *snapshot) values() (map[string]any, error) {
 }
 
 // rows is a repeater's value: each stored row as {_brume, every row field at its relative path}.
-// template is the repeater's template path and ctx the chain of the row holding it.
-func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) ([]any, error) {
+// template is the repeater's template path and ctx the chain of the row holding it. owner is the
+// record the row fields' callbacks are judged against: the page record, or inside a relation row
+// that row's child record (Laravel's row owner is the child model; validation judges the same).
+func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef, owner source.Record) ([]any, error) {
 	rows, err := hydrateRows(stored, s.page, s.recordKey, template, ctx)
 	if err != nil {
 		return nil, err
@@ -240,10 +242,10 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) (
 		value := newObj().set("_brume", newObj().set("key", key))
 		caps := newObj()
 		for _, child := range fld.rowForm().fields {
-			caps.set(child.path(), s.capability(child, s.rec))
+			caps.set(child.path(), s.capability(child, owner))
 			var v any
 			if child.rows != nil {
-				v, err = s.rows(child, dataGet(row, child.columnName()), template+".*."+child.path(), chain)
+				v, err = s.rows(child, dataGet(row, child.columnName()), template+".*."+child.path(), chain, owner)
 			} else {
 				v, err = child.valueFromJSON(row)
 			}
@@ -293,7 +295,7 @@ func (s *snapshot) relationRows(fld *Field) ([]any, error) {
 			caps.set(child.path(), s.capability(child, rec))
 			var v any
 			if child.rows != nil {
-				v, err = s.rows(child, recordGet(rec, child.columnName()), template+".*."+child.path(), chain)
+				v, err = s.rows(child, recordGet(rec, child.columnName()), template+".*."+child.path(), chain, rec)
 			} else {
 				v, err = child.valueFor(rec)
 			}

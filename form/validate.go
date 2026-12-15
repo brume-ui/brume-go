@@ -99,8 +99,11 @@ func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any)
 	if err = f.orTreeFailure(err); err != nil {
 		return nil, err
 	}
-	r.rowPlan, r.rowSources = vd.plan, vd.sources
-	r.relations = vd.relationPlan(clean)
+	relations, err := vd.relationPlan(clean)
+	if err != nil {
+		return nil, err
+	}
+	r.rowPlan, r.rowSources, r.relations = vd.plan, vd.sources, relations
 	return clean, nil
 }
 

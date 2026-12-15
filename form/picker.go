@@ -222,7 +222,7 @@ func (fld *Field) checkPicker() {
 }
 
 // checkRelationRowTypes refuses what relation rows (a repeater's or a picker's extras) cannot
-// hold yet: uploads, editor images and remote fields, at any depth (ruling G5b-R2). A relation
+// hold yet: uploads, editor images, remote fields and Unique fields, at any depth (ruling G5b-R2). A relation
 // container inside is refused by its own check.
 func checkRelationRowTypes(form *Form) {
 	for _, c := range form.root().fields {
@@ -235,6 +235,9 @@ func checkRelationRowTypes(form *Form) {
 			panic(fmt.Sprintf(panicRelationRowFieldType, c.typ))
 		case c.remote != nil:
 			panic(fmt.Sprintf(panicRelationRowFieldType, "remote"))
+		case c.unique:
+			// Unique looks in the page's source, not the relation's table (fix round 1).
+			panic("brume: unique fields inside relation rows are not supported yet")
 		}
 		if rf := c.rowForm(); rf != nil {
 			checkRelationRowTypes(rf)
@@ -393,7 +396,13 @@ func (s *snapshot) storedSelections(fld *Field) ([]pickerSelection, error) {
 			return nil, err
 		}
 		out := make([]pickerSelection, len(children))
+		seen := map[string]bool{}
 		for i, c := range children {
+			// A store answering an empty or repeated id is a 500, never a client error.
+			if c.ID == "" || seen[c.ID] {
+				return nil, errStoredPickerIdentity
+			}
+			seen[c.ID] = true
 			rec := c.Values
 			if rec == nil {
 				rec = source.Record{}
@@ -480,7 +489,7 @@ func (s *snapshot) selection(fld *Field, sel pickerSelection) (*obj, error) {
 			} else if sel.rec != nil {
 				stored = recordGet(sel.rec, child.columnName())
 			}
-			v, err = s.rows(child, stored, childTemplate+child.path(), chain)
+			v, err = s.rows(child, stored, childTemplate+child.path(), chain, callback)
 		case inJSON:
 			row := sel.json
 			if row == nil {

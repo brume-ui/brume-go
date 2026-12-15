@@ -56,7 +56,8 @@ func (vd *validation) submittedRows(fld *Field) (raw any, taken bool, err error)
 // string of 1 to 512 bytes, the id a string naming one of the children exactly ("7", never 7,
 // "007" or another parent's child); no key and no id may repeat. A row breaking any of that is
 // left out and its path (lines.3) is the plan's shape error, the last one kept. A row with an id
-// is that child's row; one without is a new row.
+// is that child's row; one without is a new row. null is no rows (every child removed, as
+// Laravel's $raw ?? []); an object, even {}, is refused at the field.
 func (vd *validation) plannedChildren(fld *Field) (*rowsPlan, error) {
 	template := fld.path()
 	plan := &rowsPlan{byIndex: map[string]*plannedRow{}}
@@ -72,6 +73,10 @@ func (vd *validation) plannedChildren(fld *Field) (*rowsPlan, error) {
 	}
 	byID := map[string]source.Child{}
 	for _, c := range plan.existing {
+		if _, dup := byID[c.ID]; dup || c.ID == "" {
+			// Stored data, not the request: a 500, never echoed.
+			return nil, errors.New("brume: the child store answered an empty or repeated child id (field " + template + ")")
+		}
 		byID[c.ID] = c
 	}
 	raw, taken, err := vd.submittedRows(fld)
@@ -91,11 +96,9 @@ func (vd *validation) plannedChildren(fld *Field) (*rowsPlan, error) {
 	case nil:
 	case []any:
 		items = x
-	case map[string]any:
-		if len(x) > 0 {
-			plan.shape = template
-		}
 	default:
+		// An object, even {} (which brume-laravel's PHP decoding reads as []), is refused: only a
+		// list or null may remove children (fix round 1, as a picker refuses one).
 		plan.shape = template
 	}
 	seenKeys, seenIDs := map[string]bool{}, map[string]bool{}
@@ -219,17 +222,13 @@ func (vd *validation) plannedSelections(fld *Field) (*rowsPlan, error) {
 			plan.shape = rowPath
 			continue
 		}
+		// Stored ids are unique (storedSelections refuses a repeated one as a 500).
 		var matched *source.Child
-		count := 0
 		for _, c := range plan.existing {
 			if c.ID == id {
 				matched = &c
-				count++
+				break
 			}
-		}
-		if count > 1 {
-			plan.shape = rowPath
-			continue
 		}
 		seen[id] = true
 		input := map[string]any{}

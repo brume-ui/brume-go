@@ -6,9 +6,11 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/brume-ui/brume-go/internal/contract"
+	"github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -112,6 +114,7 @@ func TestRelationForeignIDs(t *testing.T) {
 			"unknown identity key":   {`{"lines":[{"_brume":{"key":"a","parent":"6"},"sku":"A"}]}`, map[string][]string{"lines.0": graph}},
 			"no identity":            {`{"lines":[{"sku":"A"}]}`, map[string][]string{"lines.0": graph}},
 			"not a list":             {`{"lines":{"_brume":{"key":"a"}}}`, map[string][]string{"lines": {"明細 必須是清單。", "明細 必須是陣列。"}}},
+			"an empty object":        {`{"lines":{}}`, map[string][]string{"lines": graph}},
 		} {
 			t.Run(name, func(t *testing.T) {
 				store := orderLines()
@@ -342,6 +345,7 @@ func TestPickerExtrasErrors(t *testing.T) {
 		if string(b) != `[{"id":"2","note":"old","qty":3},{"id":"3"}]` {
 			t.Errorf("picks %s", b)
 		}
+		contract.Assert(t, clean["picks"], "RelationValue")
 	})
 
 	t.Run("a json picker in embeds", func(t *testing.T) {
@@ -484,6 +488,7 @@ func TestRelationRowScopes(t *testing.T) {
 		if got := mustJSON(t, clean); got != `{"lines":[{"_brume":{"id":"7","key":"record:7"}},{"_brume":{"key":"n"},"sku":"N"}]}` {
 			t.Errorf("clean %s", got)
 		}
+		assertRelationRows(t, clean["lines"])
 	})
 
 	t.Run("a json repeater inside a relation row", func(t *testing.T) {
@@ -501,6 +506,7 @@ func TestRelationRowScopes(t *testing.T) {
 		if got := mustJSON(t, clean); got != `{"lines":[{"_brume":{"id":"7","key":"record:7"},"subs":[{"_brume":{"key":"s1"},"note":"new"}]}]}` {
 			t.Errorf("clean %s", got)
 		}
+		assertRelationRows(t, clean["lines"])
 		pr := f.root().rowPlan["lines.0.subs.0"]
 		if pr == nil || pr.stored["kept"] == nil || !reflect.DeepEqual(pr.chain[0], rowRef{Path: "lines", Key: "record:7", ID: "7"}) {
 			t.Errorf("nested row plan %#v", pr)
@@ -563,5 +569,121 @@ func TestRelationContainersAreNotColumns(t *testing.T) {
 	}
 	if p.container(f.fieldAt("name")) != nil {
 		t.Error("a plain field has a container plan")
+	}
+}
+
+// assertRelationRows checks clean relation repeater rows against the contract: a list of objects,
+// each _brume a RowIdentity.
+func assertRelationRows(t *testing.T, v any) {
+	t.Helper()
+	rows, ok := v.([]any)
+	if !ok {
+		t.Fatalf("rows %#v", v)
+	}
+	for _, r := range rows {
+		contract.Assert(t, r.(map[string]any)["_brume"], "RowIdentity")
+	}
+}
+
+// Fix round 1: Unique looks in the page's source, so it is refused in relation rows at any depth.
+func TestUniqueInRelationRows(t *testing.T) {
+	const want = "brume: unique fields inside relation rows are not supported yet"
+	render := func(f *Form) { f.Envelope(productEnv(), "create") }
+	for name, fn := range map[string]func(f *Form){
+		"relation repeater row": func(f *Form) {
+			f.Repeater("lines", "L", func(r *Form) { r.Text("sku", "S").Unique() }).HasMany(orderLines())
+		},
+		"json row in a relation row": func(f *Form) {
+			f.Repeater("lines", "L", func(r *Form) {
+				r.Repeater("subs", "S", func(s *Form) { s.Text("code", "C").Unique() })
+			}).HasMany(orderLines())
+		},
+		"pivot extras": func(f *Form) {
+			f.RelationPicker("p", "P", products()).Pivot(bundleComponents()).Extra(func(e *Form) { e.Text("code", "C").Unique() })
+		},
+		"json picker extras": func(f *Form) {
+			f.RelationPicker("p", "P", products()).Extra(func(e *Form) { e.Text("code", "C").Unique() })
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := panicText(func() { f := New("x"); fn(f); render(f) }); got != want {
+				t.Errorf("panic %q", got)
+			}
+		})
+	}
+}
+
+// Fix round 1: a nested JSON row inside a relation row is judged against the child record on the
+// page and on save alike.
+func TestNestedRowOwnerIsTheChild(t *testing.T) {
+	store := orderLines()
+	store.byParent["5"][0].Values["subs"] = `[{"_brume":{"key":"s1"},"note":"old"}]`
+	store.byParent["5"][0].Values["locked"] = true
+	build := func() *Form {
+		f := New("訂單").ForRecord(source.Record{"id": int64(5), "locked": false})
+		f.Repeater("lines", "明細", func(r *Form) {
+			r.Text("sku", "貨號")
+			r.Repeater("subs", "子項", func(s *Form) {
+				s.Text("note", "備註").ReadOnlyWhen(func(rec source.Record) bool { return rec != nil && rec["locked"] == true })
+			})
+		}).HasMany(store)
+		return f
+	}
+	env := Env{Locale: zh, SubmitURL: "/admin/orders/5", RecordKey: "5"}
+	pg := envelopeJSON(t, build(), env, "edit")
+	rowFields, _ := json.Marshal(pg["form"].(map[string]any)["rowFields"])
+	if want := `{"fields":{"note":{"readOnly":true,"rules":[]}},"row":[{"id":"7","key":"record:7","path":"lines"},{"key":"s1","path":"lines.*.subs"}]}`; !strings.Contains(string(rowFields), want) {
+		t.Errorf("rowFields %s\nwant to contain %s", rowFields, want)
+	}
+	f := build()
+	clean, verr := validateSave(t, f, env, `{"lines":[{"_brume":{"key":"record:7","id":"7"},"subs":[{"_brume":{"key":"s1"},"note":"forged"}]}]}`)
+	wantErrors(t, verr, nil)
+	if got := mustJSON(t, clean); got != `{"lines":[{"_brume":{"id":"7","key":"record:7"},"subs":[{"_brume":{"key":"s1"},"note":"old"}]}]}` {
+		t.Errorf("clean %s", got)
+	}
+	assertRelationRows(t, clean["lines"])
+}
+
+// Fix round 1: stored ids a store repeats are a 500, never a 422; a clean value that does not
+// match the plan is an error, never a silent plan.
+func TestRelationStoredAndPlanErrors(t *testing.T) {
+	dup := &parentStore{byParent: map[string][]source.Child{"12": {{ID: "3"}, {ID: "3"}}}}
+	for name, f := range map[string]*Form{
+		"pivot": func() *Form {
+			f := New("x").ForRecord(source.Record{"id": int64(12)})
+			f.RelationPicker("components", "C", products()).Pivot(dup)
+			return f
+		}(),
+		"has many": func() *Form {
+			f := New("x").ForRecord(source.Record{"id": int64(12)})
+			f.Repeater("lines", "L", func(r *Form) { r.Text("sku", "S") }).HasMany(dup)
+			return f
+		}(),
+	} {
+		_, err := f.ValidateSave(context.Background(), Env{Locale: zh, RecordKey: "12"}, decodeValues(t, `{"components":[{"id":"3"}],"lines":[]}`))
+		var verr *page.ValidationError
+		if err == nil || errors.As(err, &verr) {
+			t.Errorf("%s: err = %v, want a 500", name, err)
+		}
+	}
+
+	f, _ := linesForm(orderLines(), false)
+	f.ForRecord(source.Record{"id": int64(5)})
+	vd, err := f.root().newValidation(context.Background(), Env{Locale: zh, RecordKey: "5"}, decodeValues(t, `{"lines":[{"_brume":{"key":"n"},"sku":"N"}]}`), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clean, err := vd.run()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, bad := range map[string]any{"extra row": []any{map[string]any{}, map[string]any{}}, "scalar row": []any{"x"}, "scalar": "x"} {
+		tampered := map[string]any{"lines": bad}
+		if _, err := vd.relationPlan(tampered); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	if _, err := vd.relationPlan(clean); err != nil {
+		t.Error(err)
 	}
 }

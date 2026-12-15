@@ -1,6 +1,7 @@
 package form
 
 import (
+	"errors"
 	"slices"
 
 	"github.com/brume-ui/brume-go/source"
@@ -76,8 +77,8 @@ func (c *containerPlan) belongsToValue() any {
 }
 
 // relationPlan builds the plan of this run (the top scope's) from its row plans and the clean
-// values it returned.
-func (vd *validation) relationPlan(clean map[string]any) *relationPlan {
+// values it returned. Clean rows that do not match the planned rows one for one are an error.
+func (vd *validation) relationPlan(clean map[string]any) (*relationPlan, error) {
 	p := &relationPlan{containers: []*containerPlan{}}
 	for _, fld := range vd.form.fields {
 		if !fld.relationContainer() {
@@ -96,19 +97,27 @@ func (vd *validation) relationPlan(clean map[string]any) *relationPlan {
 		c.touched = true
 		var rows []any
 		switch x := v.(type) {
+		case nil:
 		case []any:
 			rows = x
 		case map[string]any:
 			rows = []any{x}
+		default:
+			return nil, errors.New("brume: clean value of " + fld.path() + " is not rows")
+		}
+		if len(rows) != len(plan.rows) {
+			return nil, errors.New("brume: clean rows do not match the relation plan of " + fld.path())
 		}
 		kept := map[string]bool{}
 		for i, pr := range plan.rows {
+			row, ok := rows[i].(map[string]any)
+			if !ok {
+				return nil, errors.New("brume: clean rows do not match the relation plan of " + fld.path())
+			}
 			values := map[string]any{}
-			if i < len(rows) {
-				for k, v := range rows[i].(map[string]any) {
-					if k != "_brume" && k != "id" {
-						values[k] = v
-					}
+			for k, v := range row {
+				if k != "_brume" && k != "id" {
+					values[k] = v
 				}
 			}
 			c.rows = append(c.rows, relationRow{id: pr.id, exists: pr.exists, position: pr.index, values: values})
@@ -122,5 +131,5 @@ func (vd *validation) relationPlan(clean map[string]any) *relationPlan {
 			}
 		}
 	}
-	return p
+	return p, nil
 }

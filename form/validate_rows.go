@@ -221,8 +221,8 @@ func (vd *validation) walk(path string, fn func(scope *validation, fld *Field) e
 		}
 		if fld.singleSelection() {
 			// A Multiple(false) picker's selection has no index segment: owner.note.
-			for _, r := range plan.rows {
-				return vd.child(r, fld).walk(path[len(p)+1:], fn)
+			if len(plan.rows) > 0 {
+				return vd.child(plan.rows[0], fld).walk(path[len(p)+1:], fn)
 			}
 			return nil
 		}
