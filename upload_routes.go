@@ -48,11 +48,14 @@ type uploadInput struct {
 //
 //  1. rowContext and ancestorSources, when sent, must be JSON lists of at most 64 KiB
 //     (422 "Invalid upload context.");
-//  2. field must name a declared upload, markdown or rich text field (422 field
+//  2. field must name a declared upload, markdown or rich text field, a concrete path inside
+//     repeater rows (items.2.photo; 422 field "Invalid upload field.");
+//  3. ancestorSources must be empty (no relation pickers in this version), and rowContext must
+//     name the field's row: a {path, key} per repeater holding it, outermost first, path the
+//     repeater's template and key a stored row's or a new row's (422 "Invalid options
+//     context."; stored rows Go cannot read are a 500);
+//  4. the field and every repeater holding it must be editable for the record (422 field
 //     "Invalid upload field.");
-//  3. no repeaters in this version, so both contexts must be empty
-//     (422 "Invalid options context.");
-//  4. the field must be editable for the record (422 field "Invalid upload field.");
 //  5. a file is required (422 file);
 //  6. Config.Storage must be set (500);
 //  7. the file must fit maxSize (422 file);
@@ -60,7 +63,7 @@ type uploadInput struct {
 //
 // A markdown or rich text field's image is then judged and stored at once by storeEditorImage.
 // An upload field's file waits in Config.UploadTemp under a random name, and the answer is an
-// UploadTempResponse whose token binds the user, form, field and record.
+// UploadTempResponse whose token binds the user, form, field template, row chain and record.
 func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id string) {
 	st := a.state(r)
 	ctx := r.Context()
@@ -162,7 +165,11 @@ func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id str
 		serverError("brume: read upload", err)
 		return
 	}
-	slot, refusal := a.judgeUpload(f, in, st.locale)
+	slot, refusal, err := a.judgeUpload(f, a.formEnv(r, rt, src, id), in)
+	if err != nil {
+		serverError("brume: upload row context", err)
+		return
+	}
 	if refusal != nil {
 		refusal.Write(w)
 		return
@@ -281,8 +288,8 @@ func nameOr(s, fallback string) string {
 	return s
 }
 
-// judgeUpload runs checks 1 to 5 of serveUpload.
-func (a *Admin) judgeUpload(f *form.Form, in uploadInput, locale string) (form.UploadSlot, *bpage.ValidationError) {
+// judgeUpload runs checks 1 to 5 of serveUpload. An error is stored rows Go cannot read (500).
+func (a *Admin) judgeUpload(f *form.Form, env form.Env, in uploadInput) (form.UploadSlot, *bpage.ValidationError, error) {
 	var rowContext, ancestors []any
 	for _, c := range []struct {
 		key  string
@@ -294,38 +301,41 @@ func (a *Admin) judgeUpload(f *form.Form, in uploadInput, locale string) (form.U
 		}
 		var v any
 		if in.tooLong[c.key] || json.Unmarshal([]byte(*c.raw), &v) != nil {
-			return form.UploadSlot{}, bpage.Invalid(c.key, "Invalid upload context.")
+			return form.UploadSlot{}, bpage.Invalid(c.key, "Invalid upload context."), nil
 		}
 		list, ok := v.([]any)
 		if !ok {
 			// PHP decodes a JSON object to stdClass, which is_array refuses (UploadController::store).
-			return form.UploadSlot{}, bpage.Invalid("rowContext", "Invalid upload context.")
+			return form.UploadSlot{}, bpage.Invalid("rowContext", "Invalid upload context."), nil
 		}
 		*c.list = list
 	}
 	invalidField := bpage.Invalid("field", "Invalid upload field.")
 	if in.field == nil || in.tooLong["field"] {
-		return form.UploadSlot{}, invalidField
+		return form.UploadSlot{}, invalidField, nil
 	}
-	slot, ok := f.UploadSlot(*in.field)
+	chain, chainOK := form.ParseRowContext(rowContext)
+	slot, err := f.UploadSlot(env, *in.field, chain)
 	switch {
-	case !ok:
-		return slot, invalidField
-	case len(rowContext) > 0:
-		return slot, bpage.Invalid("rowContext", "Invalid options context.")
+	case errors.Is(err, form.ErrUnknownUploadField):
+		return slot, invalidField, nil
 	case len(ancestors) > 0:
-		return slot, bpage.Invalid("ancestorSources", "Invalid options context.")
+		return slot, bpage.Invalid("ancestorSources", "Invalid options context."), nil
+	case !chainOK || errors.Is(err, form.ErrInvalidRowContext):
+		return slot, bpage.Invalid("rowContext", "Invalid options context."), nil
+	case err != nil:
+		return slot, nil, err
 	case !slot.Editable:
-		return slot, invalidField
+		return slot, invalidField, nil
 	case in.part == "":
-		return slot, bpage.Invalid("file", i18n.T(locale, "validation.required", map[string]string{"attribute": "file"}))
+		return slot, bpage.Invalid("file", i18n.T(env.Locale, "validation.required", map[string]string{"attribute": "file"})), nil
 	}
-	return slot, nil
+	return slot, nil, nil
 }
 
 // keepUpload runs checks 7 and 8 of serveUpload on the received file, then keeps it under its
-// temp name and answers its UploadTempResponse. The token binds the user, the form, the field,
-// and the record (create when edit is false).
+// temp name and answers its UploadTempResponse. The token binds the user, the form, the field
+// template, the row chain and the record (create when edit is false).
 func (a *Admin) keepUpload(st *reqState, rt *route, slot form.UploadSlot, id string, edit bool, in *uploadInput) (map[string]any, *bpage.ValidationError, error) {
 	if in.size > slot.MaxSize {
 		msg := i18n.T(st.locale, "form.upload_too_large", map[string]string{"max": humanSize(slot.MaxSize)})
@@ -346,7 +356,7 @@ func (a *Admin) keepUpload(st *reqState, rt *route, slot form.UploadSlot, id str
 	}
 	in.part = name // discarded if sealing fails
 	c := upload.Claims{
-		User: st.user.ID(), Form: formID(rt.uri), Field: slot.Path, Temp: name,
+		User: st.user.ID(), Form: formID(rt.uri), Field: slot.Path, Row: slot.Row, Temp: name,
 		Mime: mime, Size: in.size, Name: in.name, Expires: a.uploads.Clock().Add(a.uploads.TTL).UTC().Truncate(time.Second),
 	}
 	if edit {

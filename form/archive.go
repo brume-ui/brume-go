@@ -33,13 +33,14 @@ var errNoStorage = errors.New("brume: upload fields need Config.Storage")
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 type UploadSlot struct {
-	Path     string   // the field's path, also its template (no repeaters in this version)
-	Accept   []string // accepted sniffed types; empty = any safe type
-	MaxSize  int64    // bytes
-	Editable bool     // not read-only, disabled or locked for the form's record
-	Editor   bool     // a markdown or rich text field
-	RichText bool     // the editor is a rich text field (its HTML needs Config.RichText.Sanitize)
-	Images   bool     // an editor whose images are uploaded
+	Path     string          // the field's template: its path, items.*.photo inside repeater rows
+	Row      []upload.RowRef // the row the file is for, outermost first; nil at the root
+	Accept   []string        // accepted sniffed types; empty = any safe type
+	MaxSize  int64           // bytes
+	Editable bool            // not read-only, disabled or locked for the form's record, nor in a repeater that is
+	Editor   bool            // a markdown or rich text field
+	RichText bool            // the editor is a rich text field (its HTML needs Config.RichText.Sanitize)
+	Images   bool            // an editor whose images are uploaded
 	fld      *Field
 }
 
@@ -53,40 +54,54 @@ func (s UploadSlot) ImageDir(formID string) string {
 	return s.fld.imageDirFor(formID)
 }
 
-// UploadSlot is the upload, markdown or rich text field declared at path, if any. Editable says
-// whether it takes a file for the form's record; showWhen is not judged here, as in
-// brume-laravel.
+// UploadSlot is the upload, markdown or rich text field the concrete path names (UploadContext):
+// the first declaration whose template matches it, each "*" a row index without leading zeros
+// (items.2.photo for items.*.photo); else ErrUnknownUploadField. chain names the row, one link per
+// repeater the field sits in: each link's path the repeater's template and its key a stored row's
+// key, or a new row's (a key not in storage); else ErrInvalidRowContext. Editable says whether it
+// takes a file for the form's record: the field and every repeater holding it are editable;
+// showWhen is not judged here, as in brume-laravel. Stored rows Go cannot read are an error (a
+// 500). env.RecordKey is the key legacy rows hash, as on the form page.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
-func (f *Form) UploadSlot(path string) (UploadSlot, bool) {
+func (f *Form) UploadSlot(env Env, path string, chain []upload.RowRef) (UploadSlot, error) {
 	r := f.root()
-	for _, fld := range r.fields {
-		if fld.path() != path {
+	for _, d := range r.declarations() {
+		fld := d.fld
+		if fld.typ != "upload" && !fld.isEditor() || !concreteTemplate(d.template, path) {
 			continue
 		}
-		switch {
-		case fld.typ == "upload":
-			accept, _ := fld.schema.get("accept")
-			return UploadSlot{Path: path, Accept: slices.Clone(accept.([]string)), MaxSize: fld.maxSize(), Editable: fld.isEditable(r.record)}, true
-		case fld.isEditor():
-			im := fld.images
-			return UploadSlot{Path: path, Accept: slices.Clone(im.accept), MaxSize: im.maxBytes, Editable: fld.isEditable(r.record),
-				Editor: true, RichText: fld.typ == "richText", Images: im.on, fld: fld}, true
+		_, locked, err := r.rowAt(d, linksOf(chain), r.formRecordKey(env))
+		if err != nil {
+			return UploadSlot{}, err
 		}
+		slot := UploadSlot{Path: d.template, Editable: !locked && fld.isEditable(r.record), fld: fld}
+		if len(chain) > 0 {
+			slot.Row = slices.Clone(chain)
+		}
+		if fld.typ == "upload" {
+			accept, _ := fld.schema.get("accept")
+			slot.Accept, slot.MaxSize = slices.Clone(accept.([]string)), fld.maxSize()
+			return slot, nil
+		}
+		im := fld.images
+		slot.Accept, slot.MaxSize = slices.Clone(im.accept), im.maxBytes
+		slot.Editor, slot.RichText, slot.Images = true, fld.typ == "richText", im.on
+		return slot, nil
 	}
-	return UploadSlot{}, false
+	return UploadSlot{}, ErrUnknownUploadField
 }
 
 // MaxUploadSize is the largest maxSize of the form's upload fields, and of its editors whose
-// images are on, in bytes; 0 without any.
+// images are on, in repeater rows too, in bytes; 0 without any.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) MaxUploadSize() int64 {
 	var n int64
-	for _, fld := range f.root().fields {
-		switch {
+	for _, d := range f.root().declarations() {
+		switch fld := d.fld; {
 		case fld.typ == "upload":
 			n = max(n, fld.maxSize())
 		case fld.isEditor() && fld.images.on:
@@ -101,17 +116,16 @@ func (fld *Field) maxSize() int64 {
 	return int64(n.(int))
 }
 
-// StoredFiles is every stored file path of rec in the form's upload fields, editable or not:
-// what deleting rec leaves behind. Paths that are not safe relative paths are skipped.
+// StoredFiles is every stored file path of rec in the form's upload fields, editable or not, in
+// the rows of its JSON repeaters too: what deleting rec leaves behind. Paths that are not safe
+// relative paths are skipped.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) StoredFiles(rec source.Record) []string {
 	var out []string
-	for _, fld := range f.root().fields {
-		if fld.typ == "upload" {
-			out = append(out, fld.storedPaths(rec)...)
-		}
+	for _, u := range f.root().storedUploads(rec, nil) {
+		out = append(out, u.paths...)
 	}
 	return out
 }
@@ -220,12 +234,15 @@ func (fld *Field) uploadValue(rec source.Record, env Env) (any, error) {
 	return items[0], nil
 }
 
-// archivePlan is what Archive does for one field: the new value's items and the stored files
-// the value no longer keeps.
+// archivePlan is what Archive does for one field value: the new value's items and the stored
+// files the value no longer keeps. values and at are where the archived value goes: the clean
+// values of the field's scope (the page's, or a clean row's) and the field's path in them.
 type archivePlan struct {
 	fld     *Field
 	items   []archiveItem
 	deleted []string
+	values  map[string]any
+	at      string
 }
 
 // archiveItem is one file of the new value: a kept stored path, or a claimed token's temp file
@@ -237,28 +254,45 @@ type archiveItem struct {
 	extra map[string]any
 }
 
-// Archive stores the files of the upload values in clean (Validate's result) and replaces each
-// value with what Fill writes (brume-laravel's UploadArchiver). It runs inside the save's
-// transaction, after the last Validate, and registers its clean-up with the transaction
+// uploadSlotAt is one upload field value Archive plans: the field, its concrete path
+// (items.0.photo), its template (items.*.photo), the chain of the row holding it (nil at the
+// root) and the files that row (or the record) stores for it.
+type uploadSlotAt struct {
+	fld      *Field
+	path     string
+	template string
+	chain    []rowRef
+	stored   []storedItem
+}
+
+// Archive stores the files of the upload values in clean (ValidateSave's result) and replaces
+// each value with what Fill writes (brume-laravel's UploadArchiver). It runs inside the save's
+// transaction, after the last ValidateSave, and registers its clean-up with the transaction
 // (internal/txhook): after the commit the claimed temp files and the stored files the record no
 // longer keeps are deleted; after a rollback the newly stored files are deleted and the temp
 // files are released, so the same tokens work again.
 //
 // Each value is checked before any file moves. A new file is {"token"}: the token must open
-// (Tokens), be unused elsewhere in this submit, and name this user, env.FormID, the field's path
-// and the record (env.RecordKey; a create token only on create), and its temp file must exist.
-// A kept file is {"path", ...} with a path byte-equal to one stored in the record; url, name
-// and size are ignored. A multiple value must be a list of at most MaxFiles items. Any refusal
-// is a 422 with brume's form.foreign_upload text at the value's key ("cover", "files.2"). A
-// token whose temp file another save claims first is refused the same way.
+// (Tokens), be unused elsewhere in this submit, and name this user, env.FormID, the field's
+// template, the row's exact chain (none at the root) and the record (env.RecordKey; a create
+// token only on create), and its temp file must exist. A kept file is {"path", ...} with a path
+// byte-equal to one stored for the same field in the same row (the record's at the root); url,
+// name and size are ignored. A multiple value must be a list of at most MaxFiles items. Any
+// refusal is a 422 with brume's form.foreign_upload text at the value's concrete key ("cover",
+// "files.2", "items.0.photo"). A token whose temp file another save claims first is refused the
+// same way.
 //
 // An item's "extra" must be an object, and only for a field with Extra (else the same 422 at
 // "<key>.extra"; a null is no extra). Its editable children are validated as a form's fields,
 // errors at "<key>.extra.<child>", and stored as their columns would be; see Field.Extra.
 //
-// Fields that are absent from clean, not editable, or inactive (Validate dropped them) keep
-// their stored files. An error that is not a *page.ValidationError (no Storage, an unsafe
-// Directory, a storage failure) is a 500.
+// Fields that are absent from clean, not editable, or inactive (ValidateSave dropped them) keep
+// their stored files. In JSON repeater rows each row is matched with its stored row by key (the
+// row plan of the last ValidateSave). The files of a stored row that a submitted, active
+// repeater no longer has, nested rows' included, are deleted after the commit
+// (StoredUploadCleanup::removed); an omitted, inactive or read-only repeater keeps them. An
+// error that is not a *page.ValidationError (no Storage, an unsafe Directory, a storage failure,
+// a row without a plan) is a 500.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -266,24 +300,26 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 	r := f.root()
 	var plans []archivePlan
 	used := map[string]bool{}
-	for _, fld := range r.fields {
-		if fld.typ != "upload" || !fld.isEditable(r.record) {
-			continue
-		}
-		input, ok := lookup(clean, fld.path())
-		if !ok {
-			continue
-		}
-		plan, err := fld.archivePlan(ctx, env, r.record, input, used)
+	err := r.eachUpload(clean, func(s uploadSlotAt, values map[string]any, at string, input any) error {
+		plan, err := s.fld.archivePlan(ctx, env, r.record, s, input, used)
 		if err != nil {
 			return err
 		}
+		plan.values, plan.at = values, at
 		plans = append(plans, plan)
+		return nil
+	})
+	if err != nil {
+		return err
 	}
-	if len(plans) == 0 {
+	gone := r.removedRowFiles(r.formRecordKey(env))
+	if len(plans) == 0 && len(gone) == 0 {
 		return nil
 	}
 	u := env.Uploads
+	if u == nil || u.Storage == nil || u.Tokens == nil {
+		return errNoStorage
+	}
 
 	// Claim every token's temp file; a claim lost to another save refuses this one.
 	var claimed []string
@@ -306,7 +342,8 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 			claimed = append(claimed, it.temp)
 		}
 	}
-	var written, removed []string
+	var written []string
+	removed := gone
 	txhook.OnRollback(ctx, func() {
 		u.DeleteStored(context.WithoutCancel(ctx), written)
 		release()
@@ -329,15 +366,68 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 				written = append(written, it.final)
 			}
 		}
-		removed = append(removed, p.deleted...)
-		dataSet(clean, p.fld.path(), archived{p.fld.archivedValue(p.items)})
+		for _, d := range p.deleted {
+			if !slices.Contains(removed, d) {
+				removed = append(removed, d)
+			}
+		}
+		dataSet(p.values, p.at, archived{p.fld.archivedValue(p.items)})
 	}
 	return nil
 }
 
-// archivePlan checks the field's submitted value and plans its items; tokens already used in
-// this submit are in used.
-func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, input any, used map[string]bool) (archivePlan, error) {
+// eachUpload calls fn for each editable upload field value in clean, in declaration order, a
+// repeater's rows at its place: the slot, the clean values holding the value (the page's or a
+// clean row's), the field's path in them, and the value. Each clean row is matched with its
+// planned row (Form.rowPlan) by concrete path and key; a row without a plan is an error.
+func (f *Form) eachUpload(clean map[string]any, fn func(s uploadSlotAt, values map[string]any, at string, input any) error) error {
+	r := f.root()
+	var walk func(form *Form, values map[string]any, pr *plannedRow) error
+	walk = func(form *Form, values map[string]any, pr *plannedRow) error {
+		for _, fld := range form.root().fields {
+			input, ok := lookup(values, fld.path())
+			if !ok || !fld.isEditable(r.record) {
+				continue
+			}
+			switch {
+			case fld.typ == "upload":
+				s := uploadSlotAt{fld: fld, path: fld.path(), template: fld.path()}
+				if pr == nil {
+					s.stored = fld.storedItems(r.record)
+				} else {
+					s.path, s.template, s.chain = pr.path+"."+fld.path(), pr.template+".*."+fld.path(), pr.chain
+					s.stored = fld.storedItems(source.Record(pr.stored))
+				}
+				if err := fn(s, values, fld.path(), input); err != nil {
+					return err
+				}
+			case fld.rows != nil:
+				rows, _ := input.([]any)
+				for i, item := range rows {
+					row, _ := item.(map[string]any)
+					identity, _ := row["_brume"].(map[string]any)
+					rowPath := fld.path() + "." + strconv.Itoa(i)
+					if pr != nil {
+						rowPath = pr.path + "." + rowPath
+					}
+					planned := r.rowPlan[rowPath]
+					if planned == nil || identity["key"] != planned.key {
+						return errors.New("brume: Archive has no row plan for " + rowPath + ": run ValidateSave on the form first")
+					}
+					if err := walk(fld.rows, row, planned); err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	}
+	return walk(r, clean, nil)
+}
+
+// archivePlan checks the field's submitted value for the slot s and plans its items; tokens
+// already used in this submit are in used.
+func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, s uploadSlotAt, input any, used map[string]bool) (archivePlan, error) {
 	u := env.Uploads
 	if u == nil || u.Storage == nil || u.Tokens == nil {
 		return archivePlan{}, errNoStorage
@@ -355,7 +445,7 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, i
 	if !upload.SafePath(dir) {
 		return archivePlan{}, fmt.Errorf("brume: upload directory %q must be a safe relative path", dir)
 	}
-	path := fld.path()
+	path := s.path
 	var items []any
 	switch list, isList := input.([]any); {
 	case fld.multiple():
@@ -366,7 +456,7 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, i
 	case input != nil:
 		items = []any{input}
 	}
-	stored := fld.storedItems(rec)
+	stored := s.stored
 	owned := make([]string, len(stored))
 	for i, it := range stored {
 		owned[i] = it.path
@@ -384,7 +474,7 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, i
 			return archivePlan{}, foreignUpload(env, key)
 		}
 		if token != nil {
-			c, ok := fld.claims(env, token, used)
+			c, ok := s.claims(env, token, used)
 			if !ok {
 				return archivePlan{}, foreignUpload(env, key)
 			}
@@ -397,8 +487,8 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, i
 			plan.items = append(plan.items, archiveItem{key: key, final: dir + "/" + newUUID() + "." + ext, temp: c.Temp, extra: extra})
 			continue
 		}
-		s, ok := kept1.(string)
-		at := slices.Index(owned, s)
+		p, ok := kept1.(string)
+		at := slices.Index(owned, p)
 		if !ok || at < 0 {
 			return archivePlan{}, foreignUpload(env, key)
 		}
@@ -407,8 +497,8 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, i
 		if err != nil {
 			return archivePlan{}, err
 		}
-		kept = append(kept, s)
-		plan.items = append(plan.items, archiveItem{key: key, final: s, extra: extra})
+		kept = append(kept, p)
+		plan.items = append(plan.items, archiveItem{key: key, final: p, extra: extra})
 	}
 	for _, p := range owned {
 		if !slices.Contains(kept, p) && !slices.Contains(plan.deleted, p) {
@@ -418,23 +508,107 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, i
 	return plan, nil
 }
 
-// claims opens token and checks it belongs to this slot: same user, form, field and record,
-// not used before in this submit, and its temp file still waiting (TempUploads::claim).
-func (fld *Field) claims(env Env, token any, used map[string]bool) (upload.Claims, bool) {
-	s, ok := token.(string)
-	if !ok || used[s] || env.User == nil {
+// claims opens token and checks it belongs to this slot: same user, form, template, row chain
+// and record, not used before in this submit, and its temp file still waiting
+// (TempUploads::claim).
+func (s uploadSlotAt) claims(env Env, token any, used map[string]bool) (upload.Claims, bool) {
+	t, ok := token.(string)
+	if !ok || used[t] || env.User == nil {
 		return upload.Claims{}, false
 	}
 	u := env.Uploads
-	c, err := u.Tokens.Open(s, u.Clock())
+	c, err := u.Tokens.Open(t, u.Clock())
 	if err != nil {
 		return upload.Claims{}, false
 	}
 	sameRecord := c.Record == nil && env.RecordKey == "" || c.Record != nil && env.RecordKey != "" && *c.Record == env.RecordKey
-	if c.User != env.User.ID() || c.Form != env.FormID || c.Field != fld.path() || !sameRecord || !u.Temp.Exists(c.Temp) {
+	if c.User != env.User.ID() || c.Form != env.FormID || c.Field != s.template || !sameChain(c.Row, s.chain) || !sameRecord || !u.Temp.Exists(c.Temp) {
 		return upload.Claims{}, false
 	}
 	return c, true
+}
+
+// storedUpload is one upload field's stored files in the record or in one of its stored JSON
+// repeater rows (an entry of UploadInventory's original inventory).
+type storedUpload struct {
+	fld   *Field
+	chain []rowRef // the row's chain, nil at the root
+	paths []string
+}
+
+// storedUploads is every upload field's stored files in rec, at the root and in every stored
+// row of its JSON repeaters, nested ones too (StoredUploadCleanup::walk), in declaration order.
+// A repeater whose stored value Go cannot read as rows holds no files here. Each row's chain
+// uses its stored key, a legacy row's hashed with recordKey as the form page does.
+func (f *Form) storedUploads(rec source.Record, recordKey *string) []storedUpload {
+	r := f.root()
+	var out []storedUpload
+	var walk func(form *Form, row *obj, prefix string, chain []rowRef)
+	walk = func(form *Form, row *obj, prefix string, chain []rowRef) {
+		for _, fld := range form.root().fields {
+			switch {
+			case fld.typ == "upload":
+				var paths []string
+				if row == nil {
+					paths = fld.storedPaths(rec)
+				} else {
+					paths = fld.storedPaths(source.Record(plain(row).(map[string]any)))
+				}
+				out = append(out, storedUpload{fld, chain, paths})
+			case fld.rows != nil:
+				var stored any
+				switch {
+				case row != nil:
+					stored = objLookup(row, fld.columnName())
+				case rec != nil:
+					stored = storedAt(rec, fld.columnName())
+				}
+				template := prefix + fld.path()
+				rows, err := hydrateOrdered(stored, r, recordKey, template, chain)
+				if err != nil {
+					continue
+				}
+				for _, stored := range rows {
+					key := stored.vals["_brume"].(*obj).vals["key"].(string)
+					walk(fld.rows, stored, template+".*.", append(slices.Clone(chain), rowRef{Path: template, Key: key}))
+				}
+			}
+		}
+	}
+	walk(r, nil, "", nil)
+	return out
+}
+
+// removedRowFiles are the stored files of the form's record that sit in a row the last
+// ValidateSave no longer planned, under a repeater whose rows were the submitted ones
+// (StoredUploadCleanup::removed for JSON rows): the files of a removed row and of its nested
+// rows.
+func (f *Form) removedRowFiles(recordKey *string) []string {
+	r := f.root()
+	if r.record == nil {
+		return nil
+	}
+	current := map[string]bool{}
+	for _, pr := range r.rowPlan {
+		current[chainKey(pr.chain)] = true
+	}
+	var out []string
+	for _, entry := range r.storedUploads(r.record, recordKey) {
+		for i := range entry.chain {
+			if current[chainKey(entry.chain[:i+1])] {
+				continue
+			}
+			if r.rowSources[rowsKey(entry.chain[i].Path, entry.chain[:i])] {
+				for _, p := range entry.paths {
+					if !slices.Contains(out, p) {
+						out = append(out, p)
+					}
+				}
+			}
+			break
+		}
+	}
+	return out
 }
 
 // itemExtra is the extra item is stored with (UploadArchiver): nil for a field without Extra,

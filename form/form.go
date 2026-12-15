@@ -49,6 +49,10 @@ type Form struct {
 	// rowPlan is the JSON repeater rows of the last ValidateSave by concrete row path (items.0,
 	// items.0.lines.3), rebuilt from the form's record on every run; Fill and Archive read it.
 	rowPlan map[string]*plannedRow
+	// rowSources is, for the same run, the repeaters whose rows are the submitted ones, by rowsKey
+	// (the template and the chain of the row holding it): Archive deletes the files of the stored
+	// rows they no longer have.
+	rowSources map[string]bool
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
@@ -400,7 +404,7 @@ func (f *Form) check(resource bool) {
 	r := f.root()
 	decls := r.declarations()
 	checkDependencies(decls)
-	checkRemoteDependencies(r.fields)
+	checkRemoteDependencies(decls)
 	for _, d := range decls {
 		fld := d.fld
 		lo, hasMin := fld.schema.get("min")

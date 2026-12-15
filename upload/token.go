@@ -13,15 +13,16 @@ import (
 )
 
 // Claims are the facts an upload token carries: who uploaded what for which form slot. A save
-// accepts the token only for the same user, form, field and record (C§3.1); the temp file name
-// is random and never derived from the token.
+// accepts the token only for the same user, form, field, row and record (C§3.1); the temp file
+// name is random and never derived from the token.
 type Claims struct {
 	User    string    `json:"u"`
 	Form    string    `json:"f"`
-	Field   string    `json:"t"` // the field's template (its path; G3 has no repeaters)
-	Record  *string   `json:"r"` // the edited record's key; nil for a create form
-	Temp    string    `json:"p"` // the temp file's name in Temp.Dir
-	Mime    string    `json:"m"` // sniffed
+	Field   string    `json:"t"`           // the field's template: its path, items.*.photo inside repeater rows
+	Row     []RowRef  `json:"c,omitempty"` // the row chain of a field in repeater rows, outermost first; none at the root
+	Record  *string   `json:"r"`           // the edited record's key; nil for a create form
+	Temp    string    `json:"p"`           // the temp file's name in Temp.Dir
+	Mime    string    `json:"m"`           // sniffed
 	Size    int64     `json:"s"`
 	Name    string    `json:"n"` // the client's file name, for display only
 	Expires time.Time `json:"e"`
@@ -97,4 +98,12 @@ func (t *Tokens) Open(token string, now time.Time) (Claims, error) {
 		return Claims{}, ErrInvalidToken
 	}
 	return c, nil
+}
+
+// RowRef is one link of the repeater row chain an upload token is bound to: the template of the
+// repeater ("items", "items.*.lines") and the row's key (_brume.key). A token without a chain
+// (every token issued before rows had uploads) is a root field's.
+type RowRef struct {
+	Path string `json:"p"`
+	Key  string `json:"k"`
 }

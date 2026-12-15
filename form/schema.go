@@ -377,7 +377,7 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 		o.set("src", fld.captchaSrc(r.captchaURL))
 	}
 	if fld.remote != nil {
-		remote, err := fld.remoteSchema(optionsURL)
+		remote, err := fld.remoteSchema(optionsURL, r.prefix+fld.path())
 		if err != nil {
 			return nil, err
 		}

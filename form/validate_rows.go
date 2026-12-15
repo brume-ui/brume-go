@@ -83,6 +83,7 @@ func (vd *validation) plannedRows(fld *Field) (*rowsPlan, error) {
 		}
 		if submitted, ok := lookup(vd.values, fld.path()); ok && taken {
 			raw = submitted
+			vd.top.sources[rowsKey(template, ancestors)] = true
 		}
 	}
 

@@ -150,6 +150,7 @@ func (f *Form) assertReservedFields() {
 // repeater gets none (Repeater::schemaFor).
 func (fld *Field) rowNodesSchema(r render) ([]any, error) {
 	fld.assertTableColumns()
+	r.prefix += fld.path() + ".*."
 	nodes, err := nodesSchema(fld.rows.nodes, r)
 	if err != nil {
 		return nil, err
@@ -273,8 +274,9 @@ func dataLookup(m map[string]any, path string) (any, bool) {
 // plan of the last ValidateSave read from the form's record: _brume first, then the stored
 // row's keys in stored order with the values written over them, then new keys in declaration
 // order. A row field absent from the clean row (not submitted, inactive, a nested repeater left
-// out), a display field and an upload (Archive's) keep their stored values, and keys no field
-// declares are kept. Rows are in the submitted order; a legacy row gets its key stored.
+// out), a display field and an upload Archive did not store keep their stored values, and keys
+// no field declares are kept. An upload Archive stored is written as Archive left it. Rows are
+// in the submitted order; a legacy row gets its key stored.
 func (f *Form) fillRows(fld *Field, value any, path string) ([]any, error) {
 	rows, _ := value.([]any)
 	out := make([]any, 0, len(rows))
@@ -308,10 +310,25 @@ func (f *Form) fillRows(fld *Field, value any, path string) ([]any, error) {
 func (f *Form) fillRow(rows *Form, row map[string]any, carrier *obj, pr *plannedRow) error {
 	stored := source.Record(pr.stored)
 	for _, child := range rows.root().fields {
-		if child.typ == "display" || child.typ == "upload" || !present(row, child.path()) {
+		if child.typ == "display" || !present(row, child.path()) {
 			continue
 		}
 		v, _ := lookup(row, child.path())
+		if child.typ == "upload" {
+			// Only what Archive stored is written: a list, or an item with its extra, as a JSON value.
+			a, ok := v.(archived)
+			if !ok {
+				continue
+			}
+			v := a.value
+			if s, ok := v.(string); ok && (child.multiple() || child.extra != nil) {
+				if decoded, err := decodeOrdered(s); err == nil {
+					v = decoded
+				}
+			}
+			objSet(carrier, child.columnName(), v)
+			continue
+		}
 		if child.rows != nil {
 			nested, err := f.fillRows(child, v, pr.path+"."+child.path())
 			if err != nil {

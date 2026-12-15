@@ -20,13 +20,25 @@ import (
 // Remote loads the choices of a select, multiple select or tags field, or an autocomplete's
 // suggestions, from src, page by page as the user searches (the form's options endpoint), instead
 // of declaring Options. dependsOn names the fields whose current values the source gets
-// (OptionContext.Depends): name → field path.
+// (OptionContext.Depends): name → field path, a field of the form (Root). Inside a repeater row,
+// RemoteWith also reads the row's own fields.
 //
 // A remote select or multiple select has no fixed list to check a value against: when the form is
 // saved, each chosen value must still be in src (with the dependencies as saved), else the save
 // is refused. Remote tags and autocompletes take any string; the source only suggests. A remote
 // field cannot be in an action form or quick create.
 func (fld *Field) Remote(src *source.OptionSource, dependsOn map[string]string) *Field {
+	paths := make(map[string]Path, len(dependsOn))
+	for name, path := range dependsOn {
+		paths[name] = Path{scope: "root", path: path} // checked by RemoteWith
+	}
+	return fld.RemoteWith(src, paths)
+}
+
+// RemoteWith is Remote with each dependency a condition path: Root("region") for a field of the
+// form, Row("kind") for a field of the same repeater row (a field declared in a row only). A
+// path naming a row index or "*" is refused.
+func (fld *Field) RemoteWith(src *source.OptionSource, dependsOn map[string]Path) *Field {
 	if fld.isListbox() {
 		panic("brume: A listbox takes static options only.")
 	}
@@ -41,10 +53,10 @@ func (fld *Field) Remote(src *source.OptionSource, dependsOn map[string]string) 
 	}
 	var deps []dependency
 	for name, path := range dependsOn {
-		if name == "" || strings.Contains(path, "*") || !conditionPathOK(path) {
+		if name == "" || path.scope == "" || strings.Contains(path.path, "*") || !conditionPathOK(path.path) {
 			panic("brume: Invalid source dependency.")
 		}
-		deps = append(deps, dependency{name: name, path: Root(path)})
+		deps = append(deps, dependency{name: name, path: path})
 	}
 	slices.SortFunc(deps, func(a, b dependency) int { return strings.Compare(a.name, b.name) })
 	fld.remote, fld.dependsOn = src, deps
@@ -52,16 +64,17 @@ func (fld *Field) Remote(src *source.OptionSource, dependsOn map[string]string) 
 	return fld
 }
 
-// remoteSchema is the field's RemoteOptions: the options endpoint for its path, and dependsOn.
-func (fld *Field) remoteSchema(optionsURL string) (*obj, error) {
+// remoteSchema is the field's RemoteOptions: the options endpoint for its template, and
+// dependsOn.
+func (fld *Field) remoteSchema(optionsURL, template string) (*obj, error) {
 	if optionsURL == "" {
-		return nil, fmt.Errorf("brume: remote options of %q need the form's Env.OptionsURL", fld.path())
+		return nil, fmt.Errorf("brume: remote options of %q need the form's Env.OptionsURL", template)
 	}
 	sep := "?"
 	if strings.Contains(optionsURL, "?") {
 		sep = "&"
 	}
-	o := newObj().set("url", optionsURL+sep+"field="+rawURLEncode(fld.path()))
+	o := newObj().set("url", optionsURL+sep+"field="+rawURLEncode(template))
 	if len(fld.dependsOn) > 0 {
 		deps := newObj()
 		for _, d := range fld.dependsOn {
@@ -86,16 +99,15 @@ func rawURLEncode(s string) string {
 	return b.String()
 }
 
-// checkRemoteDependencies panics on a dependsOn path that is not a field of the form.
-func checkRemoteDependencies(fields []*Field) {
-	byPath := map[string]bool{}
-	for _, f := range fields {
-		byPath[f.path()] = true
-	}
-	for _, f := range fields {
-		for _, d := range f.dependsOn {
-			if !byPath[d.path.path] {
-				panic("brume: Unknown declaration dependency: " + d.path.path)
+// checkRemoteDependencies panics on a dependsOn path that names no declared field, a row path
+// resolved against the row of the field declaring it (DeclarationRegistry::resolve); a row path
+// outside a row panics too.
+func checkRemoteDependencies(decls []declared) {
+	for _, d := range decls {
+		for _, dep := range d.fld.dependsOn {
+			path := d.resolve(dep.path)
+			if _, target := lookupTemplate(decls, path); target == nil {
+				panic("brume: Unknown declaration dependency: " + path)
 			}
 		}
 	}
@@ -121,16 +133,22 @@ const maxContextBytes = 65536
 //
 // It checks, in order, answering the first failure:
 //
-//  1. field names a remote field, else ErrUnknownOptionSource (404);
+//  1. field names a remote field by its template (items.*.product inside repeater rows), else
+//     ErrUnknownOptionSource (404);
 //  2. the context, each a JSON parameter of at most 64 KiB, else a 422 "Invalid options
-//     context." under its name: ancestorSources and rowContext must be [] or absent (no
-//     repeaters or relation pickers here); depends and dependencyContexts objects whose keys are
-//     declared dependency names (a dependencyContexts entry must be []);
-//  3. each dependency's value: the submitted one, or the stored one when the user cannot edit
-//     the field; a value of the wrong shape for the field is "Invalid options context." under
-//     depends.<name>, and the field's own rules (with "value" as the attribute) give their
-//     messages there;
-//  4. page (1 to 999999) and per_page (1 to 50), ^[1-9][0-9]{0,8}$ each, q (at most 1000 bytes),
+//     context." under its name: ancestorSources must be [] or absent (no relation pickers here);
+//     rowContext names the field's row, a {path, key} per repeater holding it, outermost first,
+//     path the repeater's template and key a stored row's or a new row's (none at the root);
+//     depends and dependencyContexts are objects whose keys are declared dependency names;
+//  3. each dependency's row: its dependencyContexts entry (a chain as rowContext is), else none
+//     for a field outside rows, else for a Row path the field's own row; a Row dependency whose
+//     row is not the field's row or one inside it is "Invalid options context." under
+//     dependencyContexts.<name>, a row that does not fit its field under rowContext;
+//  4. each dependency's value: the submitted one, or the stored one (of its row) when the user
+//     cannot edit the field or a repeater holding it; a value of the wrong shape for the field is
+//     "Invalid options context." under depends.<name>, and the field's own rules (with "value"
+//     as the attribute) give their messages there;
+//  5. page (1 to 999999) and per_page (1 to 50), ^[1-9][0-9]{0,8}$ each, q (at most 1000 bytes),
 //     section (none here) and value (value[]=…, at most 100, each a key of the source, no
 //     duplicates once normalized; tags take any distinct strings), else a 422 "Invalid options
 //     parameter." under its name.
@@ -140,7 +158,8 @@ const maxContextBytes = 65536
 // unknown string as itself); else the search (q trimmed) runs over the source's search fields, in
 // the source's order, then label, then key.
 //
-// Any other error (a data source that failed, a bad depth) is the caller's 500.
+// Any other error (a data source that failed, a bad depth, stored rows Go cannot read) is the
+// caller's 500.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -151,19 +170,20 @@ func (f *Form) RemoteOptions(ctx context.Context, env Env, query url.Values) (ma
 		return nil, err
 	}
 	params := optionParams(query)
-	var fld *Field
+	var remote declared
 	if name, ok := params.scalar("field"); ok {
-		for _, candidate := range r.fields {
-			if candidate.path() == name && candidate.remote != nil {
-				fld = candidate
+		for _, d := range r.declarations() {
+			if d.template == name && d.fld.remote != nil {
+				remote = d
 			}
 		}
 	}
-	if fld == nil {
+	if remote.fld == nil {
 		return nil, ErrUnknownOptionSource
 	}
+	fld := remote.fld
 
-	oc, err := r.optionContext(ctx, env, fld, params)
+	oc, err := r.optionContext(ctx, env, remote, params)
 	if err != nil {
 		return nil, err
 	}
@@ -267,9 +287,10 @@ func optionsResponse(items []source.OptionItem, pg, perPage int, more bool) map[
 }
 
 // optionContext reads the context parameters (step 2 and 3 of RemoteOptions) into the
-// OptionContext of fld.
-func (f *Form) optionContext(ctx context.Context, env Env, fld *Field, params optionQuery) (source.OptionContext, error) {
-	oc := source.OptionContext{Record: f.record, Depends: map[string]any{}}
+// OptionContext of the remote field d (FormOptionContext::resolve).
+func (f *Form) optionContext(ctx context.Context, env Env, d declared, params optionQuery) (source.OptionContext, error) {
+	r := f.root()
+	oc := source.OptionContext{Record: r.record, Depends: map[string]any{}}
 	ancestors, err := params.json("ancestorSources", []any{})
 	if err != nil {
 		return oc, err
@@ -277,11 +298,12 @@ func (f *Form) optionContext(ctx context.Context, env Env, fld *Field, params op
 	if list, ok := ancestors.([]any); !ok || len(list) > 0 {
 		return oc, page.Invalid("ancestorSources", invalidOptionsContext)
 	}
-	rowContext, err := params.json("rowContext", []any{})
+	rawRow, err := params.json("rowContext", []any{})
 	if err != nil {
 		return oc, err
 	}
-	if !emptyChain(rowContext) {
+	owner, ok := parseChain(rawRow)
+	if !ok {
 		return oc, page.Invalid("rowContext", invalidOptionsContext)
 	}
 	rawDepends, err := params.json("depends", map[string]any{})
@@ -292,63 +314,110 @@ func (f *Form) optionContext(ctx context.Context, env Env, fld *Field, params op
 	if err != nil {
 		return oc, err
 	}
+	recordKey := r.formRecordKey(env)
+	if _, _, err := r.rowAt(d, owner, recordKey); err != nil {
+		return oc, rowContextError(err)
+	}
 	depends, okDepends := rawDepends.(map[string]any)
 	contexts, okContexts := rawContexts.(map[string]any)
 	if !okDepends || !okContexts {
 		return oc, page.Invalid("depends", invalidOptionsContext)
 	}
-	declared := func(name string) bool {
-		return slices.ContainsFunc(fld.dependsOn, func(d dependency) bool { return d.name == name })
+	fld := d.fld
+	declaredName := func(name string) bool {
+		return slices.ContainsFunc(fld.dependsOn, func(dep dependency) bool { return dep.name == name })
 	}
 	for name := range depends {
-		if !declared(name) {
+		if !declaredName(name) {
 			return oc, page.Invalid("depends", invalidOptionsContext)
 		}
 	}
 	for name := range contexts {
-		if !declared(name) {
+		if !declaredName(name) {
 			return oc, page.Invalid("depends", invalidOptionsContext)
 		}
 	}
-	for _, d := range fld.dependsOn {
-		if c, ok := contexts[d.name]; ok && !emptyChain(c) {
+	decls := r.declarations()
+	for _, dep := range fld.dependsOn {
+		template, _ := lookupTemplate(decls, d.resolve(dep.path))
+		target := declaredEntry(decls, template)
+		// The target's row: the dependencyContexts entry, else the root, else (for a row path
+		// whose target sits in this field's rows) this field's own row (or the outer part of it).
+		var chain []chainLink
+		known := true
+		switch c, given := contexts[dep.name]; {
+		case given:
+			if chain, ok = parseChain(c); !ok {
+				return oc, page.Invalid("rowContext", invalidOptionsContext)
+			}
+		case len(target.parents) == 0:
+			chain = []chainLink{}
+		case dep.path.scope == "row" && len(d.parents) >= len(target.parents) && slices.Equal(d.parents[:len(target.parents)], target.parents):
+			chain = owner[:len(target.parents)]
+		default:
+			known = false
+		}
+		if dep.path.scope == "row" && (!known || len(chain) < len(owner) || !slices.EqualFunc(chain[:len(owner)], owner, sameLink)) {
+			return oc, page.Invalid("dependencyContexts."+dep.name, invalidOptionsContext)
+		}
+		if !known {
 			return oc, page.Invalid("rowContext", invalidOptionsContext)
 		}
-		v, err := f.dependencyValue(ctx, env, d, depends[d.name])
+		row, locked, err := r.rowAt(target, chain, recordKey)
+		if err != nil {
+			return oc, rowContextError(err)
+		}
+		value := depends[dep.name]
+		if locked || !target.fld.isEditable(r.record) {
+			if row != nil {
+				value, err = target.fld.valueFromJSON(plain(row).(map[string]any))
+			} else {
+				value, err = target.fld.valueFor(r.record)
+			}
+			if err != nil {
+				return oc, err
+			}
+		}
+		v, err := r.dependencyValue(ctx, env, dep.name, target.fld, value)
 		if err != nil {
 			return oc, err
 		}
-		oc.Depends[d.name] = v
+		oc.Depends[dep.name] = v
 	}
 	return oc, nil
 }
 
-// emptyChain reports a row context naming no repeater row: an empty list.
-func emptyChain(v any) bool {
-	list, ok := v.([]any)
-	return ok && len(list) == 0
+// rowContextError is a rowAt error as the options endpoint answers it: a row context that does
+// not fit is a 422 under rowContext, anything else (storage) the caller's 500.
+func rowContextError(err error) error {
+	if errors.Is(err, ErrInvalidRowContext) {
+		return page.Invalid("rowContext", invalidOptionsContext)
+	}
+	return err
 }
 
-// dependencyValue is the canonical value of dependency d (FormOptionContext::value): submitted,
-// or stored when the field is not editable; checked for its shape, then with the field's own
-// server rules with "value" as the attribute (no custom messages), the failures under
-// depends.<name>.
-func (f *Form) dependencyValue(ctx context.Context, env Env, d dependency, submitted any) (any, error) {
+// sameLink reports two chain links equal: path, key and id.
+func sameLink(a, b chainLink) bool {
+	return a.path == b.path && a.key == b.key && (a.id == nil) == (b.id == nil) && (a.id == nil || *a.id == *b.id)
+}
+
+// declaredEntry is the declaration at template (its field nil when there is none).
+func declaredEntry(decls []declared, template string) declared {
+	for _, d := range decls {
+		if d.template == template {
+			return d
+		}
+	}
+	return declared{}
+}
+
+// dependencyValue is the canonical value of the dependency name, value being the target
+// field's submitted value or, when the field is not editable, its stored one
+// (FormOptionContext::value): checked for its shape, then with the field's own server rules with
+// "value" as the attribute (no custom messages), the failures under depends.<name>.
+func (f *Form) dependencyValue(ctx context.Context, env Env, name string, target *Field, value any) (any, error) {
 	r := f.root()
-	key := "depends." + d.name
-	var target *Field
-	for _, fld := range r.fields {
-		if fld.path() == d.path.path {
-			target = fld
-		}
-	}
-	value := submitted
-	if !target.isEditable(r.record) {
-		var err error
-		if value, err = target.valueFor(r.record); err != nil {
-			return nil, err
-		}
-	}
+	key := "depends." + name
 	ok, canon := canonical(target, value)
 	if !ok {
 		return nil, page.Invalid(key, invalidOptionsContext)
@@ -392,19 +461,39 @@ func (f *Form) dependencyValue(ctx context.Context, env Env, d dependency, submi
 
 // checkEligibility refuses a remote select or multiple select value that is not a choice of its
 // source any more (brume-laravel's RelationPlanner eligibility, B§3.6). clean is what run
-// returned, so only active, editable fields are in it. Each remote select or multiple select in
-// clean is checked in declaration order; its source is opened with the edited record and its
-// dependencies' values (value: the submitted ones, or the stored ones for a field not taken).
-// Each id must be a string equal to its normalized key and not repeated, else a 422 "Invalid
-// relation graph."; it must then be among the source's rows, else "Selection is not currently
-// eligible.". The first failure is the answer. Remote tags and autocompletes are not checked.
+// returned for this scope, so only active, editable fields are in it. Each remote select or
+// multiple select in clean is checked in declaration order, the rows of a JSON repeater at its
+// place (each row's fields in its own scope: "Nested JSON remote fields still require
+// eligibility"); its source is opened with the edited record and its dependencies' values
+// (value: the submitted ones, or the stored ones for a field not taken; a Row path read in the
+// same row). Each id must be a string equal to its normalized key and not repeated, else a 422
+// "Invalid relation graph."; it must then be among the source's rows, else "Selection is not
+// currently eligible.", both at the field's concrete path (items.0.product). The first failure is
+// the answer. Remote tags and autocompletes are not checked.
 func (vd *validation) checkEligibility(clean map[string]any) error {
 	for _, fld := range vd.form.fields {
-		if fld.remote == nil || fld.typ == "tags" || fld.typ == "autocomplete" {
-			continue
-		}
 		v, present := lookup(clean, fld.path())
 		if !present {
+			continue
+		}
+		if fld.rows != nil {
+			plan, err := vd.plannedRows(fld)
+			if err != nil {
+				return err
+			}
+			rows, _ := v.([]any)
+			for i, item := range rows {
+				row, _ := item.(map[string]any)
+				if i >= len(plan.rows) || row == nil {
+					return errors.New("brume: clean rows do not match the row plan of " + fld.path())
+				}
+				if err := vd.child(plan.rows[i], fld).checkEligibility(row); err != nil {
+					return err
+				}
+			}
+			continue
+		}
+		if fld.remote == nil || fld.typ == "tags" || fld.typ == "autocomplete" {
 			continue
 		}
 		if err := vd.eligible(fld, v); err != nil {
@@ -414,9 +503,12 @@ func (vd *validation) checkEligibility(clean map[string]any) error {
 	return nil
 }
 
-// eligible checks the ids v holds for fld.
+// eligible checks the ids v holds for fld, a field of this scope.
 func (vd *validation) eligible(fld *Field, v any) error {
 	path := fld.path()
+	if vd.row != nil {
+		path = vd.row.path + "." + path
+	}
 	var ids []any
 	switch x := v.(type) {
 	case nil:
@@ -439,10 +531,20 @@ func (vd *validation) eligible(fld *Field, v any) error {
 	}
 	oc := source.OptionContext{Record: vd.rec, Depends: map[string]any{}}
 	for _, d := range fld.dependsOn {
-		target := vd.byPath[d.path.path]
-		dv, err := vd.value(target)
+		// The dependency's value in whichever scope holds it: the page's, or this row's.
+		var target *Field
+		var dv any
+		err := vd.top.walk(vd.concrete(d.path), func(scope *validation, f *Field) error {
+			var err error
+			target = f
+			dv, err = scope.value(f)
+			return err
+		})
 		if err != nil {
 			return err
+		}
+		if target == nil {
+			return fmt.Errorf("brume: dependency %q of %s names no field", d.name, path)
 		}
 		ok, canon := canonical(target, dv)
 		if !ok {

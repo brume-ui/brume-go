@@ -53,14 +53,14 @@ func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (ma
 // brume-laravel's FormSaver, whose RelationPlanner hands FormValidator its own view of the form.
 // showWhen, enableWhen and ExcludeSelectedIn read a field's submitted value only when it is
 // editable, active (by that same view) and submitted, else its stored value (its default on
-// create). Then each remote select or multiple select in the clean values is checked against its
-// source (see eligible): a value that is not a choice any more is a 422. Call it inside the save's
-// transaction.
+// create). Then each remote select or multiple select in the clean values, in JSON repeater rows
+// too, is checked against its source (see checkEligibility): a value that is not a choice any
+// more is a 422 at its concrete path (items.0.product). Call it inside the save's transaction.
 //
-// Eligibility is checked for every remote field the clean values hold. RelationPlanner checks
-// only the ones its own activity (which ignores a controller failing its rules) finds active, a
-// subset: a field a failing controller leaves active is written by Laravel unchecked, by Go
-// checked.
+// Eligibility is checked for every remote field the clean values hold, row fields included.
+// RelationPlanner checks only the ones its own activity (which ignores a controller failing its
+// rules) finds active, a subset: a field a failing controller leaves active is written by
+// Laravel unchecked, by Go checked.
 //
 // A JSON repeater's rows are judged as RelationPlanner judges them (see judgeRows); its clean
 // value is the list of rows, each {_brume: {key}} and its clean row values. The rows are matched
@@ -74,7 +74,7 @@ func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any)
 	if err != nil {
 		return nil, err
 	}
-	f.root().rowPlan = vd.plan
+	f.root().rowPlan, f.root().rowSources = vd.plan, vd.sources
 	clean, err := vd.run()
 	if err != nil {
 		return nil, err
@@ -181,6 +181,7 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 		values:      Normalize(values),
 		controllers: map[string]bool{},
 		plan:        map[string]*plannedRow{},
+		sources:     map[string]bool{},
 		children:    map[*plannedRow]*validation{},
 	}
 	vd.top = vd
@@ -284,6 +285,7 @@ type validation struct {
 	// Top scope only.
 	recordKey *string                     // the record key the legacy row keys hash (nil on create)
 	plan      map[string]*plannedRow      // every planned row by concrete path (Form.rowPlan)
+	sources   map[string]bool             // the repeaters planned from the submitted rows, by rowsKey (Form.rowSources)
 	children  map[*plannedRow]*validation // each planned row's scope
 }
 

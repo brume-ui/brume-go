@@ -205,6 +205,10 @@ type render struct {
 	mapSettings MapSettings // the map defaults (Env.Map)
 	geocodeURL  string      // the address search endpoint of Leaflet maps; "" for none (Env.GeocodeURL)
 	captchaURL  string      // the captcha image route (Env.CaptchaURL)
+
+	// prefix is the template prefix of the fields rendered: "" at the root, "items.*." in the
+	// rows of items (a remote field's endpoint names its template).
+	prefix string
 }
 
 // nodesSchema is the protocol's FormNode list for nodes. A node whose schema is nil (a button

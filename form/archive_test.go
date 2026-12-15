@@ -410,18 +410,18 @@ func TestStoredFilesAndUploadSlot(t *testing.T) {
 	if got := f.MaxUploadSize(); got != 2048*1024 {
 		t.Errorf("max %d", got)
 	}
-	s, ok := f.UploadSlot("files")
-	if !ok || s.MaxSize != 2048*1024 || !reflect.DeepEqual(s.Accept, []string{"application/pdf"}) {
-		t.Errorf("slot %+v %v", s, ok)
+	s, err := f.UploadSlot(Env{}, "files", nil)
+	if err != nil || s.MaxSize != 2048*1024 || !reflect.DeepEqual(s.Accept, []string{"application/pdf"}) {
+		t.Errorf("slot %+v %v", s, err)
 	}
-	if s, ok := f.UploadSlot("locked"); !ok || s.Editable {
-		t.Errorf("locked %+v %v", s, ok)
+	if s, err := f.UploadSlot(Env{}, "locked", nil); err != nil || s.Editable {
+		t.Errorf("locked %+v %v", s, err)
 	}
-	if s, ok := f.UploadSlot("cover"); !ok || !s.Editable {
-		t.Errorf("cover %+v %v", s, ok)
+	if s, err := f.UploadSlot(Env{}, "cover", nil); err != nil || !s.Editable {
+		t.Errorf("cover %+v %v", s, err)
 	}
 	for _, p := range []string{"name", "nope", "files.0", ""} {
-		if _, ok := f.UploadSlot(p); ok {
+		if _, err := f.UploadSlot(Env{}, p, nil); err != ErrUnknownUploadField {
 			t.Errorf("%q is a slot", p)
 		}
 	}
