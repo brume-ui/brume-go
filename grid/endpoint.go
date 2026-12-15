@@ -42,7 +42,8 @@ const (
 // ServeEndpoint answers the endpoint ep of the grid, as brume-laravel's GridEndpointController:
 // param is the path parameter (the action key, the row id or the filter key, unescaped once), ""
 // for export, quick-create and reorder. Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
-// the grid declares nothing for is a 404 ErrorResponse, grid.endpoint_unavailable.
+// the grid declares nothing for is a 404 ErrorResponse, grid.endpoint_unavailable. Call it on a
+// Grid built for this request (see Grid).
 //
 // Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
 // These may change before v0.2.

@@ -27,6 +27,10 @@ var defaultPerPageOptions = []int{10, 20, 50, 100}
 
 // Grid is a list page declaration. Admin.Grid creates one per request with New and hands it to
 // the page's build func; declaration mistakes panic, as they are found while developing.
+//
+// A Grid serves one request: Envelope and ServeEndpoint keep what they read for it (a TreeView's
+// rows, read once per request), so a Grid must not be kept and shared across requests or used
+// from several goroutines. Build a new one for each request.
 type Grid struct {
 	title, description string
 	id                 string
@@ -147,7 +151,7 @@ func (g *Grid) sortableColumn(key string) *Column {
 
 // Envelope builds the list page (the "list" PageNode) for st, as Admin.Grid renders it, and
 // reports the last page. A page past the end is answered with the last page, or with
-// ErrPastEnd when env.RedirectPastEnd is set.
+// ErrPastEnd when env.RedirectPastEnd is set. Call it on a Grid built for this request (see Grid).
 //
 // Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
 // These may change before v0.2.
