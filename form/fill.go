@@ -2,6 +2,7 @@ package form
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"regexp"
@@ -43,10 +44,18 @@ import (
 //     an Embeds block), each row merged into its stored row as fillRows says, and not at all when
 //     the list decodes the same as the stored one. It needs the row plan of a ValidateSave run on
 //     the same form.
-//   - A HasMany repeater and a BelongsTo, Pivot or Direct picker are not written here.
+//   - A JSON relation picker is written as a JSON list string (one object or null with
+//     Multiple(false); a value in the object inside an Embeds block), each selection merged into
+//     its stored selection as fillPicker says, and not at all when it decodes the same as the
+//     stored value.
+//   - A BelongsTo picker writes the selected id to its column, or null when it was cleared; a
+//     column that is NOT NULL then fails in the database (ruling G5b-R5).
+//   - A HasMany repeater and a Pivot or Direct picker are not written here: SaveRelations writes
+//     them to their stores.
 //
-// An error is a password hash that failed, a stored object column that is not valid JSON, or a
-// repeater row Fill has no plan for.
+// JSON repeaters and relation pickers need the plans of a ValidateSave run on the same form. An
+// error is a password hash that failed, a stored object column that is not valid JSON, or a
+// repeater row or relation container Fill has no plan for.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -57,12 +66,14 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 		if !fld.isEditable(r.record) || !present(clean, fld.path()) {
 			continue
 		}
-		if fld.relationContainer() && fld.relation() != relJSON {
-			// HasMany, Pivot and Direct containers are written to their stores, not to a column, and
-			// a BelongsTo picker's column from the relation plan (G5b Task 5).
+		v, _ := lookup(clean, fld.path())
+		if fld.relationContainer() {
+			// HasMany, Pivot and Direct containers are written to their stores (SaveRelations).
+			if err := r.fillRelation(out, fld, v); err != nil {
+				return nil, err
+			}
 			continue
 		}
-		v, _ := lookup(clean, fld.path())
 		if fld.typ == "upload" {
 			a, ok := v.(archived)
 			if !ok {
@@ -104,6 +115,38 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// fillRelation writes the relation container fld's clean value v to out: a BelongsTo picker's
+// column when the save touched it, a JSON picker's column; nothing for the other kinds.
+func (f *Form) fillRelation(out source.Record, fld *Field, v any) error {
+	switch fld.relation() {
+	case relBelongsTo:
+		p := f.relationPlan()
+		if p == nil {
+			return errors.New("brume: Fill has no relation plan for " + fld.path() + ": run ValidateSave on the form first")
+		}
+		if c := p.container(fld); c != nil && c.touched {
+			return writeColumn(out, fld.belongsTo, c.belongsToValue())
+		}
+	case relJSON:
+		value, err := f.fillPicker(fld, v)
+		if err != nil {
+			return err
+		}
+		if !fld.embedded() {
+			if stored := decodedColumn(f.record, fld.columnName()); stored != nil && jsonEqual(stored, value) {
+				return nil
+			}
+			if value != nil {
+				value = phpJSONEncode(value)
+			}
+		}
+		if err := writeColumn(out, fld.columnName(), value); err != nil {
+			return fmt.Errorf("%w (field %s)", err, fld.path())
+		}
+	}
+	return nil
 }
 
 // embedded reports whether the field's value sits inside a JSON object column (a dotted column).

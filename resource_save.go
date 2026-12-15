@@ -7,6 +7,7 @@ import (
 	"maps"
 	"net/http"
 	"reflect"
+	"strconv"
 
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
@@ -112,9 +113,15 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 //  8. the uploads are archived (form.Archive: tokens claimed, files stored; the clean-up runs
 //     after the commit or the rollback);
 //  9. Create or Update writes Fill's columns over what Saving changed on the record (an update
-//     that changes nothing writes nothing);
-//  10. Saved gets the written record (its Feedback is the base of the answer's);
-//  11. the answer, id, feedback and urls, is made before the commit.
+//     that changes nothing writes nothing), BelongsTo pickers' columns included;
+//  10. SaveRelations writes the relation containers the save touched to their stores, in
+//     declaration order, with the record's key (on create, the new record's), even when step 9
+//     wrote nothing (B§7 item 5: the root first, then each container, removals before upserts);
+//  11. Saved gets the written record (its Feedback is the base of the answer's);
+//  12. the answer, id, feedback and urls, is made before the commit.
+//
+// Every write joins the one transaction: an error at any step (a store's Save too) rolls back
+// the root and every store written before it.
 func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src source.DataSource, id string, values map[string]any, build formBuilder) (map[string]any, error) {
 	r = r.WithContext(ctx)
 	k := src.Key()
@@ -182,6 +189,13 @@ func (a *Admin) persist(ctx context.Context, r *http.Request, rt *route, src sou
 			}
 		}
 		maps.Copy(target, columns)
+	}
+	parent, ok := source.NormalizeKey(k, id)
+	if !ok {
+		return nil, errors.New("brume: the record's key " + strconv.Quote(id) + " is not a valid key")
+	}
+	if err := f.SaveRelations(ctx, parent); err != nil {
+		return nil, err
 	}
 	fb, err := f.FireSaved(ctx, target)
 	if err != nil {

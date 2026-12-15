@@ -539,7 +539,7 @@ func TestRelationRowScopes(t *testing.T) {
 }
 
 // Fill and Archive leave relation containers to the relation save: no column is written for a
-// HasMany repeater or a Pivot, Direct or BelongsTo picker.
+// HasMany repeater or a Pivot or Direct picker; a BelongsTo picker writes its own column (Task 5).
 func TestRelationContainersAreNotColumns(t *testing.T) {
 	f := New("訂單").ForRecord(source.Record{"id": int64(5), "owner_id": int64(2)})
 	f.Text("name", "名稱")
@@ -557,7 +557,7 @@ func TestRelationContainersAreNotColumns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(columns, source.Record{"name": "N"}) {
+	if !reflect.DeepEqual(columns, source.Record{"name": "N", "owner_id": "3"}) {
 		t.Errorf("columns %#v", columns)
 	}
 	p := f.relationPlan()

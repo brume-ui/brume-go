@@ -204,8 +204,11 @@ func writeEmbedded(out source.Record, column string, v any) error {
 // the writes set in it (Field::fill's data_set on the column's object), as a JSON string. Stored
 // keys keep their place, new ones follow in declaration order. A column whose merged object
 // decodes the same as the stored one is not written.
-func (f *Form) mergeEmbedded(out source.Record) error {
-	rec := f.root().record
+func (f *Form) mergeEmbedded(out source.Record) error { return mergeEmbeddedOver(out, f.root().record) }
+
+// mergeEmbeddedOver is mergeEmbedded over rec, the record (or a relation row's child) out is
+// written to.
+func mergeEmbeddedOver(out, rec source.Record) error {
 	for column, v := range out {
 		e, ok := v.(*embedded)
 		if !ok {
