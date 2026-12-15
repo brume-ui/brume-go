@@ -6,8 +6,8 @@ import { login, settle, useScheme } from "./support";
 // 1440 and 390 wide (no axe audit: this suite has none; the 商品分類 list waits for G5c's tree
 // indent). Linux baselines come from the CI snapshot dispatch only; run locally with
 // --grep-invert @visual.
-// Page checks first: they capture the seeded data, before the 商品分類 test below moves products
-// out of 服飾 and 家居 (tests in one file run in order).
+// The 商品分類 test below moves products out of 服飾 and 家居 and puts them back when it ends,
+// so these checks see the seeded data in any order, retries included.
 for (const scheme of ["light", "dark"] as const) {
   for (const width of [1440, 390]) {
     for (const [name, path, heading] of [
@@ -55,8 +55,36 @@ function panelOf(page: Page) {
   return page.getByRole("region", { name: "商品", exact: true });
 }
 
+// The seed puts DEMO-001 in 家居 (2) and DEMO-021 in 服飾 (1) (i%3 picks 2 and 1). The category
+// scenario moves both out; this puts them back, so a retried @visual test of this file (which
+// may then run after it) still sees the seeded data. Selecting a product on a category's edit
+// page moves it there, and it is a no-op for one already in place.
+async function restoreSeededCategories(page: Page) {
+  for (const [id, code, secondPage] of [
+    ["2", /示範商品 001/, false],
+    ["1", /示範商品 021/, true],
+  ] as const) {
+    await page.goto(`/admin/product-categories/${id}/edit`);
+    await page.getByRole("button", { name: /^商品 ·/ }).click();
+    if (secondPage) await panelOf(page).getByRole("button", { name: "下一頁", exact: true }).click();
+    await panelOf(page).getByRole("checkbox", { name: code }).check();
+    await panelOf(page).getByRole("button", { name: "套用", exact: true }).click();
+    const saved = saveResponse(page, "PUT", /^\/admin\/product-categories\/\d+$/);
+    await page.getByRole("button", { name: "儲存", exact: true }).click();
+    expect((await saved).status()).toBe(200);
+  }
+}
+
 test("category: pick across two pages, cancel, reapply, move out of old category and deselect", async ({ page }) => {
   await login(page);
+  try {
+    await categoryScenario(page);
+  } finally {
+    await restoreSeededCategories(page);
+  }
+});
+
+async function categoryScenario(page: Page) {
   // Own category.
   await page.goto("/admin/product-categories/create");
   await field(page, "分類名稱").fill("E2E 分類");
@@ -110,4 +138,4 @@ test("category: pick across two pages, cancel, reapply, move out of old category
   await expect(await inCategory(categoryId)).toHaveCount(1);
   await page.goto("/admin/products?q=DEMO-021");
   await expect(rows(page)).toHaveCount(1);
-});
+}
