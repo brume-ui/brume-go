@@ -1,0 +1,3936 @@
+[
+    {
+        "label": "complete",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                },
+                {
+                    "id": "1",
+                    "quantity": 1
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:1",
+                        "id": "1"
+                    },
+                    "title": "Lid"
+                },
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Base"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                },
+                {
+                    "relation_id": 1,
+                    "product_id": 1,
+                    "quantity": 1,
+                    "position": 1,
+                    "note": null
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 1,
+                    "relation_id": 1,
+                    "title": "Lid",
+                    "position": 0
+                },
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Base",
+                    "position": 1
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                }
+            ]
+        }
+    },
+    {
+        "label": "reorder components and change a quantity",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "1",
+                    "quantity": 5
+                },
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:1",
+                        "id": "1"
+                    },
+                    "title": "Lid"
+                },
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Base"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 1,
+                    "quantity": 5,
+                    "position": 0,
+                    "note": null
+                },
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 1,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 1,
+                    "relation_id": 1,
+                    "title": "Lid",
+                    "position": 0
+                },
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Base",
+                    "position": 1
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                }
+            ]
+        }
+    },
+    {
+        "label": "reorder items",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "1",
+                    "quantity": 5
+                },
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Base"
+                },
+                {
+                    "_brume": {
+                        "key": "record:1",
+                        "id": "1"
+                    },
+                    "title": "Lid"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 1,
+                    "quantity": 5,
+                    "position": 0,
+                    "note": null
+                },
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 1,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 1,
+                    "relation_id": 1,
+                    "title": "Lid",
+                    "position": 1
+                },
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Base",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                }
+            ]
+        }
+    },
+    {
+        "label": "rename an item and add one",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "1",
+                    "quantity": 5
+                },
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:1",
+                        "id": "1"
+                    },
+                    "title": "Lid"
+                },
+                {
+                    "_brume": {
+                        "key": "new-a"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 1,
+                    "quantity": 5,
+                    "position": 0,
+                    "note": null
+                },
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 1,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 1,
+                    "relation_id": 1,
+                    "title": "Lid",
+                    "position": 1
+                },
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 2
+                }
+            ]
+        }
+    },
+    {
+        "label": "remove an item",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "1",
+                    "quantity": 5
+                },
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 1,
+                    "quantity": 5,
+                    "position": 0,
+                    "note": null
+                },
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 1,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "remove a component",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "containers omitted",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            }
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "inactive components ignored",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": false,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "4",
+                    "quantity": 9
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 0,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "components shown again",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "foreign item id",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "3"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "items.0": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "item id \"007\"",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "007"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "items.0": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "component id \"007\"",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "007",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "components": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "component int id",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": 2,
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "components": [
+                "組合內容 必須是陣列。"
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "duplicate component",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                },
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "components.1": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "component not eligible",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                },
+                {
+                    "id": "5",
+                    "quantity": 1
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "components": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "component quantity missing",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "components.1.quantity": [
+                "數量 為必填。"
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "duplicate item title",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                },
+                {
+                    "_brume": {
+                        "key": "new-b"
+                    },
+                    "title": "Lid 2"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "items.2.title": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": 1
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 2
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "move and deselect members",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "3"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "member not found",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                },
+                {
+                    "id": "99"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "members": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "change picks",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "4",
+                    "featured": false
+                },
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "pick not eligible",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "5",
+                    "featured": false
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "picks": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 1
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "set owner",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "4"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "4",
+                    "featured": false
+                },
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 4
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "owner as a list",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": [
+                {
+                    "id": "4"
+                }
+            ],
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "4",
+                    "featured": false
+                },
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "owner": [
+                "負責商品 必須是陣列。"
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": 4
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "clear owner",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": null,
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                }
+            ],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "4",
+                    "featured": false
+                },
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": null
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 1,
+                    "product_id": 2,
+                    "quantity": 2,
+                    "position": 0,
+                    "note": "禮盒"
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "remove every component",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": null,
+            "components": [],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "4",
+                    "featured": false
+                },
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Lid 2"
+                },
+                {
+                    "_brume": {
+                        "key": "record:4",
+                        "id": "4"
+                    },
+                    "title": "Handle"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": null
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "items as an object",
+        "before": null,
+        "method": "PUT",
+        "uri": "/admin/parity-relations/1",
+        "payload": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": null,
+            "components": [],
+            "members": [
+                {
+                    "id": "2"
+                },
+                {
+                    "id": "3"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "4",
+                    "featured": false
+                },
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": {}
+        },
+        "status": 422,
+        "errors": {
+            "items": [
+                "明細 必須是陣列。"
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": null
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                }
+            ],
+            "components": [],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": null
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "create with children",
+        "before": null,
+        "method": "POST",
+        "uri": "/admin/parity-relations",
+        "payload": {
+            "name": "Created",
+            "is_bundle": true,
+            "owner": {
+                "id": "2"
+            },
+            "components": [
+                {
+                    "id": "3",
+                    "quantity": 4
+                },
+                {
+                    "id": "1",
+                    "quantity": 1
+                }
+            ],
+            "members": [
+                {
+                    "id": "4"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "2",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "new-1"
+                    },
+                    "title": "First"
+                },
+                {
+                    "_brume": {
+                        "key": "new-2"
+                    },
+                    "title": "Second"
+                }
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": null
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                },
+                {
+                    "picks": [
+                        {
+                            "id": "2",
+                            "featured": true
+                        }
+                    ],
+                    "id": 3,
+                    "name": "Created",
+                    "is_bundle": 1,
+                    "owner_id": 2
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 3,
+                    "product_id": 3,
+                    "quantity": 4,
+                    "position": 0,
+                    "note": null
+                },
+                {
+                    "relation_id": 3,
+                    "product_id": 1,
+                    "quantity": 1,
+                    "position": 1,
+                    "note": null
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": 3
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                },
+                {
+                    "id": 5,
+                    "relation_id": 3,
+                    "title": "First",
+                    "position": 0
+                },
+                {
+                    "id": 6,
+                    "relation_id": 3,
+                    "title": "Second",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "create with an item id",
+        "before": null,
+        "method": "POST",
+        "uri": "/admin/parity-relations",
+        "payload": {
+            "name": "Refused",
+            "is_bundle": false,
+            "owner": null,
+            "components": [],
+            "members": [],
+            "picks": [],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:1",
+                        "id": "1"
+                    },
+                    "title": "Stolen"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "items.0": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": null
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                },
+                {
+                    "picks": [
+                        {
+                            "id": "2",
+                            "featured": true
+                        }
+                    ],
+                    "id": 3,
+                    "name": "Created",
+                    "is_bundle": 1,
+                    "owner_id": 2
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 3,
+                    "product_id": 3,
+                    "quantity": 4,
+                    "position": 0,
+                    "note": null
+                },
+                {
+                    "relation_id": 3,
+                    "product_id": 1,
+                    "quantity": 1,
+                    "position": 1,
+                    "note": null
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": 3
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                },
+                {
+                    "id": 5,
+                    "relation_id": 3,
+                    "title": "First",
+                    "position": 0
+                },
+                {
+                    "id": 6,
+                    "relation_id": 3,
+                    "title": "Second",
+                    "position": 1
+                }
+            ]
+        }
+    },
+    {
+        "label": "kept selections no longer eligible",
+        "before": "UPDATE parity_relation_products SET active = 0 WHERE id IN (1, 2)",
+        "method": "PUT",
+        "uri": "/admin/parity-relations/3",
+        "payload": {
+            "name": "Created",
+            "is_bundle": true,
+            "owner": {
+                "id": "2"
+            },
+            "components": [
+                {
+                    "id": "3",
+                    "quantity": 4
+                },
+                {
+                    "id": "1",
+                    "quantity": 1
+                }
+            ],
+            "members": [
+                {
+                    "id": "4"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "2",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:5",
+                        "id": "5"
+                    },
+                    "title": "First"
+                },
+                {
+                    "_brume": {
+                        "key": "record:6",
+                        "id": "6"
+                    },
+                    "title": "Second"
+                }
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "owner": [
+                "Selection is not currently eligible."
+            ]
+        },
+        "stored": {
+            "relations": [
+                {
+                    "picks": [
+                        {
+                            "id": "4",
+                            "featured": false
+                        },
+                        {
+                            "id": "3",
+                            "featured": true
+                        }
+                    ],
+                    "id": 1,
+                    "name": "Bundle",
+                    "is_bundle": 1,
+                    "owner_id": null
+                },
+                {
+                    "picks": null,
+                    "id": 2,
+                    "name": "Second",
+                    "is_bundle": 0,
+                    "owner_id": null
+                },
+                {
+                    "picks": [
+                        {
+                            "id": "2",
+                            "featured": true
+                        }
+                    ],
+                    "id": 3,
+                    "name": "Created",
+                    "is_bundle": 1,
+                    "owner_id": 2
+                }
+            ],
+            "components": [
+                {
+                    "relation_id": 3,
+                    "product_id": 3,
+                    "quantity": 4,
+                    "position": 0,
+                    "note": null
+                },
+                {
+                    "relation_id": 3,
+                    "product_id": 1,
+                    "quantity": 1,
+                    "position": 1,
+                    "note": null
+                }
+            ],
+            "members": [
+                {
+                    "id": 1,
+                    "name": "Ann",
+                    "code": "M-1",
+                    "relation_id": null
+                },
+                {
+                    "id": 2,
+                    "name": "Ben",
+                    "code": "M-2",
+                    "relation_id": 1
+                },
+                {
+                    "id": 3,
+                    "name": "Cid",
+                    "code": "M-3",
+                    "relation_id": 1
+                },
+                {
+                    "id": 4,
+                    "name": "Dee",
+                    "code": "M-4",
+                    "relation_id": 3
+                }
+            ],
+            "items": [
+                {
+                    "id": 2,
+                    "relation_id": 1,
+                    "title": "Lid 2",
+                    "position": 0
+                },
+                {
+                    "id": 3,
+                    "relation_id": 2,
+                    "title": "Other",
+                    "position": 0
+                },
+                {
+                    "id": 4,
+                    "relation_id": 1,
+                    "title": "Handle",
+                    "position": 1
+                },
+                {
+                    "id": 5,
+                    "relation_id": 3,
+                    "title": "First",
+                    "position": 0
+                },
+                {
+                    "id": 6,
+                    "relation_id": 3,
+                    "title": "Second",
+                    "position": 1
+                }
+            ]
+        }
+    }
+]

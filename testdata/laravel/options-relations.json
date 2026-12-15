@@ -1,0 +1,311 @@
+[
+    {
+        "label": "components search page",
+        "uri": "/admin/parity-relations/1/_brume/form-options?field=components&q=a&page=1&per_page=2",
+        "status": 200,
+        "body": {
+            "data": [
+                {
+                    "value": "1",
+                    "label": "Alpha",
+                    "columns": {
+                        "sku": "A-001"
+                    }
+                },
+                {
+                    "value": "2",
+                    "label": "Beta",
+                    "columns": {
+                        "sku": "B-002"
+                    }
+                }
+            ],
+            "pagination": {
+                "page": 1,
+                "perPage": 2,
+                "hasMore": true
+            },
+            "columns": [
+                {
+                    "key": "sku",
+                    "label": "貨號"
+                }
+            ]
+        }
+    },
+    {
+        "label": "components lookup with authority",
+        "uri": "/admin/parity-relations/1/_brume/form-options?field=components&value[]=2&value[]=4&value[]=1",
+        "status": 200,
+        "body": {
+            "data": [
+                {
+                    "value": "2",
+                    "label": "Beta",
+                    "columns": {
+                        "sku": "B-002"
+                    },
+                    "authority": {
+                        "values": {
+                            "quantity": 2
+                        },
+                        "rowFields": [
+                            {
+                                "row": [
+                                    {
+                                        "path": "components",
+                                        "key": "2",
+                                        "id": "2"
+                                    }
+                                ],
+                                "fields": {
+                                    "quantity": {
+                                        "readOnly": false,
+                                        "rules": [
+                                            {
+                                                "rule": "integer",
+                                                "message": "數量 必須是整數。"
+                                            },
+                                            {
+                                                "rule": "required",
+                                                "message": "數量 為必填。"
+                                            },
+                                            {
+                                                "rule": "min",
+                                                "value": 1,
+                                                "message": "數量 至少 1。"
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "value": "4",
+                    "label": "Delta",
+                    "columns": {
+                        "sku": "D-004"
+                    },
+                    "authority": {
+                        "values": {
+                            "quantity": null
+                        },
+                        "rowFields": [
+                            {
+                                "row": [
+                                    {
+                                        "path": "components",
+                                        "key": "4",
+                                        "id": "4"
+                                    }
+                                ],
+                                "fields": {
+                                    "quantity": {
+                                        "readOnly": false,
+                                        "rules": [
+                                            {
+                                                "rule": "integer",
+                                                "message": "數量 必須是整數。"
+                                            },
+                                            {
+                                                "rule": "required",
+                                                "message": "數量 為必填。"
+                                            },
+                                            {
+                                                "rule": "min",
+                                                "value": 1,
+                                                "message": "數量 至少 1。"
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "value": "1",
+                    "label": "Alpha",
+                    "columns": {
+                        "sku": "A-001"
+                    },
+                    "authority": {
+                        "values": {
+                            "quantity": 1
+                        },
+                        "rowFields": [
+                            {
+                                "row": [
+                                    {
+                                        "path": "components",
+                                        "key": "1",
+                                        "id": "1"
+                                    }
+                                ],
+                                "fields": {
+                                    "quantity": {
+                                        "readOnly": false,
+                                        "rules": [
+                                            {
+                                                "rule": "integer",
+                                                "message": "數量 必須是整數。"
+                                            },
+                                            {
+                                                "rule": "required",
+                                                "message": "數量 為必填。"
+                                            },
+                                            {
+                                                "rule": "min",
+                                                "value": 1,
+                                                "message": "數量 至少 1。"
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "pagination": {
+                "page": 1,
+                "perPage": 3,
+                "hasMore": false
+            },
+            "columns": [
+                {
+                    "key": "sku",
+                    "label": "貨號"
+                }
+            ]
+        }
+    },
+    {
+        "label": "picks lookup with authority",
+        "uri": "/admin/parity-relations/1/_brume/form-options?field=picks&value[]=3&value[]=2",
+        "status": 200,
+        "body": {
+            "data": [
+                {
+                    "value": "3",
+                    "label": "Gamma",
+                    "columns": {
+                        "sku": "G-003"
+                    },
+                    "authority": {
+                        "values": {
+                            "featured": true
+                        },
+                        "rowFields": [
+                            {
+                                "row": [
+                                    {
+                                        "path": "picks",
+                                        "key": "3",
+                                        "id": "3"
+                                    }
+                                ],
+                                "fields": {
+                                    "featured": {
+                                        "readOnly": false,
+                                        "rules": []
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "value": "2",
+                    "label": "Beta",
+                    "columns": {
+                        "sku": "B-002"
+                    },
+                    "authority": {
+                        "values": {
+                            "featured": false
+                        },
+                        "rowFields": [
+                            {
+                                "row": [
+                                    {
+                                        "path": "picks",
+                                        "key": "2",
+                                        "id": "2"
+                                    }
+                                ],
+                                "fields": {
+                                    "featured": {
+                                        "readOnly": false,
+                                        "rules": []
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "pagination": {
+                "page": 1,
+                "perPage": 2,
+                "hasMore": false
+            },
+            "columns": [
+                {
+                    "key": "sku",
+                    "label": "貨號"
+                }
+            ]
+        }
+    },
+    {
+        "label": "members search on create",
+        "uri": "/admin/parity-relations/_brume/form-options?field=members",
+        "status": 200,
+        "body": {
+            "data": [
+                {
+                    "value": "1",
+                    "label": "Ann",
+                    "columns": {
+                        "code": "M-1"
+                    }
+                },
+                {
+                    "value": "2",
+                    "label": "Ben",
+                    "columns": {
+                        "code": "M-2"
+                    }
+                },
+                {
+                    "value": "3",
+                    "label": "Cid",
+                    "columns": {
+                        "code": "M-3"
+                    }
+                },
+                {
+                    "value": "4",
+                    "label": "Dee",
+                    "columns": {
+                        "code": "M-4"
+                    }
+                }
+            ],
+            "pagination": {
+                "page": 1,
+                "perPage": 20,
+                "hasMore": false
+            },
+            "columns": [
+                {
+                    "key": "code",
+                    "label": "代碼"
+                }
+            ]
+        }
+    }
+]

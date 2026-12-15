@@ -15,6 +15,9 @@ renders for the same declarations, rows and permissions:
 - `form-repeaters-*.json`, `validate-repeaters.json`: JSON repeaters (a table and a stacked one with a
   nested repeater), an embeds block and a tree, their pages and their validation answers
   (`dbtest/parity_repeaters_test.go`, see "G5a repeaters, embeds and tree" below).
+- `form-relations-*.json`, `options-relations.json`, `validate-relations.json`: relation pickers
+  and a relation repeater, their pages, their options endpoint and their saves
+  (`dbtest/parity_relations_test.go`, see "G5b relations" below).
 
 ## Grids
 
@@ -240,6 +243,65 @@ Masking: the form masking above, and every row key that starts with `legacy:` be
 `"legacy:<key>"`, in the pages and in `stored` (ruling G5a-R2: each connector derives a stored
 row's missing key from its own inputs, so the hashes differ). A key a client sent or the row
 stored compares as is. Nothing else is masked.
+
+## G5b relations
+
+- **Source**: brume-laravel `tests/Feature/GoParity/GoParityRelationTest.php`, commit `886774d`
+  (branch `feat/go-parity-relations`, from `main` at `70e498e`). The `form-relations-*.json`,
+  `options-relations.json` and `validate-relations.json` files here are its
+  `tests/fixtures/go-parity/` files, copied unchanged. The same run leaves every fixture above
+  byte-identical.
+- **Command**: as above; `vendor/bin/pest tests/Feature/GoParity` writes all six sets.
+- **Setup**: time frozen at `2026-12-01 10:00:00` (UTC), no timestamps on the tables.
+  `GoParityRelationResource` at `parity-relations` (關聯) over `parity_relations` (2 rows),
+  compared by `dbtest/parity_relations_test.go`. Its form declares a required `name`, a switch
+  `is_bundle`, and five relation containers over synthetic rows:
+  - `owner` (負責商品), a BelongsTo picker (`owner_id`, nullable) with `multiple(false)`;
+  - `components` (組合內容), a BelongsToMany picker over `parity_relation_components` (composite
+    key `relation_id, product_id`, plus an undeclared `note`) with `orderColumn('position')`, a
+    required number extra `quantity` (min 1) and `showWhen(is_bundle == true)`;
+  - `members` (成員), a direct HasMany picker over `parity_relation_members.relation_id`
+    (nullable);
+  - `picks` (精選), a JSON picker with a switch extra `featured`;
+  - `items` (明細), a relation repeater over `parity_relation_items` with a required `title`
+    (max 50), `orderColumn('position')` and `distinct('title')`.
+
+  The products source (`owner`, `components`, `picks`) lists the active rows of
+  `parity_relation_products` (4 active, `Epsilon` inactive), searches `name` and `sku` and has the
+  column `sku` (貨號); the members source lists every member with the column `code` (代碼). Row 1
+  has owner 1, components Beta (qty 2, position 0, note `禮盒`) and Alpha (qty 1, position 1),
+  members 1 and 2, items `Lid` and `Base` (positions 0 and 1) and picks `[{"id":"3","featured":true}]`;
+  row 2 owns member 3 and item 3; member 4 has no parent.
+
+| File | Request |
+| --- | --- |
+| `form-relations-create.json` | `/admin/parity-relations/create` |
+| `form-relations-edit.json` | `/admin/parity-relations/1/edit` |
+| `options-relations.json` | four `GET .../_brume/form-options` requests (below) |
+| `validate-relations.json` | `PUT /admin/parity-relations/{id}` or `POST /admin/parity-relations`, once per case, in order |
+
+`options-relations.json` is a list of `{label, uri, status, body}`: a `components` search page
+(`q=a`, `per_page=2`, with `columns` and `hasMore`), a `components` lookup of three ids on row 1
+(two stored, one not) and a `picks` lookup on row 1, both answering `authority`, and a `members`
+search on create. Go requests the same URIs and compares the bodies.
+
+`validate-relations.json` is a list of `{label, before, method, uri, payload, status, errors,
+stored}`. Each edit case's `payload` is row 1's form values as the edit dialog serves them at that
+moment (so each case starts from what the cases before it stored) with the case's change;
+`before`, when not null, is SQL run first; `stored` is every row of `parity_relations` (`picks`
+decoded), `parity_relation_components`, `parity_relation_members` and `parity_relation_items`,
+ordered. The cases: a complete save, components reordered with a quantity changed, items
+reordered, an item renamed and one added, an item removed, a component removed, every container
+omitted (all kept), components inactive (`is_bundle` off: the submitted selection ignored), shown
+again, a foreign item id, item id `"007"`, component id `"007"`, a component id as an integer, a
+duplicate component, an inactive product selected, a component without `quantity`, a duplicate item
+title, members moved and deselected, an unknown member, picks changed, an inactive pick, owner set,
+owner as a list, owner cleared, components `[]`, items `{}`, a create with children, a create with
+an item id, and (after deactivating products 1 and 2) record 3's kept selections no longer
+eligible. Go replays them in order on the same rows and compares the status, a 422's errors as
+above and `stored`.
+
+The page masking is the form masking above. Nothing else is masked.
 
 ## Tree canonical cases
 

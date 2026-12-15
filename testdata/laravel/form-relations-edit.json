@@ -1,0 +1,395 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "form",
+        "title": "編輯關聯",
+        "formId": "brume.parity-relations",
+        "name": "關聯",
+        "mode": "edit",
+        "form": {
+            "layout": "stacked",
+            "nodes": [
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "名稱 為必填。"
+                            }
+                        ],
+                        "type": "text",
+                        "name": "name",
+                        "label": "名稱",
+                        "required": true
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "defaultValue": false,
+                        "type": "switch",
+                        "name": "is_bundle",
+                        "label": "組合商品"
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "remote": {
+                            "url": "/admin/parity-relations/1/_brume/form-options?field=owner"
+                        },
+                        "type": "relation",
+                        "name": "owner",
+                        "label": "負責商品",
+                        "multiple": false,
+                        "fields": []
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "hydrateAuthority": true,
+                        "remote": {
+                            "url": "/admin/parity-relations/1/_brume/form-options?field=components"
+                        },
+                        "type": "relation",
+                        "name": "components",
+                        "label": "組合內容",
+                        "multiple": true,
+                        "showWhen": {
+                            "op": "eq",
+                            "field": {
+                                "scope": "root",
+                                "path": "is_bundle"
+                            },
+                            "value": true
+                        },
+                        "fields": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "integer",
+                                            "message": "數量 必須是整數。"
+                                        },
+                                        {
+                                            "rule": "required",
+                                            "message": "數量 為必填。"
+                                        },
+                                        {
+                                            "rule": "min",
+                                            "value": 1,
+                                            "message": "數量 至少 1。"
+                                        }
+                                    ],
+                                    "type": "number",
+                                    "name": "quantity",
+                                    "label": "數量",
+                                    "min": 1,
+                                    "required": true
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "remote": {
+                            "url": "/admin/parity-relations/1/_brume/form-options?field=members"
+                        },
+                        "type": "relation",
+                        "name": "members",
+                        "label": "成員",
+                        "multiple": true,
+                        "fields": []
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "hydrateAuthority": true,
+                        "remote": {
+                            "url": "/admin/parity-relations/1/_brume/form-options?field=picks"
+                        },
+                        "type": "relation",
+                        "name": "picks",
+                        "label": "精選",
+                        "multiple": true,
+                        "fields": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "defaultValue": false,
+                                    "type": "switch",
+                                    "name": "featured",
+                                    "label": "主打"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "type": "repeater",
+                        "name": "items",
+                        "label": "明細",
+                        "mode": "relation",
+                        "sortable": true,
+                        "distinct": [
+                            "title"
+                        ],
+                        "nodes": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "required",
+                                            "message": "標題 為必填。"
+                                        },
+                                        {
+                                            "rule": "maxLength",
+                                            "value": 50,
+                                            "message": "標題 不得超過 50 個字元。"
+                                        }
+                                    ],
+                                    "type": "text",
+                                    "name": "title",
+                                    "label": "標題",
+                                    "required": true,
+                                    "maxLength": 50
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "rowFields": [
+                {
+                    "row": [
+                        {
+                            "path": "owner",
+                            "key": "1",
+                            "id": "1"
+                        }
+                    ],
+                    "fields": {}
+                },
+                {
+                    "row": [
+                        {
+                            "path": "components",
+                            "key": "2",
+                            "id": "2"
+                        }
+                    ],
+                    "fields": {
+                        "quantity": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "數量 必須是整數。"
+                                },
+                                {
+                                    "rule": "required",
+                                    "message": "數量 為必填。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 1,
+                                    "message": "數量 至少 1。"
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "row": [
+                        {
+                            "path": "components",
+                            "key": "1",
+                            "id": "1"
+                        }
+                    ],
+                    "fields": {
+                        "quantity": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "數量 必須是整數。"
+                                },
+                                {
+                                    "rule": "required",
+                                    "message": "數量 為必填。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 1,
+                                    "message": "數量 至少 1。"
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "row": [
+                        {
+                            "path": "members",
+                            "key": "1",
+                            "id": "1"
+                        }
+                    ],
+                    "fields": {}
+                },
+                {
+                    "row": [
+                        {
+                            "path": "members",
+                            "key": "2",
+                            "id": "2"
+                        }
+                    ],
+                    "fields": {}
+                },
+                {
+                    "row": [
+                        {
+                            "path": "picks",
+                            "key": "3",
+                            "id": "3"
+                        }
+                    ],
+                    "fields": {
+                        "featured": {
+                            "readOnly": false,
+                            "rules": []
+                        }
+                    }
+                },
+                {
+                    "row": [
+                        {
+                            "path": "items",
+                            "key": "record:1",
+                            "id": "1"
+                        }
+                    ],
+                    "fields": {
+                        "title": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "required",
+                                    "message": "標題 為必填。"
+                                },
+                                {
+                                    "rule": "maxLength",
+                                    "value": 50,
+                                    "message": "標題 不得超過 50 個字元。"
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "row": [
+                        {
+                            "path": "items",
+                            "key": "record:2",
+                            "id": "2"
+                        }
+                    ],
+                    "fields": {
+                        "title": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "required",
+                                    "message": "標題 為必填。"
+                                },
+                                {
+                                    "rule": "maxLength",
+                                    "value": 50,
+                                    "message": "標題 不得超過 50 個字元。"
+                                }
+                            ]
+                        }
+                    }
+                }
+            ]
+        },
+        "values": {
+            "name": "Bundle",
+            "is_bundle": true,
+            "owner": {
+                "id": "1"
+            },
+            "components": [
+                {
+                    "id": "2",
+                    "quantity": 2
+                },
+                {
+                    "id": "1",
+                    "quantity": 1
+                }
+            ],
+            "members": [
+                {
+                    "id": "1"
+                },
+                {
+                    "id": "2"
+                }
+            ],
+            "picks": [
+                {
+                    "id": "3",
+                    "featured": true
+                }
+            ],
+            "items": [
+                {
+                    "_brume": {
+                        "key": "record:1",
+                        "id": "1"
+                    },
+                    "title": "Lid"
+                },
+                {
+                    "_brume": {
+                        "key": "record:2",
+                        "id": "2"
+                    },
+                    "title": "Base"
+                }
+            ]
+        },
+        "submit": {
+            "method": "put",
+            "url": "/admin/parity-relations/1",
+            "label": "儲存"
+        },
+        "after": {
+            "options": [
+                "list",
+                "edit",
+                "create"
+            ],
+            "default": "list"
+        },
+        "presentation": "modal",
+        "size": "md",
+        "record": {
+            "id": 1
+        },
+        "uploadUrl": "/admin/parity-relations/1/_brume/upload",
+        "listUrl": "/admin/parity-relations"
+    }
+}

@@ -1,0 +1,199 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "form",
+        "title": "新增關聯",
+        "formId": "brume.parity-relations",
+        "name": "關聯",
+        "mode": "create",
+        "form": {
+            "layout": "stacked",
+            "nodes": [
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "名稱 為必填。"
+                            }
+                        ],
+                        "type": "text",
+                        "name": "name",
+                        "label": "名稱",
+                        "required": true
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "defaultValue": false,
+                        "type": "switch",
+                        "name": "is_bundle",
+                        "label": "組合商品"
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "remote": {
+                            "url": "/admin/parity-relations/_brume/form-options?field=owner"
+                        },
+                        "type": "relation",
+                        "name": "owner",
+                        "label": "負責商品",
+                        "multiple": false,
+                        "fields": []
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "hydrateAuthority": true,
+                        "remote": {
+                            "url": "/admin/parity-relations/_brume/form-options?field=components"
+                        },
+                        "type": "relation",
+                        "name": "components",
+                        "label": "組合內容",
+                        "multiple": true,
+                        "showWhen": {
+                            "op": "eq",
+                            "field": {
+                                "scope": "root",
+                                "path": "is_bundle"
+                            },
+                            "value": true
+                        },
+                        "fields": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "integer",
+                                            "message": "數量 必須是整數。"
+                                        },
+                                        {
+                                            "rule": "required",
+                                            "message": "數量 為必填。"
+                                        },
+                                        {
+                                            "rule": "min",
+                                            "value": 1,
+                                            "message": "數量 至少 1。"
+                                        }
+                                    ],
+                                    "type": "number",
+                                    "name": "quantity",
+                                    "label": "數量",
+                                    "min": 1,
+                                    "required": true
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "remote": {
+                            "url": "/admin/parity-relations/_brume/form-options?field=members"
+                        },
+                        "type": "relation",
+                        "name": "members",
+                        "label": "成員",
+                        "multiple": true,
+                        "fields": []
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "hydrateAuthority": true,
+                        "remote": {
+                            "url": "/admin/parity-relations/_brume/form-options?field=picks"
+                        },
+                        "type": "relation",
+                        "name": "picks",
+                        "label": "精選",
+                        "multiple": true,
+                        "fields": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "defaultValue": false,
+                                    "type": "switch",
+                                    "name": "featured",
+                                    "label": "主打"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "type": "repeater",
+                        "name": "items",
+                        "label": "明細",
+                        "mode": "relation",
+                        "sortable": true,
+                        "distinct": [
+                            "title"
+                        ],
+                        "nodes": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "required",
+                                            "message": "標題 為必填。"
+                                        },
+                                        {
+                                            "rule": "maxLength",
+                                            "value": 50,
+                                            "message": "標題 不得超過 50 個字元。"
+                                        }
+                                    ],
+                                    "type": "text",
+                                    "name": "title",
+                                    "label": "標題",
+                                    "required": true,
+                                    "maxLength": 50
+                                }
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        "values": {
+            "name": null,
+            "is_bundle": false,
+            "owner": null,
+            "components": [],
+            "members": [],
+            "picks": [],
+            "items": []
+        },
+        "submit": {
+            "method": "post",
+            "url": "/admin/parity-relations",
+            "label": "儲存"
+        },
+        "after": {
+            "options": [
+                "list",
+                "edit",
+                "create"
+            ],
+            "default": "list"
+        },
+        "presentation": "modal",
+        "size": "md",
+        "uploadUrl": "/admin/parity-relations/_brume/upload",
+        "listUrl": "/admin/parity-relations"
+    }
+}
