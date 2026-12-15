@@ -206,9 +206,25 @@ func TestSeededRowsAndRawFAQs(t *testing.T) {
 				"answer": "<p>開封後請於&nbsp;<b>六個月</b>&nbsp;內用完：</p>\n<ul>\n<li>放在陰涼處</li>\n<li>避免陽光直射</li>\n</ul>"},
 		}
 	}
+	// The stored text itself, so that each row's key order (_brume, question, answer) is checked.
+	storedFAQs := func(id int) string {
+		t.Helper()
+		var s string
+		if err := db.QueryRowContext(ctx, `SELECT faqs FROM products WHERE id = ?`, id).Scan(&s); err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	wantStored := func(i int) string {
+		return fmt.Sprintf(`[{"_brume":{"key":"faq-%[1]d-1"},"question":"敏感肌可以使用嗎？","answer":"<p>可以。配方<strong>不含香精與色素</strong>，第一次使用建議先在耳後試擦。</p>"},`+
+			`{"_brume":{"key":"faq-%[1]d-2"},"question":"開封後可以放多久？","answer":"<p>開封後請於&nbsp;<b>六個月</b>&nbsp;內用完：</p>\n<ul>\n<li>放在陰涼處</li>\n<li>避免陽光直射</li>\n</ul>"}]`, i)
+	}
 	for _, i := range []int{1, 2} {
 		if got := raw(i)["faqs"]; !reflect.DeepEqual(got, wantFAQs(i)) {
 			t.Errorf("product %d faqs: %#v", i, got)
+		}
+		if got := storedFAQs(i); got != wantStored(i) {
+			t.Errorf("product %d stored faqs:\n%s\nwant\n%s", i, got, wantStored(i))
 		}
 	}
 	if got, ok := raw(3)["faqs"]; !ok || got != nil {
@@ -227,6 +243,9 @@ func TestSeededRowsAndRawFAQs(t *testing.T) {
 	}
 	if got := raw(1)["faqs"]; !reflect.DeepEqual(got, wantFAQs(1)) {
 		t.Errorf("faqs after reset: %#v", got)
+	}
+	if got := storedFAQs(1); got != wantStored(1) {
+		t.Errorf("stored faqs after reset: %s", got)
 	}
 
 	want := map[int][3]string{
