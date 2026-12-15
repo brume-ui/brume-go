@@ -56,11 +56,11 @@ func TestEndpointsKey(t *testing.T) {
 	if !reflect.DeepEqual(page["endpoints"], all) {
 		t.Errorf("endpoints %v", page["endpoints"])
 	}
-	if got := endpoints("/admin/orders"); !reflect.DeepEqual(got, all) {
+	if got := endpoints("/admin/orders", false); !reflect.DeepEqual(got, all) {
 		t.Errorf("endpoints() %v", got)
 	}
 	// Without a page URL (a grid not served by Admin.Grid) there are no endpoints.
-	if got := endpoints(""); got != nil {
+	if got := endpoints("", true); got != nil {
 		t.Errorf("no base: %v", got)
 	}
 	page, _, err := g.Envelope(context.Background(), Env{Locale: "en"}, State{})

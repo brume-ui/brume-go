@@ -47,6 +47,11 @@ type Grid struct {
 	exportFilename     string // "" for "<title>-2006-01-02-150405"
 	quickFields        func(f *form.Form)
 	quickSave          func(w http.ResponseWriter, r *http.Request, fields func(f *form.Form))
+	orderDecl          *orderDecl // Orderable or TreeView; nil for neither
+	reorderLabel       string     // ReorderLabel; "" for the default
+	tree               *treeDecl  // TreeView; nil for a flat list
+	orderSaved         func(ctx context.Context, changed []string) error
+	builtTree          *hierarchy // the tree read for this request (see treeRows)
 }
 
 // New starts a grid titled title, 20 rows a page out of [10, 20, 50, 100].
@@ -153,37 +158,50 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	g.filters.check()
 	g.checkActions()
 	g.checkEditors()
+	ordering := g.ordering()
 	st = g.correct(st)
-	q := g.query(st)
-	res, err := g.src.Query(ctx, q)
-	if err != nil {
-		return nil, 0, err
-	}
-	lastPage = max(1, (res.Total+st.PerPage-1)/st.PerPage)
-	if st.Page > lastPage {
-		if env.RedirectPastEnd {
-			return nil, lastPage, ErrPastEnd
-		}
-		st.Page = lastPage
-		q.Offset = (lastPage - 1) * st.PerPage
-		if res, err = g.src.Query(ctx, q); err != nil {
-			return nil, 0, err
-		}
-	}
 
-	ep := endpoints(env.BaseURL)
+	ep := endpoints(env.BaseURL, ordering != nil && env.can("update"))
 	// Without the endpoint nothing could run them, so no actions are offered.
 	var rowActions []*Action
 	if ep != nil {
 		rowActions = g.allowedActions(env, targetRow)
 	}
-	rows := make([]map[string]any, 0, len(res.Rows))
-	for _, r := range res.Rows {
-		row, err := g.row(r, rowActions, env.EditURL)
+	var rows []map[string]any
+	var pagination map[string]any
+	if ordering != nil && ordering.mode == "tree" {
+		// Every row of the Source at once, depth first: one page holding them all.
+		if rows, err = g.treeRowsSchema(ctx, rowActions, env.EditURL); err != nil {
+			return nil, 0, err
+		}
+		lastPage = 1
+		pagination = map[string]any{"page": 1, "perPage": max(1, len(rows)), "total": len(rows), "lastPage": 1}
+	} else {
+		q := g.query(st)
+		res, err := g.src.Query(ctx, q)
 		if err != nil {
 			return nil, 0, err
 		}
-		rows = append(rows, row)
+		lastPage = max(1, (res.Total+st.PerPage-1)/st.PerPage)
+		if st.Page > lastPage {
+			if env.RedirectPastEnd {
+				return nil, lastPage, ErrPastEnd
+			}
+			st.Page = lastPage
+			q.Offset = (lastPage - 1) * st.PerPage
+			if res, err = g.src.Query(ctx, q); err != nil {
+				return nil, 0, err
+			}
+		}
+		rows = make([]map[string]any, 0, len(res.Rows))
+		for _, r := range res.Rows {
+			row, err := g.row(r, rowActions, env.EditURL)
+			if err != nil {
+				return nil, 0, err
+			}
+			rows = append(rows, row)
+		}
+		pagination = map[string]any{"page": st.Page, "perPage": st.PerPage, "total": res.Total, "lastPage": lastPage}
 	}
 	columns := make([]map[string]any, len(g.columns))
 	for i, c := range g.columns {
@@ -196,7 +214,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		"gridId":         g.id,
 		"columns":        columns,
 		"rows":           rows,
-		"pagination":     map[string]any{"page": st.Page, "perPage": st.PerPage, "total": res.Total, "lastPage": lastPage},
+		"pagination":     pagination,
 		"query":          stateQuery(st),
 		"perPageOptions": g.perPageChoices(),
 		"appliedFilters": g.appliedFilters(ctx, env, st),
@@ -218,6 +236,11 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		page["endpoints"] = ep
 		if g.exportable && env.can("export") {
 			page["export"] = map[string]any{"url": endpointBase(env.BaseURL) + "/_brume/export"}
+		}
+		// Dragging needs update: without it the reorder endpoint is left out, and a list's
+		// ordering with it (a tree keeps its ordering, which is what lays its rows out as a tree).
+		if _, reorder := ep["reorder"]; ordering != nil && (ordering.mode == "tree" || reorder) {
+			page["ordering"] = ordering.schema()
 		}
 	}
 	if g.empty != nil {
@@ -250,7 +273,8 @@ func (g *Grid) correct(st State) State {
 }
 
 // query is the source query for st. A sort ends with the key so ties keep a stable order; with
-// no sort and no DefaultSort the key ascending orders the rows.
+// no sort and no DefaultSort the declared ordering (Orderable, TreeView) orders the rows, else
+// the key ascending.
 func (g *Grid) query(st State) source.Query {
 	key := g.src.Key().Field
 	q := source.Query{Conditions: g.filters.conditions(st), Offset: (st.Page - 1) * st.PerPage, Limit: st.PerPage}
@@ -261,9 +285,12 @@ func (g *Grid) query(st State) source.Query {
 	if sort == nil {
 		sort = g.defaultSort
 	}
-	if sort == nil {
+	switch {
+	case sort == nil && g.orderDecl != nil:
+		q.Sort = g.orderingSort()
+	case sort == nil:
 		q.Sort = []source.Order{{Field: key}}
-	} else {
+	default:
 		q.Sort = []source.Order{*sort}
 		if sort.Field != key {
 			q.Sort = append(q.Sort, source.Order{Field: key})
@@ -302,7 +329,7 @@ func (g *Grid) appliedFilters(ctx context.Context, env Env, st State) []map[stri
 }
 
 // row is one Row: each column's value, _meta with only its non-empty sub-maps (href, content,
-// raw, actions), and the id, written last so nothing a column holds can replace the row's
+// raw, depth, actions), and the id, written last so nothing a column holds can replace the row's
 // identity. rowActions are the row actions the user may run, for _meta.actions; editURL (nil for
 // none) gives _meta.editUrl.
 func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(rec source.Record, id string) string) (map[string]any, error) {
@@ -310,6 +337,7 @@ func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(rec sourc
 	href := map[string]any{}
 	content := map[string]any{}
 	raw := map[string]any{}
+	depth := map[string]any{}
 	for _, c := range g.columns {
 		v, err := c.cellValue(r)
 		if err != nil {
@@ -328,6 +356,13 @@ func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(rec sourc
 				}
 				content[c.key] = ct.node
 			}
+		}
+		if c.treeDepth != "" {
+			d, err := c.treeDepthOf(r)
+			if err != nil {
+				return nil, err
+			}
+			depth[c.key] = d
 		}
 		// The value the editor starts from, when Display changed what the cell shows.
 		if c.editor != nil && c.value != nil {
@@ -348,6 +383,9 @@ func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(rec sourc
 	}
 	if len(raw) > 0 {
 		meta["raw"] = raw
+	}
+	if len(depth) > 0 {
+		meta["depth"] = depth
 	}
 	// Left out means every row action; an empty list (none on this row) is still sent.
 	if keys := rowActionKeys(rowActions, r); keys != nil {

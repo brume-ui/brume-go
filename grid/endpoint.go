@@ -75,18 +75,23 @@ func WriteError(w http.ResponseWriter, status int, message string, errors map[st
 
 // endpoints is the envelope's endpoints key for the page at base: the action, cell and options
 // templates, offered by every grid page whatever it declares, as brume-laravel's (Grid.php
-// endpoints()); an endpoint the grid has nothing for answers 404. nil when the grid is not
-// served at a page URL.
-func endpoints(base string) map[string]any {
+// endpoints()); an endpoint the grid has nothing for answers 404. reorder adds the reorder
+// endpoint (a grid with ordering, for a user who may update). nil when the grid is not served at
+// a page URL.
+func endpoints(base string, reorder bool) map[string]any {
 	if base == "" {
 		return nil
 	}
 	base = endpointBase(base)
-	return map[string]any{
+	ep := map[string]any{
 		"action":  base + "/_brume/actions/{action}",
 		"cell":    base + "/_brume/cells/{id}",
 		"options": base + "/_brume/options/{source}",
 	}
+	if reorder {
+		ep["reorder"] = base + "/_brume/reorder"
+	}
+	return ep
 }
 
 // endpointBase is the path the _brume endpoints hang under: base without a trailing slash, so a

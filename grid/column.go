@@ -2,7 +2,10 @@ package grid
 
 import (
 	"fmt"
+	"math"
+	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/brume-ui/brume-go/source"
@@ -32,6 +35,8 @@ type Column struct {
 
 	noExport    bool                               // Exportable(false)
 	exportUsing func(v any, row source.Record) any // ExportUsing
+
+	treeDepth string // Tree's depth field; "" for a plain column
 }
 
 // Numeric right-aligns the column for numbers.
@@ -136,6 +141,39 @@ func (c *Column) Display(fn func(v any, row source.Record) any) *Column {
 	return c
 }
 
+// Tree shows the column as a tree: each row is indented by its depth, read from the row's
+// depthField (0 is a root; NULL counts as 0), and joined to its parent by a quiet elbow, the
+// cell keeping its own display. The grid does not reorder rows: the Source must return them in
+// tree order, each parent right before its children. A depth that is not a whole number from 0
+// (an integer or a string of digits) makes the list fail. For a tree the grid lays out and
+// reorders itself, see Grid.TreeView.
+func (c *Column) Tree(depthField string) *Column { c.treeDepth = depthField; return c }
+
+// treeDepthOf is the row's tree level for Tree: a whole number from 0, given as an integer or a
+// string of digits (a database may return either); NULL counts as a root.
+func (c *Column) treeDepthOf(row source.Record) (int, error) {
+	v := row[c.treeDepth]
+	if v == nil {
+		return 0, nil
+	}
+	if s, ok := v.(string); ok && s != "" && strings.Trim(s, "0123456789") == "" {
+		if n, err := strconv.Atoi(s); err == nil {
+			return n, nil
+		}
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		if n := rv.Int(); n >= 0 && n <= math.MaxInt {
+			return int(n), nil
+		}
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		if n := rv.Uint(); n <= math.MaxInt {
+			return int(n), nil
+		}
+	}
+	return 0, fmt.Errorf("brume: 欄位「%s」的 Tree() 層級必須是 0 以上的整數（0 = 頂層），目前是 %T。請確認層級欄位的值。", c.key, v)
+}
+
 // Exportable sets whether the column goes into the grid's Excel export; every column does by
 // default, those Hidden by default included.
 func (c *Column) Exportable(on bool) *Column { c.noExport = !on; return c }
@@ -185,6 +223,9 @@ func (c *Column) schema(locale string, locked bool) map[string]any {
 	}
 	if c.fixed != "" {
 		s["fixed"] = c.fixed
+	}
+	if c.treeDepth != "" {
+		s["tree"] = true
 	}
 	return s
 }

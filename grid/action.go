@@ -241,8 +241,12 @@ func (a *Action) schema(env Env) actionDef {
 	return def
 }
 
-// actionsOf is target's actions: the declared ones in order, then Deletable's delete.
+// actionsOf is target's actions: the declared ones in order, then Deletable's delete. A tree has
+// no selection, so no batch actions.
 func (g *Grid) actionsOf(locale, target string) []*Action {
+	if g.tree != nil && target == targetBatch {
+		return nil
+	}
 	var out []*Action
 	for _, a := range g.actions {
 		if a.target == target {
