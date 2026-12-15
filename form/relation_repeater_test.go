@@ -150,7 +150,7 @@ func TestRelationRepeaterChecks(t *testing.T) {
 
 	has(t, "HasMany on a text", func() { New("x").Text("a", "A").HasMany(lineStore()) }, "HasMany does not apply")
 	has(t, "nil store", func() { New("x").Repeater("l", "L", rows).HasMany(nil) }, "needs a child store")
-	has(t, "twice", func() { New("x").Repeater("l", "L", rows).HasMany(lineStore()).HasMany(lineStore()) }, "HasMany")
+	has(t, "twice", func() { New("x").Repeater("l", "L", rows).HasMany(lineStore()).HasMany(lineStore()) }, "takes one HasMany store")
 	has(t, "dotted name", func() { New("x").Repeater("a.b", "L", rows).HasMany(lineStore()) }, "Declare nested relations at their own row.")
 
 	has(t, "order column is a row field", func() {
@@ -232,5 +232,30 @@ func TestRelationRepeaterSaveRefused(t *testing.T) {
 	f, _ := linesForm(lineStore(), false)
 	if _, err := f.ValidateSave(context.Background(), Env{Locale: zh}, map[string]any{}); err == nil || !strings.Contains(err.Error(), "relation repeaters cannot be saved yet") {
 		t.Errorf("err = %v", err)
+	}
+}
+
+const plainPanic = "action and quick-create forms take flat fields only"
+
+// A relation repeater is not a plain field: action forms, quick create and upload extras refuse it.
+func TestRelationRepeaterIsNotPlain(t *testing.T) {
+	decl := func(f *Form) { f.Repeater("l", "L", func(r *Form) { r.Text("sku", "S") }).HasMany(lineStore()) }
+	if got := panicText(func() { f := New("x"); decl(f); f.PlainFields(Env{}) }); !strings.Contains(got, plainPanic) {
+		t.Errorf("PlainFields panic %q", got)
+	}
+	if got := panicText(func() {
+		New("x").File("doc", "D").Extra(decl)
+	}); !strings.Contains(got, "Upload extras must be flat non-upload fields.") {
+		t.Errorf("upload extra panic %q", got)
+	}
+}
+
+func TestRelationRepeaterNeedsRecordKey(t *testing.T) {
+	f, _ := linesForm(lineStore(), false)
+	f.ForRecord(source.Record{"id": int64(5)})
+	s := f.newSnapshot(f.Record(), Env{})
+	s.recordKey = nil
+	if _, err := s.relationRows(f.fieldAt("lines")); err == nil {
+		t.Error("want an error, not a panic")
 	}
 }

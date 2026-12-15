@@ -651,7 +651,7 @@ func (fld *Field) Extra(fields func(f *Form)) *Field {
 // form, quick create or an upload's Extra.
 func (fld *Field) isPlain() bool {
 	return slices.Contains(plainTypes, fld.typ) && !fld.isListbox() && !strings.Contains(fld.name, ".") &&
-		fld.remote == nil && !fld.schema.has("excludeSelectedIn")
+		fld.remote == nil && !fld.schema.has("excludeSelectedIn") && fld.relation() != relRepeater
 }
 
 // Directory is where stored files go (brume/<form id> by default).

@@ -11,6 +11,7 @@ import (
 
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/internal/contract"
+	"github.com/brume-ui/brume-go/source"
 )
 
 func quickFields(f *form.Form) {
@@ -123,10 +124,26 @@ func TestQuickCreateEndpoint(t *testing.T) {
 	}
 }
 
+// noChildren is a ChildStore that holds nothing.
+type noChildren struct{}
+
+func (noChildren) Children(context.Context, string, string) ([]source.Child, error) { return nil, nil }
+func (noChildren) Save(context.Context, string, source.ChildDiff) error             { return nil }
+
 func TestQuickCreateDeclarationPanics(t *testing.T) {
 	for name, fn := range map[string]func(){
 		"upload field": func() { New("x").QuickCreate(func(f *form.Form) { f.Image("cover", "") }) },
 		"nil func":     func() { New("x").QuickCreate(nil) },
+		"relation repeater in an action form": func() {
+			New("x").RowAction("a", "A").Form(func(f *form.Form) {
+				f.Repeater("l", "L", func(r *form.Form) { r.Text("sku", "S") }).HasMany(noChildren{})
+			}, "", "")
+		},
+		"relation repeater": func() {
+			New("x").QuickCreate(func(f *form.Form) {
+				f.Repeater("l", "L", func(r *form.Form) { r.Text("sku", "S") }).HasMany(noChildren{})
+			})
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {

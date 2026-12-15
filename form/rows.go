@@ -240,11 +240,7 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) (
 		value := newObj().set("_brume", newObj().set("key", key))
 		caps := newObj()
 		for _, child := range fld.rowForm().fields {
-			rules := []any{}
-			if child.isEditable(s.rec) {
-				rules = append(rules, child.clientRules(s.locale)...)
-			}
-			caps.set(child.path(), newObj().set("readOnly", child.isReadOnly(s.rec)).set("rules", rules))
+			caps.set(child.path(), s.capability(child, s.rec))
 			var v any
 			if child.rows != nil {
 				v, err = s.rows(child, dataGet(row, child.columnName()), template+".*."+child.path(), chain)
@@ -256,15 +252,9 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) (
 			}
 			objSet(value, child.path(), v)
 		}
-		b, err := json.Marshal(chain)
-		if err != nil {
+		if err := s.addRowFields(chain, caps); err != nil {
 			return nil, err
 		}
-		if s.contexts[string(b)] {
-			return nil, duplicateRowContext{}
-		}
-		s.contexts[string(b)] = true
-		s.rowFields = append(s.rowFields, newObj().set("row", chain).set("fields", caps))
 		out = append(out, value)
 	}
 	return out, nil
@@ -278,6 +268,9 @@ func (s *snapshot) relationRows(fld *Field) ([]any, error) {
 	out := []any{}
 	if s.rec == nil {
 		return out, nil
+	}
+	if s.recordKey == nil {
+		return nil, errors.New("brume: a relation repeater needs the record's key")
 	}
 	ctx := s.env.Context
 	if ctx == nil {
@@ -297,11 +290,7 @@ func (s *snapshot) relationRows(fld *Field) ([]any, error) {
 		value := newObj().set("_brume", newObj().set("key", "record:"+c.ID).set("id", c.ID))
 		caps := newObj()
 		for _, child := range fld.rowForm().fields {
-			rules := []any{}
-			if child.isEditable(rec) {
-				rules = append(rules, child.clientRules(s.locale)...)
-			}
-			caps.set(child.path(), newObj().set("readOnly", child.isReadOnly(rec)).set("rules", rules))
+			caps.set(child.path(), s.capability(child, rec))
 			var v any
 			if child.rows != nil {
 				v, err = s.rows(child, recordGet(rec, child.columnName()), template+".*."+child.path(), chain)
@@ -313,18 +302,36 @@ func (s *snapshot) relationRows(fld *Field) ([]any, error) {
 			}
 			objSet(value, child.path(), v)
 		}
-		b, err := json.Marshal(chain)
-		if err != nil {
+		if err := s.addRowFields(chain, caps); err != nil {
 			return nil, err
 		}
-		if s.contexts[string(b)] {
-			return nil, duplicateRowContext{}
-		}
-		s.contexts[string(b)] = true
-		s.rowFields = append(s.rowFields, newObj().set("row", chain).set("fields", caps))
 		out = append(out, value)
 	}
 	return out, nil
+}
+
+// capability is a row field's rowFields entry: whether it is readOnly and its client rules,
+// both judged against rec (the page record, or the child row of a relation row).
+func (s *snapshot) capability(child *Field, rec source.Record) *obj {
+	rules := []any{}
+	if child.isEditable(rec) {
+		rules = append(rules, child.clientRules(s.locale)...)
+	}
+	return newObj().set("readOnly", child.isReadOnly(rec)).set("rules", rules)
+}
+
+// addRowFields records a row's rowFields entry, refusing a row context seen twice.
+func (s *snapshot) addRowFields(chain []rowRef, caps *obj) error {
+	b, err := json.Marshal(chain)
+	if err != nil {
+		return err
+	}
+	if s.contexts[string(b)] {
+		return duplicateRowContext{}
+	}
+	s.contexts[string(b)] = true
+	s.rowFields = append(s.rowFields, newObj().set("row", chain).set("fields", caps))
+	return nil
 }
 
 // wrapFieldErr names the field a value error came from.
