@@ -1729,7 +1729,7 @@ separate module, so its dependencies (chi, SQLite, bcrypt, bluemonday) stay out 
 keeps the database; otherwise each run starts fresh in a temporary directory. The disabled account
 `blocked` / `blocked-password` shows the refused-login path.
 
-The 資料 menu group has three Resources on the demo's SQLite, with the rows brume-laravel's
+The 資料 menu group has four Resources on the demo's SQLite, with the rows brume-laravel's
 workbench seeds:
 
 - 訂單 (`orders.go`): 60 orders; filters (客戶 is a remote select), a scope and a selector, inline
@@ -1741,13 +1741,23 @@ workbench seeds:
   filter and batch actions. The page form has sections 基本資料 (with a 標籤顏色 colour and its
   swatches), 商品介紹 (an `html` note), 圖片 (a cover image and a 相簿 gallery with a 連結 per
   image), 預購 (shown when 預購商品 is on), 銷售與限購 (a remote 分類 select in tree order; a
-  `Saving` hook refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容. 基本資料
+  `Saving` hook refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容 (shown when
+組合商品 is on: a Pivot relation picker over `product_components` that offers every product but the
+one edited, with a 數量 per component and its order; DEMO-030 holds DEMO-001 ×2 and DEMO-002 ×1). 基本資料
   ends with a read-only 「ERP 備註」 rich text view (set on the ERP rows) and 商品介紹 holds the
   「商品說明」 rich text editor (images up to 2 MB); both render with a made-up storefront stylesheet
   served at `/storefront/`, and DEMO-001, 002 and 005 carry its layout sample. 商品介紹 ends with
   a 常見問題 repeater (at most 6 rows of a 問題 and a required 回答 editor without images); DEMO-001
-  and 002 carry two rows each. The demo's sanitiser is the README's bluemonday policy. Its
-  bundle-component field is a later feature (G5b).
+  and 002 carry two rows each. The demo's sanitiser is the README's bluemonday policy. A product
+  a bundle still uses cannot be deleted (a `Deleting` toast names the bundle); a deleted bundle
+  takes its component rows with it.
+- 商品分類 (`categories.go`): the workbench's three categories (服飾 with its child 外套, and 家居). The
+  list shows 分類名稱 and 商品數, which a wrapping DataSource adds with one grouped query per page;
+  the tree indent and the row tools are later features. The form has 分類名稱, a remote 上層分類
+  select in tree order without the category itself and its descendants (clearable, 無（頂層）), and
+  a Direct 商品 picker: a save moves the chosen products into the category and leaves the
+  deselected ones uncategorised. A category with sub-categories cannot be deleted; a deleted one
+  leaves its products uncategorised.
 - 欄位示範 (`showcase.go`): 40 items with the G4a fields, in the section titles of the workbench's
   Grid 示範 form: 基本資料 (with the id), 媒體 (cover, a gallery with a 連結 per image, documents),
   其他欄位 (ip, rate, slider, range, icon, time range, time, month, year, time zone and a

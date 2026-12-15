@@ -197,6 +197,7 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 
 	admin.Resource("/orders", "訂單", orderResource{db: db}, brume.PermissionKey("orders"))
 	admin.Resource("/products", "商品", productResource{db: db}, brume.PermissionKey("products"))
+	admin.Resource("/product-categories", "商品分類", categoryResource{db: db}, brume.PermissionKey("product-categories"))
 	admin.Resource("/field-showcase", "欄位示範", showcaseResource{db: db}, brume.PermissionKey("field-showcase"))
 	// 驗證碼示範 is not in the menu, as in the workbench.
 	admin.Resource("/captcha-demos", "驗證碼示範", captchaDemoResource{db: db}, brume.PermissionKey("captcha-demos"))
@@ -206,6 +207,7 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 		brume.MenuItem{Title: "資料", Icon: "database", Children: []brume.MenuItem{
 			{Title: "訂單", Icon: "receipt", URL: "/orders"},
 			{Title: "商品", Icon: "package", URL: "/products"},
+			{Title: "商品分類", Icon: "folder-tree", URL: "/product-categories"},
 			{Title: "欄位示範", Icon: "list-checks", URL: "/field-showcase"},
 		}},
 		brume.MenuItem{Title: "示範頁", Icon: "sparkles", Children: []brume.MenuItem{

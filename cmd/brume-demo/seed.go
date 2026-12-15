@@ -58,6 +58,17 @@ var catalogSchema = []string{
 		created_at   TIMESTAMP NOT NULL,
 		updated_at   TIMESTAMP NOT NULL
 	)`,
+	// product_components is 組合內容: one row per component of a bundle, with its quantity and
+	// its 0-based position (the workbench's catalog_product_components). The demo's SQLite does not
+	// enforce foreign keys: the 商品 Deleted hook removes a deleted bundle's rows (the workbench's
+	// cascade) and its Deleting hook keeps a product a bundle uses (the workbench's restrict).
+	`CREATE TABLE IF NOT EXISTS product_components (
+		bundle_id    INTEGER NOT NULL REFERENCES products (id),
+		component_id INTEGER NOT NULL REFERENCES products (id),
+		quantity     INTEGER NOT NULL DEFAULT 1,
+		position     INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (bundle_id, component_id)
+	)`,
 	// showcase_items is 欄位示範. Its value columns hold what the fields store: month and year as
 	// integers, the rate and range bounds as decimal strings, times as "HH:mm:ss", key-value pairs
 	// as a JSON object string, lists, list boxes, uploads, the table rows and the tree's ids as JSON
@@ -211,6 +222,12 @@ var productCategories = []struct {
 	{3, 1, "外套", 1},
 }
 
+// seedComponents are the 組合內容 of the seeded bundle DEMO-030: product id, quantity, position.
+var seedComponents = []struct{ component, quantity, position int }{
+	{1, 2, 0},
+	{2, 1, 1},
+}
+
 // labelColors are the workbench's 標籤顏色 of DEMO-001 to DEMO-003.
 var labelColors = map[int]string{1: "#e53935", 2: "#1e88e5", 3: "#43a047"}
 
@@ -345,6 +362,20 @@ func seedCatalog(ctx context.Context, db *sql.DB) error {
 				fmt.Sprintf("471000%07d", i), i%4 != 0, i == demoProducts, category,
 				i%10 == 0, shipsAt, preorderNote, perOrder, total, remaining, sold, erpAt, at, at); err != nil {
 				return fmt.Errorf("seed product %d: %w", i, err)
+			}
+		}
+	}
+
+	if empty, err := isEmpty(ctx, tx, "product_components"); err != nil {
+		return err
+	} else if empty {
+		// CatalogSeeder: the bundle (the last product) holds DEMO-001 ×2 and DEMO-002 ×1, in that
+		// order (positions 0 and 1; the workbench counts from 1).
+		for _, c := range seedComponents {
+			if _, err := tx.ExecContext(ctx,
+				`INSERT INTO product_components (bundle_id, component_id, quantity, position) VALUES (?, ?, ?, ?)`,
+				demoProducts, c.component, c.quantity, c.position); err != nil {
+				return fmt.Errorf("seed bundle component %d: %w", c.component, err)
 			}
 		}
 	}

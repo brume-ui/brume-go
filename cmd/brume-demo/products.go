@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -21,8 +22,8 @@ var labelSwatches = []string{"#e53935", "#fb8c00", "#fdd835", "#43a047", "#00897
 // the 商品 editors render with, as the workbench's ProductController::STOREFRONT_CSS.
 const storefrontCSS = "/storefront/content.css"
 
-// productResource is 商品: brume-laravel's workbench ProductController, its list and the parts
-// of its page form brume-go has (no bundle components: G5b).
+// productResource is 商品: brume-laravel's workbench ProductController, its list and its page
+// form (without the workbench's 滿額贈 gift check: promotions are not in the demo yet).
 type productResource struct{ db *sql.DB }
 
 func (p productResource) Source(*http.Request) source.DataSource {
@@ -143,11 +144,70 @@ func (p productResource) Form(_ *http.Request, f *form.Form) error {
 		f.Display("remaining_limit", "剩餘可售")
 		f.Display("sold_count", "已售出")
 	})
+	isBundle := form.Eq(form.Root("is_bundle"), true)
 	f.Section("組合內容", func(f *form.Form) {
 		f.Switch("is_bundle", "組合商品").Default(false)
+		f.RelationPicker("components", "組合內容", componentOptions(p.db)).
+			Pivot(sqlsource.Pivot(p.db, sqlsource.SQLite, "product_components", "bundle_id", "component_id")).
+			OrderColumn("position").ShowWhen(isBundle).
+			Extra(func(e *form.Form) { e.Number("quantity", "數量").Min(1).Required() })
 	})
 	f.Saving(saveProduct)
+	f.Deleting(func(ctx context.Context, rec source.Record) (*page.Feedback, error) {
+		return productDeletionBlocker(ctx, p.db, rec)
+	})
+	// The demo's SQLite does not enforce foreign keys: a deleted bundle's components go with it,
+	// as the workbench's cascade.
+	f.Deleted(func(ctx context.Context, rec source.Record) error {
+		_, err := runner(ctx, p.db).ExecContext(ctx, `DELETE FROM product_components WHERE bundle_id = ?`, rec["id"])
+		return err
+	})
 	return nil
+}
+
+// componentOptions are the 組合內容 choices: every product but the one being edited, searched by
+// name and 貨號.
+func componentOptions(db *sql.DB) *source.OptionSource {
+	return source.Options(func(_ context.Context, oc source.OptionContext) (source.DataSource, error) {
+		if oc.Record == nil {
+			return sqlsource.New(db, sqlsource.SQLite, "products"), nil
+		}
+		self := oc.Record["id"]
+		return sqlsource.New(db, sqlsource.SQLite, "products",
+			sqlsource.Scope(func(s *sqlsource.Select) { s.Where("id <> ?", self) })), nil
+	}, "name").Search("name", "identifier").Column("identifier", "貨號")
+}
+
+// productDeletionBlocker keeps a product a bundle still uses (the workbench's deletionBlocker,
+// its bundle part): the toast names the first such bundle by id.
+func productDeletionBlocker(ctx context.Context, db *sql.DB, rec source.Record) (*page.Feedback, error) {
+	var bundle string
+	err := runner(ctx, db).QueryRowContext(ctx,
+		`SELECT b.name FROM product_components c JOIN products b ON b.id = c.bundle_id
+		 WHERE c.component_id = ? ORDER BY b.id LIMIT 1`, rec["id"]).Scan(&bundle)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return page.Toast("error", fmt.Sprintf("「%v」是組合商品「%s」的內容，請先從組合中移除再刪除。", rec["name"], bundle)), nil
+}
+
+// dbRunner is what demo hooks run their own statements on.
+type dbRunner interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+// runner is the transaction the hook runs in, else db. The demo has one connection: a query on
+// db while a transaction holds it would wait for ever.
+func runner(ctx context.Context, db *sql.DB) dbRunner {
+	if tx, ok := sqlsource.Tx(ctx); ok {
+		return tx
+	}
+	return db
 }
 
 // saveProduct is the workbench's ProductPurchaseLimits and timestamps: 總限購 may not drop

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/source"
 	"github.com/go-chi/chi/v5"
@@ -372,5 +373,170 @@ func TestDemoPublishRowActions(t *testing.T) {
 		if got := isPublished(source.Record{"is_published": v}); got != want {
 			t.Errorf("isPublished(%#v) = %v, want %v", v, got, want)
 		}
+	}
+}
+
+// demoDB is a fresh in-memory demo database with the accounts and catalog seeded.
+func demoDB(t *testing.T) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	db.SetMaxOpenConns(1)
+	if err := migrate(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	if err := seedCatalog(context.Background(), db); err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+// feedbackJSON is a hook's feedback as the page receives it ("null" for none).
+func feedbackJSON(t *testing.T, fb any) string {
+	t.Helper()
+	b, err := json.Marshal(fb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// The seeded bundle DEMO-030 holds DEMO-001 ×2 and DEMO-002 ×1 at positions 0 and 1; a product a
+// bundle uses cannot be deleted (the workbench's message), and a deleted bundle takes its
+// component rows with it.
+func TestDemoBundleComponents(t *testing.T) {
+	ctx := context.Background()
+	db := demoDB(t)
+	rows, err := db.QueryContext(ctx, `SELECT bundle_id, component_id, quantity, position FROM product_components ORDER BY position`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got [][4]int
+	for rows.Next() {
+		var r [4]int
+		if err := rows.Scan(&r[0], &r[1], &r[2], &r[3]); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+	}
+	rows.Close()
+	if want := [][4]int{{30, 1, 2, 0}, {30, 2, 1, 1}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("components %v, want %v", got, want)
+	}
+
+	f := form.New("商品")
+	if err := (productResource{db: db}).Form(httptest.NewRequest(http.MethodGet, "/admin/products/1/edit", nil), f); err != nil {
+		t.Fatal(err)
+	}
+	fb, err := f.FireDeleting(ctx, source.Record{"id": int64(2), "name": "示範商品 002"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := feedbackJSON(t, fb), `{"toast":{"type":"error","message":"「示範商品 002」是組合商品「示範商品 030」的內容，請先從組合中移除再刪除。"}}`; got != want {
+		t.Errorf("deleting a component: %s, want %s", got, want)
+	}
+	if fb, err := f.FireDeleting(ctx, source.Record{"id": int64(30), "name": "示範商品 030"}); err != nil || fb != nil {
+		t.Errorf("deleting the bundle: %v %v, want no refusal", fb, err)
+	}
+	if err := f.FireDeleted(ctx, source.Record{"id": int64(30)}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM product_components`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("components after the bundle went: %d %v", n, err)
+	}
+	if fb, err := f.FireDeleting(ctx, source.Record{"id": int64(2), "name": "示範商品 002"}); err != nil || fb != nil {
+		t.Errorf("deleting a former component: %v %v, want no refusal", fb, err)
+	}
+}
+
+// 商品分類 lists 商品數 from one grouped query (a category without products counts 0); a category
+// with children cannot be deleted, and a deleted one leaves its products uncategorised.
+func TestDemoCategories(t *testing.T) {
+	ctx := context.Background()
+	db := demoDB(t)
+	if _, err := db.ExecContext(ctx, `INSERT INTO product_categories (id, parent_id, name, position) VALUES (4, 3, '空分類', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	res := categoryResource{db: db}
+	req := httptest.NewRequest(http.MethodGet, "/admin/product-categories", nil)
+	list, err := res.Source(req).Query(ctx, source.Query{Sort: []source.Order{{Field: "id"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[any]any{}
+	for _, row := range list.Rows {
+		counts[row["name"]] = row["products_count"]
+	}
+	// Seeded: category [1,2,3][i%3] unless i%4 == 0, for i = 1..30.
+	if want := map[any]any{"服飾": int64(8), "家居": int64(7), "外套": int64(8), "空分類": int64(0)}; !reflect.DeepEqual(counts, want) {
+		t.Errorf("counts %v, want %v", counts, want)
+	}
+	if rec, err := res.Source(req).Find(ctx, "1"); err != nil || rec["products_count"] != nil {
+		t.Errorf("Find: %v %v, want the plain row", rec, err)
+	}
+
+	f := form.New("商品分類")
+	if err := res.Form(httptest.NewRequest(http.MethodGet, "/admin/product-categories/1/edit", nil), f); err != nil {
+		t.Fatal(err)
+	}
+	fb, err := f.FireDeleting(ctx, source.Record{"id": int64(1), "name": "服飾"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := feedbackJSON(t, fb), `{"toast":{"type":"error","message":"「服飾」底下還有子分類，請先刪除或移走子分類。"}}`; got != want {
+		t.Errorf("deleting a parent: %s, want %s", got, want)
+	}
+	if fb, err := f.FireDeleting(ctx, source.Record{"id": int64(2), "name": "家居"}); err != nil || fb != nil {
+		t.Errorf("deleting a leaf: %v %v, want no refusal", fb, err)
+	}
+	if err := f.FireDeleted(ctx, source.Record{"id": int64(2)}); err != nil {
+		t.Fatal(err)
+	}
+	var n int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM products WHERE category_id = 2`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("products left in category 2: %d %v", n, err)
+	}
+
+	// 上層分類 offers every category but the edited one and its descendants; 組合內容 every product
+	// but the edited one.
+	choices := func(o *source.OptionSource, id any, term string) []string {
+		t.Helper()
+		var rec source.Record
+		if id != nil {
+			rec = source.Record{"id": id}
+		}
+		set, err := o.Open(ctx, source.OptionContext{Record: rec})
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, _, err := set.Page(ctx, term, 1, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var labels []string
+		for _, it := range items {
+			labels = append(labels, it.Label)
+		}
+		return labels
+	}
+	for id, want := range map[any][]string{
+		nil:      {"服飾", "外套", "空分類", "家居"},
+		int64(1): {"家居"},
+		int64(3): {"服飾", "家居"},
+		int64(4): {"服飾", "外套", "家居"},
+	} {
+		if got := choices(categoryParentOptions(db), id, ""); !reflect.DeepEqual(got, want) {
+			t.Errorf("上層分類 of %v: %v, want %v", id, got, want)
+		}
+	}
+	if got := choices(componentOptions(db), int64(30), "DEMO-03"); got != nil {
+		t.Errorf("DEMO-030 offers %v", got)
+	}
+	if got := choices(componentOptions(db), nil, "DEMO-03"); !reflect.DeepEqual(got, []string{"示範商品 030"}) {
+		t.Errorf("a new product is offered %v", got)
 	}
 }

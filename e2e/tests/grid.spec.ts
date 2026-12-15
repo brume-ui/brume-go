@@ -39,7 +39,7 @@ test.describe("訂單", () => {
   test("the menu's 資料 group links 訂單 and 商品", async ({ page }) => {
     const nav = page.getByRole("navigation", { name: "主選單" });
     await expect(nav.getByRole("link", { name: "訂單" })).toBeVisible();
-    await nav.getByRole("link", { name: "商品" }).click();
+    await nav.getByRole("link", { name: "商品", exact: true }).click();
     await expect(page).toHaveURL(/\/admin\/products$/);
     await expect(page.getByRole("heading", { name: "商品", level: 1 })).toBeVisible();
     await expect(rows(page)).toHaveCount(20);
