@@ -1506,7 +1506,7 @@ A row whose parent is empty, equal to `RootParentID` (`"0"` by default; a string
 `nil`, then only an empty or unknown parent) or not a node is a root. More than 2000 nodes, a depth
 beyond 20, a duplicate id or a cycle make the page and the save fail with a logged 500.
 
-The grid's tree view, reordering and child-adding (`?_brume_parent`) are G5c.
+The grid's tree view, reordering and child-adding are in "Ordering and trees" below.
 
 ### Relations
 
@@ -1722,6 +1722,79 @@ func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
 - Clearing a NOT NULL BelongsTo, or deselecting a Direct row whose foreign key is NOT NULL, is a
   database error: a logged 500 and a rollback. Go does not read the schema (Laravel answers a 422).
 
+### Ordering and trees
+
+G5c adds drag-to-reorder lists and tree lists. They work on any grid, standalone or a Resource's.
+The snippets compile in `example_g5c_test.go`.
+
+```go
+g.Source(src).
+	Orderable("position", false). // the order column; true numbers from the highest down
+	ReorderLabel("title").        // what the 調整順序 dialog shows per row
+	OrderSaved(func(ctx context.Context, changed []string) error { return nil })
+
+g.Source(src).
+	TreeView("parent_id", "position", grid.TreeOptions{MaxDepth: 3, Root: 0}).
+	Deletable()
+g.Column("title", "Title").Primary()
+```
+
+- **`Orderable(column, desc)`** is for a flat list. The rows are numbered 1, 2, 3, ... in
+  `column` (with `desc`, the first row gets the highest number). The order covers the whole
+  Source, never the page's search, filters or sort. Without a sort from the URL the list is shown
+  in this order, and rows whose value is NULL come last (they get a number on the first save). A
+  sort the user picks wins over it; `DefaultSort` cannot be used with it.
+- **`TreeView(parent, order, TreeOptions)`** is for rows that point at a parent row. It shows
+  **every row at once**, without paging, depth first with siblings in `order`; a row whose parent
+  is missing from the Source is shown as a root, and a cycle is cut. `Root` is the stored parent
+  of a top-level row (`0` for Dcat-style tables, `nil` for NULL; it matches as a string, so `0`
+  and `"0"` are the same). `MaxDepth` limits the levels (a root is level 1; 0 is no limit; a
+  negative value panics). A tree has no search, filters, sortable columns, batch actions, inline
+  editing or `Fixed` columns: building the grid panics with a message saying which one to remove.
+  `Deletable` is allowed and deletes one node at a time.
+- **When to use which.** `Orderable` when rows have one position among all rows; `TreeView` when
+  they also belong to a parent. Using both on one grid panics.
+- **Permissions.** The reorder endpoint (`<grid>/_brume/reorder`) needs `update`. Without it a
+  list shows its order but offers no dragging or 調整順序, a tree still shows its levels but
+  gets no `reorder` endpoint, and a POST is a 403. The endpoint's GET (the 調整順序 list) needs
+  only the view ability. Reorders are not written to an operation log (Go has none).
+- **What a save writes.** Dragging a row, or saving the 調整順序 dialog, renumbers the rows
+  whose number changed (1..N). Each goes through `DataSource.Update`, one call per changed row,
+  with only the order column; a moved tree row also gets the parent column (`Root` for the top
+  level). The answer carries an undo that the page offers as a toast. A scope that no longer
+  matches what the page showed (a row added or removed meanwhile) is a 409; a move under its own
+  descendant or beyond `MaxDepth` is a 422. The texts come from `grid.reorder.*` in `i18n`
+  (Laravel's).
+- **`OrderSaved(fn)`** runs after a save changed something, inside the same transaction, with the
+  normalized keys (strings) of the rows whose value changed. An error rolls the order back: a
+  `*page.ValidationError` is answered as a 422, any other error is a logged 500. Without
+  `Orderable` or `TreeView` the grid panics when it is built.
+- **新增子項.** A Resource's tree gets a row action `add-child` (key reserved) that opens the
+  create form with `?_brume_parent=<id>`; the form then starts with the parent field set to that
+  row. It is offered when the user may update and create, and left off for a node at `MaxDepth`
+  or one `TreeOptions.AddChild` refuses. `TreeOptions{NoAddChild: true}` leaves it out and frees
+  the key. The prefill is silent: an unknown, malformed or missing id, a form without the parent
+  field, or a flat list just gives a plain form, and nothing checks the parent again on save.
+- **`Column.Tree(depthField)`** indents the cell by the row's depth and works on any grid, as
+  display only: the source must already be in tree order (a `TreeView` grid supplies depth
+  itself). It takes a field name only; a depth that is not an integer of 0 or more (NULL is 0)
+  is a logged 500.
+
+#### Limits
+
+- G5c-R3: `source.Order.NullsLast` and `source.Query.Lock` are new. `sqlsource` writes
+  `<col> IS NULL, <col> <dir>` and, inside `InTx` on PostgreSQL or MySQL, `FOR UPDATE`; it
+  ignores `Lock` outside a transaction and on SQLite. A host `DataSource` that ignores these
+  fields still works, but its NULL order values may sort first and its reads are not locked.
+- G5c-R4: writes are one `DataSource.Update` per changed row, only the order column (and the
+  parent column for the moved row), with no model events. `sqlsource` does not stamp
+  `updated_at`; a host source that does differs from Laravel's `toBase()->update()`. Without a
+  `Transactor` the writes run one by one, so an error midway leaves the earlier ones.
+- G5c-R6: `Column.Tree` takes a field name only (Laravel also takes a closure).
+- A tree reads every row once per request; keep it to a few thousand rows. A list's 調整順序
+  dialog loads at most 1000 rows, and a list with more answers a 422.
+- The custom page with a tree grid (`/category-board`) is G6.
+
 ## Demo
 
 ```sh
@@ -1842,16 +1915,14 @@ workflow's `update-snapshots` dispatch.
 G4a adds the remaining small and structural fields, `when()` branches, `enableWhen`,
 `excludeSelectedIn`, the `block`, `html` and `button` nodes, upload `extra` sub-forms and
 per-row edit refusal, G4b the rich text, markdown, map and captcha fields with editor images
-and address search, G5a the JSON repeater, `embeds` blocks and the tree field, and G5b relation
-pickers and relation repeaters, to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in, permissions, dashboards and error
+and address search, G5a the JSON repeater, `embeds` blocks and the tree field, G5b relation
+pickers and relation repeaters, and G5c grid ordering and trees, to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in, permissions, dashboards and error
 pages). Not built yet (each is a later batch, on request); there is no declaration for any of
 these in the Go API:
 
 - G5d: nested relations (a relation inside a relation row), soft delete and `restoreRemoved`,
   extras on BelongsTo and Direct pickers, uploads and remote fields in relation rows, picker
   `sections` and `rowContext`/`ancestorSources`, and the promotions and compositions pages;
-- G5c: the grid tree view, reordering, adding a child (新增子項) and tree parents
-  (`?_brume_parent`);
 - G6: form `widget()` nodes, `selectTable` grid filters, the extra grid editors, widgets and
   custom widget pages, metrics;
 - G7: steps forms and drafts;
@@ -1863,7 +1934,6 @@ host's `Auth` and `Authorizer` instead.
 
 Also not built yet, from G2's list:
 
-- Ordering and the grid tree view (drag to reorder; G5c).
 - Toolbar widgets and row tools.
 - Column groups and combined headers; filters in column headers.
 - Callback filters (`where`, `whereBetween`); `day`, `month`, `year`, `findInSet` and `json` filters.
