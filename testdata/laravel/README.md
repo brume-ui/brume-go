@@ -12,6 +12,9 @@ renders for the same declarations, rows and permissions:
 - `form-editors-*.json`, `validate-editors.json`: rich text, markdown, map and captcha, their pages
   and their validation answers (`dbtest/parity_editors_test.go`, see "G4b editors, map and captcha"
   below).
+- `form-repeaters-*.json`, `validate-repeaters.json`: JSON repeaters (a table and a stacked one with a
+  nested repeater), an embeds block and a tree, their pages and their validation answers
+  (`dbtest/parity_repeaters_test.go`, see "G5a repeaters, embeds and tree" below).
 
 ## Grids
 
@@ -194,6 +197,49 @@ returning its input (the seed and every saved value are HTML HTMLPurifier leaves
 G4b-R1) and a `Config.Geocoder` that is never called, so the Leaflet map emits `search` as
 Laravel's default Nominatim makes it (ruling G4b-R3). The page masking is the form masking above;
 nothing else is masked.
+
+## G5a repeaters, embeds and tree
+
+- **Source**: brume-laravel `tests/Feature/GoParity/GoParityRepeaterTest.php`, commit `cb4e0e8`
+  (branch `feat/go-parity-repeaters`, from `main` at `f80ffa5`). The `form-repeaters-*.json` and
+  `validate-repeaters.json` files here are its `tests/fixtures/go-parity/` files, copied unchanged.
+  The same run leaves every fixture above byte-identical.
+- **Command**: as above; `vendor/bin/pest tests/Feature/GoParity` writes all five sets.
+- **Setup**: time frozen at `2026-12-01 10:00:00` (UTC). `GoParityRepeaterResource` at
+  `parity-repeaters` (結構) over `parity_repeaters` (1 row, the JSON columns cast to `array`),
+  compared by `dbtest/parity_repeaters_test.go`. Its form declares the workbench 欄位示範
+  `table('size_chart','尺寸表')` (text `size` required max 10, three numbers min 0, select `fit`
+  default `regular` whose `loose` branch shows a required `ease` max 30) with `max(8)` and
+  `distinct('size')`; a stacked `repeater('faqs','常見問題')` (text `question` required max 120
+  and a nested `repeater('links','連結')` of text `url`, `max(2)`); the workbench
+  `embeds('meta','附加資訊')` (select `color` default `teal`, textarea `note` max 500, colour
+  `accent` with alpha); and `tree('related_categories','相關分類')` over
+  `ShowcaseItem::CATEGORY_TREE` with `expand(false)`. No uploads or editors (unit tests cover
+  those; HTMLPurifier output is not compared, G4b-R1). Row 1 stores two keyed `size_chart` rows
+  (`row-s`, with a key no field declares, `legacy_note`; `row-m`, `loose` with an `ease`), one
+  `faqs` row without `_brume` whose nested link has none either (legacy rows), `meta`
+  `{"color":"sand","extra":1}` and `related_categories` `["3","4"]`.
+
+| File | Request |
+| --- | --- |
+| `form-repeaters-create.json` | `/admin/parity-repeaters/create` |
+| `form-repeaters-edit.json` | `/admin/parity-repeaters/1/edit` |
+| `validate-repeaters.json` | `PUT /admin/parity-repeaters/1`, once per case, in order |
+
+`validate-repeaters.json` is a list of `{label, payload, status, errors, stored}`: `payload` is
+row 1's complete form values (as the edit dialog serves them, the legacy rows with Laravel's
+derived keys) with the case's change, and `stored` is row 1 afterwards, each JSON column decoded.
+The cases: a complete save (which persists the legacy keys), rows reordered, a forged hidden
+`ease` on a `regular` row (ignored), a `loose` row without `ease`, a duplicate `size`, a 513-byte
+key, `_brume` with an `id`, a scalar row, nine rows over `max(8)`, three nested links over
+`max(2)`, an empty nested `question`, tree `["2"]` (saved `["3","4"]`), tree `["99"]`, embeds
+`color` outside its options, and a row removed. Cases that pass are written. Go replays them in
+order on the same row and compares the status, a 422's errors as above and `stored`.
+
+Masking: the form masking above, and every row key that starts with `legacy:` becomes
+`"legacy:<key>"`, in the pages and in `stored` (ruling G5a-R2: each connector derives a stored
+row's missing key from its own inputs, so the hashes differ). A key a client sent or the row
+stored compares as is. Nothing else is masked.
 
 ## Tree canonical cases
 

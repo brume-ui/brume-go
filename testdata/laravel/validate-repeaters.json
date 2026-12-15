@@ -1,0 +1,1711 @@
+[
+    {
+        "label": "complete",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "reorder rows",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                },
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                },
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "forged hidden ease on a regular row",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": "偽造"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "loose row without ease",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "loose"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "size_chart.0.ease": [
+                "寬鬆說明 為必填。"
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "duplicate size",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "S",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "size_chart.1.size": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "key of 513 bytes",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "size_chart.0": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "_brume with id",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s",
+                        "id": "1"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "size_chart.0": [
+                "Invalid relation graph."
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "scalar row",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                "x"
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "size_chart": [
+                "尺寸表 必須是陣列。"
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "over max rows",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-new-1"
+                    },
+                    "size": "N1",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-2"
+                    },
+                    "size": "N2",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-3"
+                    },
+                    "size": "N3",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-4"
+                    },
+                    "size": "N4",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-5"
+                    },
+                    "size": "N5",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-6"
+                    },
+                    "size": "N6",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-7"
+                    },
+                    "size": "N7",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-8"
+                    },
+                    "size": "N8",
+                    "fit": "regular"
+                },
+                {
+                    "_brume": {
+                        "key": "row-new-9"
+                    },
+                    "size": "N9",
+                    "fit": "regular"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "size_chart": [
+                "尺寸表 不得超過 8 個項目。"
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "nested rows over max",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "link-new-1"
+                            },
+                            "url": "https://example.com/1"
+                        },
+                        {
+                            "_brume": {
+                                "key": "link-new-2"
+                            },
+                            "url": "https://example.com/2"
+                        },
+                        {
+                            "_brume": {
+                                "key": "link-new-3"
+                            },
+                            "url": "https://example.com/3"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "faqs.0.links": [
+                "連結 不得超過 2 個項目。"
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "nested row question missing",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "faqs.0.question": [
+                "問題 為必填。"
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "tree parent expands to its leaves",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "2"
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "tree unknown id",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "99"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "related_categories": [
+                "只能選擇樹中的項目"
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "embeds color outside the options",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "purple",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 422,
+        "errors": {
+            "meta.color": [
+                "顏色 選擇的值無效。"
+            ]
+        },
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "legacy_note": "舊尺寸"
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    },
+    {
+        "label": "remove a row",
+        "payload": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "status": 200,
+        "errors": null,
+        "stored": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "extra": 1,
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        }
+    }
+]

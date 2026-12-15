@@ -1,0 +1,647 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "form",
+        "title": "編輯結構",
+        "formId": "brume.parity-repeaters",
+        "name": "結構",
+        "mode": "edit",
+        "form": {
+            "layout": "stacked",
+            "nodes": [
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "名稱 為必填。"
+                            }
+                        ],
+                        "type": "text",
+                        "name": "name",
+                        "label": "名稱",
+                        "required": true
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "type": "repeater",
+                        "name": "size_chart",
+                        "label": "尺寸表",
+                        "mode": "json",
+                        "sortable": true,
+                        "layout": "table",
+                        "max": 8,
+                        "distinct": [
+                            "size"
+                        ],
+                        "nodes": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "required",
+                                            "message": "尺寸 為必填。"
+                                        },
+                                        {
+                                            "rule": "maxLength",
+                                            "value": 10,
+                                            "message": "尺寸 不得超過 10 個字元。"
+                                        }
+                                    ],
+                                    "type": "text",
+                                    "name": "size",
+                                    "label": "尺寸",
+                                    "required": true,
+                                    "maxLength": 10
+                                }
+                            },
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "integer",
+                                            "message": "胸圍 必須是整數。"
+                                        },
+                                        {
+                                            "rule": "min",
+                                            "value": 0,
+                                            "message": "胸圍 至少 0。"
+                                        }
+                                    ],
+                                    "type": "number",
+                                    "name": "chest",
+                                    "label": "胸圍",
+                                    "min": 0
+                                }
+                            },
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "integer",
+                                            "message": "衣長 必須是整數。"
+                                        },
+                                        {
+                                            "rule": "min",
+                                            "value": 0,
+                                            "message": "衣長 至少 0。"
+                                        }
+                                    ],
+                                    "type": "number",
+                                    "name": "length",
+                                    "label": "衣長",
+                                    "min": 0
+                                }
+                            },
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "integer",
+                                            "message": "肩寬 必須是整數。"
+                                        },
+                                        {
+                                            "rule": "min",
+                                            "value": 0,
+                                            "message": "肩寬 至少 0。"
+                                        }
+                                    ],
+                                    "type": "number",
+                                    "name": "shoulder",
+                                    "label": "肩寬",
+                                    "min": 0
+                                }
+                            },
+                            {
+                                "type": "field",
+                                "field": {
+                                    "type": "select",
+                                    "name": "fit",
+                                    "label": "版型",
+                                    "options": [
+                                        {
+                                            "value": "regular",
+                                            "label": "標準"
+                                        },
+                                        {
+                                            "value": "loose",
+                                            "label": "寬鬆"
+                                        }
+                                    ],
+                                    "defaultValue": "regular"
+                                }
+                            },
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "required",
+                                            "message": "寬鬆說明 為必填。"
+                                        },
+                                        {
+                                            "rule": "maxLength",
+                                            "value": 30,
+                                            "message": "寬鬆說明 不得超過 30 個字元。"
+                                        }
+                                    ],
+                                    "type": "text",
+                                    "name": "ease",
+                                    "label": "寬鬆說明",
+                                    "required": true,
+                                    "maxLength": 30,
+                                    "showWhen": {
+                                        "op": "eq",
+                                        "field": {
+                                            "scope": "row",
+                                            "path": "fit"
+                                        },
+                                        "value": "loose"
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "type": "repeater",
+                        "name": "faqs",
+                        "label": "常見問題",
+                        "mode": "json",
+                        "sortable": true,
+                        "nodes": [
+                            {
+                                "type": "field",
+                                "field": {
+                                    "rules": [
+                                        {
+                                            "rule": "required",
+                                            "message": "問題 為必填。"
+                                        },
+                                        {
+                                            "rule": "maxLength",
+                                            "value": 120,
+                                            "message": "問題 不得超過 120 個字元。"
+                                        }
+                                    ],
+                                    "type": "text",
+                                    "name": "question",
+                                    "label": "問題",
+                                    "required": true,
+                                    "maxLength": 120
+                                }
+                            },
+                            {
+                                "type": "field",
+                                "field": {
+                                    "type": "repeater",
+                                    "name": "links",
+                                    "label": "連結",
+                                    "mode": "json",
+                                    "sortable": true,
+                                    "max": 2,
+                                    "nodes": [
+                                        {
+                                            "type": "field",
+                                            "field": {
+                                                "type": "text",
+                                                "name": "url",
+                                                "label": "網址"
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "type": "embeds",
+                    "name": "meta",
+                    "label": "附加資訊",
+                    "children": [
+                        {
+                            "type": "field",
+                            "field": {
+                                "defaultValue": "teal",
+                                "type": "select",
+                                "name": "color",
+                                "label": "顏色",
+                                "options": [
+                                    {
+                                        "value": "teal",
+                                        "label": "青"
+                                    },
+                                    {
+                                        "value": "sand",
+                                        "label": "沙"
+                                    },
+                                    {
+                                        "value": "slate",
+                                        "label": "灰"
+                                    },
+                                    {
+                                        "value": "rose",
+                                        "label": "玫瑰"
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "maxLength",
+                                        "value": 500,
+                                        "message": "附註 不得超過 500 個字元。"
+                                    }
+                                ],
+                                "type": "textarea",
+                                "name": "note",
+                                "label": "附註",
+                                "maxLength": 500
+                            }
+                        },
+                        {
+                            "type": "field",
+                            "field": {
+                                "rules": [
+                                    {
+                                        "rule": "pattern",
+                                        "pattern": "^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$",
+                                        "message": "強調色 格式不正確。"
+                                    }
+                                ],
+                                "type": "color",
+                                "name": "accent",
+                                "label": "強調色",
+                                "alpha": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "defaultValue": [],
+                        "type": "tree",
+                        "name": "related_categories",
+                        "label": "相關分類",
+                        "mode": "leaves",
+                        "expanded": false,
+                        "options": [
+                            {
+                                "value": "1",
+                                "label": "廚房用品",
+                                "depth": 0
+                            },
+                            {
+                                "value": "2",
+                                "label": "餐具",
+                                "depth": 1
+                            },
+                            {
+                                "value": "3",
+                                "label": "杯盤",
+                                "depth": 2
+                            },
+                            {
+                                "value": "4",
+                                "label": "刀叉匙",
+                                "depth": 2
+                            },
+                            {
+                                "value": "5",
+                                "label": "烹調器具",
+                                "depth": 1
+                            },
+                            {
+                                "value": "6",
+                                "label": "居家布品",
+                                "depth": 0
+                            },
+                            {
+                                "value": "7",
+                                "label": "桌巾與餐墊",
+                                "depth": 1
+                            },
+                            {
+                                "value": "8",
+                                "label": "抱枕與毯子",
+                                "depth": 1
+                            },
+                            {
+                                "value": "9",
+                                "label": "文具",
+                                "depth": 0
+                            },
+                            {
+                                "value": "10",
+                                "label": "燈具",
+                                "depth": 0
+                            }
+                        ]
+                    }
+                }
+            ],
+            "rowFields": [
+                {
+                    "row": [
+                        {
+                            "path": "size_chart",
+                            "key": "row-s"
+                        }
+                    ],
+                    "fields": {
+                        "size": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "required",
+                                    "message": "尺寸 為必填。"
+                                },
+                                {
+                                    "rule": "maxLength",
+                                    "value": 10,
+                                    "message": "尺寸 不得超過 10 個字元。"
+                                }
+                            ]
+                        },
+                        "chest": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "胸圍 必須是整數。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 0,
+                                    "message": "胸圍 至少 0。"
+                                }
+                            ]
+                        },
+                        "length": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "衣長 必須是整數。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 0,
+                                    "message": "衣長 至少 0。"
+                                }
+                            ]
+                        },
+                        "shoulder": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "肩寬 必須是整數。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 0,
+                                    "message": "肩寬 至少 0。"
+                                }
+                            ]
+                        },
+                        "fit": {
+                            "readOnly": false,
+                            "rules": []
+                        },
+                        "ease": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "required",
+                                    "message": "寬鬆說明 為必填。"
+                                },
+                                {
+                                    "rule": "maxLength",
+                                    "value": 30,
+                                    "message": "寬鬆說明 不得超過 30 個字元。"
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "row": [
+                        {
+                            "path": "size_chart",
+                            "key": "row-m"
+                        }
+                    ],
+                    "fields": {
+                        "size": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "required",
+                                    "message": "尺寸 為必填。"
+                                },
+                                {
+                                    "rule": "maxLength",
+                                    "value": 10,
+                                    "message": "尺寸 不得超過 10 個字元。"
+                                }
+                            ]
+                        },
+                        "chest": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "胸圍 必須是整數。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 0,
+                                    "message": "胸圍 至少 0。"
+                                }
+                            ]
+                        },
+                        "length": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "衣長 必須是整數。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 0,
+                                    "message": "衣長 至少 0。"
+                                }
+                            ]
+                        },
+                        "shoulder": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "integer",
+                                    "message": "肩寬 必須是整數。"
+                                },
+                                {
+                                    "rule": "min",
+                                    "value": 0,
+                                    "message": "肩寬 至少 0。"
+                                }
+                            ]
+                        },
+                        "fit": {
+                            "readOnly": false,
+                            "rules": []
+                        },
+                        "ease": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "required",
+                                    "message": "寬鬆說明 為必填。"
+                                },
+                                {
+                                    "rule": "maxLength",
+                                    "value": 30,
+                                    "message": "寬鬆說明 不得超過 30 個字元。"
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "row": [
+                        {
+                            "path": "faqs",
+                            "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                        },
+                        {
+                            "path": "faqs.*.links",
+                            "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                        }
+                    ],
+                    "fields": {
+                        "url": {
+                            "readOnly": false,
+                            "rules": []
+                        }
+                    }
+                },
+                {
+                    "row": [
+                        {
+                            "path": "faqs",
+                            "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                        }
+                    ],
+                    "fields": {
+                        "question": {
+                            "readOnly": false,
+                            "rules": [
+                                {
+                                    "rule": "required",
+                                    "message": "問題 為必填。"
+                                },
+                                {
+                                    "rule": "maxLength",
+                                    "value": 120,
+                                    "message": "問題 不得超過 120 個字元。"
+                                }
+                            ]
+                        },
+                        "links": {
+                            "readOnly": false,
+                            "rules": []
+                        }
+                    }
+                }
+            ]
+        },
+        "values": {
+            "name": "Alpha",
+            "size_chart": [
+                {
+                    "_brume": {
+                        "key": "row-s"
+                    },
+                    "size": "S",
+                    "chest": 92,
+                    "length": 64,
+                    "shoulder": 40,
+                    "fit": "regular",
+                    "ease": null
+                },
+                {
+                    "_brume": {
+                        "key": "row-m"
+                    },
+                    "size": "M",
+                    "chest": 98,
+                    "length": 67,
+                    "shoulder": 42,
+                    "fit": "loose",
+                    "ease": "下擺略寬"
+                }
+            ],
+            "faqs": [
+                {
+                    "_brume": {
+                        "key": "legacy:a645c978e4bb0213a29bcb6676441356a3d174e97efcc779663f36933fb12ba6"
+                    },
+                    "question": "可以退貨嗎？",
+                    "links": [
+                        {
+                            "_brume": {
+                                "key": "legacy:315a9584c5f2e4df0e7a7949773775a00aa21170b139b1207b87bdb53333db87"
+                            },
+                            "url": "https://example.com/returns"
+                        }
+                    ]
+                }
+            ],
+            "meta": {
+                "color": "sand",
+                "note": null,
+                "accent": null
+            },
+            "related_categories": [
+                "3",
+                "4"
+            ]
+        },
+        "submit": {
+            "method": "put",
+            "url": "/admin/parity-repeaters/1",
+            "label": "儲存"
+        },
+        "after": {
+            "options": [
+                "list",
+                "edit",
+                "create"
+            ],
+            "default": "list"
+        },
+        "presentation": "modal",
+        "size": "md",
+        "record": {
+            "id": 1
+        },
+        "uploadUrl": "/admin/parity-repeaters/1/_brume/upload",
+        "listUrl": "/admin/parity-repeaters"
+    }
+}
