@@ -274,7 +274,8 @@ func (g *Grid) addChildAction(ctx context.Context, env Env) *Action {
 			}
 			h, err := g.treeRows(ctx, false)
 			if err != nil {
-				// The envelope has read the tree already; an action request answers 403.
+				// A fallback: the envelope and serveAction read the tree first, and a read
+				// error is their logged 500.
 				env.logger().Error("brume: grid tree for add-child", "err", err)
 				return false
 			}

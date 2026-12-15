@@ -196,6 +196,14 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		WriteError(w, http.StatusNotFound, i18n.T(env.Locale, "grid.action.not_found", nil), nil)
 		return
 	}
+	// 新增子項's visibility reads the tree (cached for the request): read it here, so that a
+	// read error is a logged 500 and not the 403 of a row it hides.
+	if key == addChildKey && g.tree != nil && !g.tree.opts.NoAddChild && g.tree.opts.MaxDepth > 0 {
+		if _, err := g.treeRows(ctx, false); err != nil {
+			serverError(env, w, r, "grid tree for add-child", err)
+			return
+		}
+	}
 	if !all(rows, action.visibleFor) {
 		WriteError(w, http.StatusForbidden, i18n.T(env.Locale, "grid.action.forbidden", nil), nil)
 		return

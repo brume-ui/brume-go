@@ -1,8 +1,12 @@
 package grid
 
 import (
+	"bytes"
 	"context"
+	"errors"
+	"log/slog"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/brume-ui/brume-go/source"
@@ -135,11 +139,27 @@ func TestAddChildAction(t *testing.T) {
 	if code, _ := post(t, g, navEnv("/admin/nav-menus/create"), "add-child", map[string]any{"target": "row", "ids": []any{3}}); code != 403 {
 		t.Errorf("AddChild refuses: %d", code)
 	}
+	// A tree that cannot be read while the action checks the row's depth: a logged 500, not
+	// a 403.
+	src = addChildRows()
+	src.queryErr = func(q source.Query) error {
+		if q.Keys == nil {
+			return errors.New("tree down")
+		}
+		return nil
+	}
+	var logs bytes.Buffer
+	env := navEnv("/admin/nav-menus/create")
+	env.Logger = slog.New(slog.NewTextHandler(&logs, nil))
+	if code, _ := post(t, treeGrid(src, TreeOptions{MaxDepth: 2}), env, "add-child", map[string]any{"target": "row", "ids": []any{1}}); code != 500 || !strings.Contains(logs.String(), "tree down") {
+		t.Errorf("tree read error: %d %s", code, logs.String())
+	}
+
 	// Without a create URL there is no such action; without update it is refused.
 	if code, _ := post(t, treeGrid(addChildRows(), TreeOptions{}), navEnv(""), "add-child", map[string]any{"target": "row", "ids": []any{1}}); code != 404 {
 		t.Errorf("no create url: %d", code)
 	}
-	env := navEnv("/admin/nav-menus/create")
+	env = navEnv("/admin/nav-menus/create")
 	env.Can = canOnly("view", "create")
 	if code, _ := post(t, treeGrid(addChildRows(), TreeOptions{}), env, "add-child", map[string]any{"target": "row", "ids": []any{1}}); code != 403 {
 		t.Errorf("without update: %d", code)
