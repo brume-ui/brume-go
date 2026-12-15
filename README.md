@@ -1281,9 +1281,10 @@ f.Repeater("faqs", "常見問題", func(r *form.Form) {
 `Repeater(name, label, rows)` (`Array` is the same) declares each row's fields on a fresh row
 form. Field paths in a row are relative to the row (`question`, not `faqs.0.question`), the label
 is required, and a field named `_brume` panics. A row may hold any field, layout node, `Embeds`
-block or nested repeater, except a captcha. `Min(n)` and `Max(n)` are whole row counts (0 or
-more, no upper cap); `Distinct(path)` refuses two rows with the same value at a row field's path
-and may be given several times. A repeater has no `Default`: a new record starts with no rows.
+block or nested repeater, except a captcha. `Min(n)` and `Max(n)` are whole row counts (0 to
+2147483647; a minimum above the maximum panics with `Repeater minimum exceeds maximum.`).
+`Distinct(path)` refuses two rows with the same value at a row field's path and may be given
+several times. A repeater has no `Default`: a new record starts with no rows.
 Each field's own default is used for a row the user adds.
 
 A repeater, tree or embeds block is not a plain field: action forms, quick create and upload
@@ -1337,13 +1338,17 @@ the form does not declare are kept; a row whose key is no longer submitted is re
 uploaded files are deleted after the commit; a new key is a new row. A repeater that is omitted,
 read-only or not shown changes nothing (nothing is deleted).
 
-- A submitted row that is not an object, whose `_brume` has other keys than `key`, whose key is
-  empty, over 512 bytes or used by an earlier row, is refused with `Invalid relation graph.`
-  (untranslated, as brume-laravel's planner answers) at `items.<i>`. A `Distinct` duplicate is
+- A submitted row whose `_brume` is missing, is not an object with exactly the string key `key`
+  (an `id` is refused too), or whose key is empty, over 512 bytes or used by an earlier row, is
+  refused with `Invalid relation graph.` (untranslated, as brume-laravel's planner answers) at
+  `items.<i>`; when several rows are malformed, the last one is reported. A `Distinct` duplicate is
   refused with the same text at `items.<i>.<path>`, where `<i>` is the later of the two rows and
   `<path>` is the path given to `Distinct` (`size_chart.1.meta.code`); a missing, null or empty
-  value is never a duplicate. A repeater value that is not a list (a non-empty object, a scalar)
-  gets the same text at the repeater's own path. A row count outside `Min`/`Max` is refused at the
+  value is never a duplicate. A repeater value that is not a list (a non-empty
+  object, a scalar) is a field error at the repeater's own path, "must be an array" and "must be a
+  list" (as Laravel's array rules); so is a list holding a row that is not an object (a scalar or
+  a list), with "must be an array" only. These field errors come before, and suppress, any row
+  error. A row count outside `Min`/`Max` is refused at the
   repeater's path with the standard array-size message (`The items field must have at least 1
   items.`); a repeater that was not submitted is not counted.
 - **Stored rows** may be a JSON string, `[]byte` or already decoded values (see below). A stored
@@ -1368,10 +1373,10 @@ read-only or not shown changes nothing (nothing is deleted).
 row, also in stacked (nested) rows. An upload token is bound to its field template **and** the
 exact row chain it was issued for (the template and key of each repeater the row sits in), and
 the page sends that chain as the `rowContext` parameter of the upload and options requests (a JSON
-list of `{path, key}`; an `id`, more than the field's depth, or a key over 512 bytes is a 422
-`rowContext: Invalid options context.`). A token for row A submitted in row B, or a kept `{path}`
+list of `{path, key}`; an `id`, a chain with more or fewer links than the field has repeaters
+above it, or a key over 512 bytes is a 422 `rowContext: Invalid options context.`). A token for row A submitted in row B, or a kept `{path}`
 that is not one of that same row's stored files, is a 422 at that path. Tokens issued before G5a
-carry no chain and stay valid at the root. A non-empty `ancestorSources` is a 422
+carry no chain and stay valid at the root. An `ancestorSources` that is not an empty list is a 422
 `ancestorSources: Invalid options context.` on both the upload and the options endpoints (G5b).
 
 A form whose uploads are only in rows needs `form.ID` (a Resource always has one); a bare form
