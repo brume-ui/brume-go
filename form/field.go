@@ -894,7 +894,7 @@ func (fld *Field) normalize(v any) (any, error) {
 	case "list":
 		return listItems(v), nil
 	case "tree":
-		return fld.treeValue(v), nil
+		return fld.treeValue(v)
 	case "markdown":
 		return editorText(v), nil
 	case "richText":

@@ -1,10 +1,11 @@
 package form
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"reflect"
+	"math/big"
 	"slices"
 	"strconv"
 	"strings"
@@ -262,17 +263,83 @@ func cloneObj(o *obj) *obj {
 	return c
 }
 
-// jsonEqual reports whether a and b decode to the same JSON value (object key order and number
-// spelling aside).
+// jsonEqual reports whether a and b are the same JSON value, object key order aside. Numbers are
+// equal when their decimal values are (2 and 2.0, never 9007199254740993 and
+// 9007199254740992): both sides are decoded with json.Number and compared exactly.
 func jsonEqual(a, b any) bool {
-	decode := func(v any) any {
+	decode := func(v any) (any, bool) {
 		raw, err := json.Marshal(v)
 		if err != nil {
-			return err
+			return nil, false
 		}
+		d := json.NewDecoder(bytes.NewReader(raw))
+		d.UseNumber()
 		var out any
-		_ = json.Unmarshal(raw, &out)
-		return out
+		if d.Decode(&out) != nil {
+			return nil, false
+		}
+		return out, true
 	}
-	return reflect.DeepEqual(decode(a), decode(b))
+	x, ok := decode(a)
+	if !ok {
+		return false
+	}
+	y, ok := decode(b)
+	return ok && sameJSON(x, y)
+}
+
+// sameJSON compares two values decoded with json.Number.
+func sameJSON(a, b any) bool {
+	switch x := a.(type) {
+	case map[string]any:
+		y, ok := b.(map[string]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for k, v := range x {
+			w, ok := y[k]
+			if !ok || !sameJSON(v, w) {
+				return false
+			}
+		}
+		return true
+	case []any:
+		y, ok := b.([]any)
+		if !ok || len(x) != len(y) {
+			return false
+		}
+		for i := range x {
+			if !sameJSON(x[i], y[i]) {
+				return false
+			}
+		}
+		return true
+	case json.Number:
+		y, ok := b.(json.Number)
+		return ok && sameNumber(string(x), string(y))
+	default:
+		return a == b
+	}
+}
+
+// sameNumber reports whether two JSON number texts have the same decimal value. An exponent
+// beyond ±400 is compared as text (no stored row needs one; it would cost a huge big.Rat).
+func sameNumber(a, b string) bool {
+	if a == b {
+		return true
+	}
+	rat := func(s string) (*big.Rat, bool) {
+		if i := strings.IndexAny(s, "eE"); i >= 0 {
+			if e, err := strconv.Atoi(strings.TrimPrefix(s[i+1:], "+")); err != nil || e > 400 || e < -400 {
+				return nil, false
+			}
+		}
+		return new(big.Rat).SetString(s)
+	}
+	x, ok := rat(a)
+	if !ok {
+		return false
+	}
+	y, ok := rat(b)
+	return ok && x.Cmp(y) == 0
 }

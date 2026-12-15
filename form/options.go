@@ -164,12 +164,15 @@ const maxContextBytes = 65536
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) RemoteOptions(ctx context.Context, env Env, query url.Values) (map[string]any, error) {
+	f.useContext(ctx)
+	out, err := f.remoteOptions(ctx, env, query)
+	return out, f.orTreeFailure(err)
+}
+
+func (f *Form) remoteOptions(ctx context.Context, env Env, query url.Values) (map[string]any, error) {
 	r := f.root()
 	r.check(false)
 	if err := r.useRichText(env); err != nil {
-		return nil, err
-	}
-	if err := r.loadTrees(ctx); err != nil {
 		return nil, err
 	}
 	params := optionParams(query)
@@ -523,7 +526,7 @@ func (vd *validation) eligible(fld *Field, v any) error {
 		}
 	default:
 		if fld.typ == "multipleSelect" {
-			return page.Invalid(path, "Invalid relation graph.")
+			return page.Invalid(path, invalidGraph)
 		}
 		if x != "" {
 			ids = []any{x}
@@ -551,7 +554,7 @@ func (vd *validation) eligible(fld *Field, v any) error {
 		}
 		ok, canon := canonical(target, dv)
 		if !ok {
-			return page.Invalid(path, "Invalid relation graph.")
+			return page.Invalid(path, invalidGraph)
 		}
 		oc.Depends[d.name] = canon
 	}
@@ -589,7 +592,7 @@ func (vd *validation) eligible(fld *Field, v any) error {
 		}
 	}
 	if bad >= 0 {
-		return page.Invalid(path, "Invalid relation graph.")
+		return page.Invalid(path, invalidGraph)
 	}
 	return nil
 }

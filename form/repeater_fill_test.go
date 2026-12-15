@@ -295,3 +295,36 @@ func TestRowRichTextSanitised(t *testing.T) {
 		wantErrors(t, verr, map[string][]string{"faqs.0.answer": {"回答 為必填。"}})
 	})
 }
+
+// A row number past 2^53 that changes is written (finding 1).
+func TestRepeaterBigNumberChangeWritten(t *testing.T) {
+	stored := `[{"_brume":{"key":"a"},"name":"x","qty":9007199254740993}]`
+	f := New("x").ForRecord(source.Record{"id": int64(1), "items": stored})
+	itemsRepeater(f)
+	out := fillSave(t, f, rowEnv(), `{"items":[{"_brume":{"key":"a"},"name":"x","qty":9007199254740992}]}`)
+	if want := `[{"_brume":{"key":"a"},"name":"x","qty":9007199254740992}]`; out["items"] != want {
+		t.Errorf("items %#v", out["items"])
+	}
+	g := New("x").ForRecord(source.Record{"id": int64(1), "items": stored})
+	itemsRepeater(g)
+	if out := fillSave(t, g, rowEnv(), `{"items":[{"_brume":{"key":"a"},"name":"x","qty":9007199254740993}]}`); len(out) != 0 {
+		t.Errorf("unchanged: %#v", out)
+	}
+}
+
+// A refused ValidateSave leaves no row plan behind: Fill then fails (finding 10).
+func TestRefusedSaveLeavesNoPlan(t *testing.T) {
+	f := New("x").ForRecord(source.Record{"id": int64(1), "items": `[{"_brume":{"key":"a"},"name":"x"}]`})
+	f.Repeater("items", "項目", func(r *Form) { r.Text("name", "名稱").Required() })
+	good := `{"items":[{"_brume":{"key":"a"},"name":"y"}]}`
+	clean, verr := validateSave(t, f, rowEnv(), good)
+	if verr != nil {
+		t.Fatal(verr)
+	}
+	if _, verr := validateSave(t, f, rowEnv(), `{"items":[{"_brume":{"key":"a"},"name":""}]}`); verr == nil {
+		t.Fatal("not refused")
+	}
+	if _, err := f.Fill(clean); err == nil || !strings.Contains(err.Error(), "no row plan") {
+		t.Errorf("fill after a refusal: %v", err)
+	}
+}

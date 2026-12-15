@@ -143,15 +143,19 @@ func (fld *Field) Independent() *Field {
 
 func (t *treeSpec) reset() { t.loaded, t.options, t.err = false, nil, nil }
 
-// treeOptions are the tree's options, built from its rows the first time they are needed (with
-// ctx for NodesFunc) and kept, error included, for the rest of the request.
-func (fld *Field) treeOptions(ctx context.Context) ([]treeOption, error) {
+// treeOptions are the tree's options, built from its rows the first time the request needs them
+// (NodesFunc gets the context the entry point recorded, useContext) and kept, error included, for
+// the rest of the request. A caller that cannot return the error gets no options; the entry point
+// then answers the error instead of its result (treeFailure).
+func (fld *Field) treeOptions() ([]treeOption, error) {
 	t := fld.tree
 	if !t.loaded {
 		t.loaded = true
 		rows := t.rows
 		if t.fn != nil {
+			ctx := fld.form.pageForm().reqCtx
 			if ctx == nil {
+				// Env.Context left nil, as documented there.
 				ctx = context.Background()
 			}
 			if rows, t.err = t.fn(ctx); t.err != nil {
@@ -166,25 +170,29 @@ func (fld *Field) treeOptions(ctx context.Context) ([]treeOption, error) {
 	return t.options, t.err
 }
 
-// loadedTreeOptions are the options once loadTrees ran; a tree whose nodes failed has none (the
-// request has already failed).
-func (fld *Field) loadedTreeOptions() []treeOption {
-	opts, _ := fld.treeOptions(context.Background())
-	return opts
-}
+// useContext records ctx, the request's context, for the trees whose nodes the request loads.
+// Every entry point (Envelope, Validate, ValidateSave, RemoteOptions) calls it first.
+func (f *Form) useContext(ctx context.Context) { f.pageForm().reqCtx = ctx }
 
-// loadTrees builds the options of every tree of the page, rows and embeds included, with ctx:
-// the entry points (Envelope, validation, remote options) call it so that the rest of the
-// request reads them without a context, and a failure is the request's error.
-func (f *Form) loadTrees(ctx context.Context) error {
-	for _, d := range f.root().declarations() {
-		if d.fld.tree != nil {
-			if _, err := d.fld.treeOptions(ctx); err != nil {
-				return err
-			}
+// treeFailure is the error of a tree whose nodes the request needed and could not build, rows
+// and embeds included; nil when every tree it loaded is fine. An entry point returns it in place
+// of its own result, since a value judged without the tree's options is meaningless.
+func (f *Form) treeFailure() error {
+	for _, d := range f.pageForm().declarations() {
+		if t := d.fld.tree; t != nil && t.loaded && t.err != nil {
+			return t.err
 		}
 	}
 	return nil
+}
+
+// orTreeFailure is err, or the request's tree failure when there is one (it wins over a
+// refusal or a result).
+func (f *Form) orTreeFailure(err error) error {
+	if tf := f.treeFailure(); tf != nil {
+		return tf
+	}
+	return err
 }
 
 func (fld *Field) treeMode() string {
@@ -195,7 +203,7 @@ func (fld *Field) treeMode() string {
 // treeCanonicalOf is Structural::normalize for a tree: the canonical ids of a value of the
 // right shape.
 func (fld *Field) treeCanonicalOf(items []any) []any {
-	ids := treeCanonical(fld.loadedTreeOptions(), items, fld.treeMode())
+	ids := treeCanonical(fld.knownTreeOptions(), items, fld.treeMode())
 	out := make([]any, len(ids))
 	for i, id := range ids {
 		out[i] = id
@@ -207,7 +215,7 @@ func (fld *Field) treeCanonicalOf(items []any) []any {
 // shape or an id that is not a node, which stays as submitted so that it is refused.
 func (fld *Field) treeNormalizeBlank(v any) any {
 	items, _ := structuralItems(v)
-	if v == nil || !hasShape("tree", v) || len(treeUnknown(fld.loadedTreeOptions(), items)) > 0 {
+	if v == nil || !hasShape("tree", v) || len(treeUnknown(fld.knownTreeOptions(), items)) > 0 {
 		return v
 	}
 	return fld.treeCanonicalOf(items)
@@ -216,7 +224,11 @@ func (fld *Field) treeNormalizeBlank(v any) any {
 // treeValue is Tree::normalizeValue, a stored value as the wire ids in the field's mode: a list
 // ([]any, []string), a JSON list string or []byte, or Dcat's comma-joined string (its pieces
 // JS-trimmed). Ids are strings or integers, others are dropped, as are empty ids.
-func (fld *Field) treeValue(v any) []string {
+func (fld *Field) treeValue(v any) ([]string, error) {
+	opts, err := fld.treeOptions()
+	if err != nil {
+		return nil, err
+	}
 	if s, ok := v.(string); ok {
 		if decoded, err := decodeOrdered(s); err == nil && isListValue(decoded) {
 			v = decoded
@@ -249,10 +261,20 @@ func (fld *Field) treeValue(v any) []string {
 			ids = append(ids, id)
 		}
 	}
-	return treeCanonical(fld.loadedTreeOptions(), ids, fld.treeMode())
+	return treeCanonical(opts, ids, fld.treeMode()), nil
 }
 
 func isListValue(v any) bool {
 	_, ok := v.([]any)
 	return ok
+}
+
+// knownTreeOptions is treeOptions for a caller that cannot return an error: on a failure none,
+// which the entry point turns into its error (treeFailure).
+func (fld *Field) knownTreeOptions() []treeOption {
+	opts, err := fld.treeOptions()
+	if err != nil {
+		return nil
+	}
+	return opts
 }

@@ -23,6 +23,12 @@ var plainTypes = []string{"text", "textarea", "email", "url", "password", "hidde
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
+	f.useContext(env.Context)
+	out, err := f.envelope(env, mode)
+	return out, f.orTreeFailure(err)
+}
+
+func (f *Form) envelope(env Env, mode string) (map[string]any, error) {
 	r := f.root()
 	rec := r.record
 	switch {
@@ -35,9 +41,6 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	}
 	r.check(true)
 	if err := r.useRichText(env); err != nil {
-		return nil, err
-	}
-	if err := r.loadTrees(env.Context); err != nil {
 		return nil, err
 	}
 	if r.captcha != nil && env.CaptchaURL == "" {

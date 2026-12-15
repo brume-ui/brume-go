@@ -53,6 +53,8 @@ type Form struct {
 	// (the template and the chain of the row holding it): Archive deletes the files of the stored
 	// rows they no longer have.
 	rowSources map[string]bool
+	// reqCtx is the context of the request the form answers (useContext): a tree's NodesFunc gets it.
+	reqCtx context.Context
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
@@ -66,8 +68,9 @@ type Form struct {
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 type Env struct {
-	// Context is the request's context, which a tree's NodesFunc receives when the page is built (the
-	// validation and remote options entry points take their own); nil is context.Background().
+	// Context is the request's context, which a tree's NodesFunc receives when the page needs
+	// the tree (the validation and remote options entry points take their own); nil is
+	// context.Background().
 	Context context.Context
 
 	Locale       string

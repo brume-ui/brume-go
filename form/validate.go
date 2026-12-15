@@ -44,9 +44,13 @@ import (
 func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
 	vd, err := f.root().newValidation(ctx, env, values, false)
 	if err != nil {
+		return nil, f.orTreeFailure(err)
+	}
+	clean, err := vd.run()
+	if err = f.orTreeFailure(err); err != nil {
 		return nil, err
 	}
-	return vd.run()
+	return clean, nil
 }
 
 // ValidateSave is Validate as a Resource save (and a grid's quick create) judges values:
@@ -70,18 +74,22 @@ func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (ma
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
-	vd, err := f.root().newValidation(ctx, env, values, true)
+	r := f.root()
+	// An earlier run's plan is dropped, and this run's kept only once it passes: Fill and Archive
+	// never read the plan of a refused save.
+	r.rowPlan, r.rowSources = nil, nil
+	vd, err := r.newValidation(ctx, env, values, true)
 	if err != nil {
-		return nil, err
+		return nil, f.orTreeFailure(err)
 	}
-	f.root().rowPlan, f.root().rowSources = vd.plan, vd.sources
 	clean, err := vd.run()
-	if err != nil {
+	if err == nil {
+		err = vd.checkEligibility(clean)
+	}
+	if err = f.orTreeFailure(err); err != nil {
 		return nil, err
 	}
-	if err := vd.checkEligibility(clean); err != nil {
-		return nil, err
-	}
+	r.rowPlan, r.rowSources = vd.plan, vd.sources
 	return clean, nil
 }
 
@@ -176,9 +184,7 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 	if err := f.useRichText(env); err != nil {
 		return nil, err
 	}
-	if err := f.loadTrees(ctx); err != nil {
-		return nil, err
-	}
+	f.useContext(ctx)
 	vd := &validation{
 		ctx: ctx, env: env, form: f, rec: f.record, planner: planner,
 		values:      Normalize(values),

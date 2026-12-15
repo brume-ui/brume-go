@@ -138,7 +138,7 @@ func structuralErrors(fld *Field, locale string, rows []any) []structuralError {
 	label := fld.label
 	if fld.typ == "tree" {
 		// The tree's only check: every id is a node (the value kept them, treeNormalizeBlank).
-		if len(treeUnknown(fld.loadedTreeOptions(), rows)) > 0 {
+		if len(treeUnknown(fld.knownTreeOptions(), rows)) > 0 {
 			add("", "form.tree.unknown", map[string]string{"attribute": label})
 		}
 		return out
@@ -194,6 +194,11 @@ func structuralErrors(fld *Field, locale string, rows []any) []structuralError {
 // G5a-R4). A value of the wrong shape is written empty.
 func storedStructural(fld *Field, v any) (string, error) {
 	typ := fld.typ
+	if typ == "tree" {
+		if _, err := fld.treeOptions(); err != nil {
+			return "", err
+		}
+	}
 	var rows []any
 	if v != nil && hasShape(typ, v) {
 		rows = normalizeStructural(fld, v).([]any)

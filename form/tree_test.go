@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"reflect"
 	"slices"
@@ -145,7 +146,7 @@ func TestTreeOptions(t *testing.T) {
 
 	optionsOf := func(t *testing.T, fld *Field) string {
 		t.Helper()
-		opts, err := fld.treeOptions(context.Background())
+		opts, err := fld.treeOptions()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -228,7 +229,7 @@ func TestTreeOptions(t *testing.T) {
 				}
 				g := New("x")
 				g.Tree("t", "T").Nodes(c.rows)
-				_, err = g.ValidateSave(context.Background(), Env{}, map[string]any{})
+				_, err = g.ValidateSave(context.Background(), Env{}, map[string]any{"t": []any{}})
 				var verr interface{ Order() []string }
 				if err == nil || errors.As(err, &verr) || !strings.Contains(err.Error(), c.want) {
 					t.Errorf("validate error %v, want %q", err, c.want)
@@ -246,11 +247,11 @@ func TestTreeOptions(t *testing.T) {
 		for i := range deep {
 			deep[i] = map[string]any{"id": i + 1, "name": "n", "parent_id": i}
 		}
-		w, err := New("x").Tree("t", "T").Nodes(wide).treeOptions(context.Background())
+		w, err := New("x").Tree("t", "T").Nodes(wide).treeOptions()
 		if err != nil || len(w) != 2000 {
 			t.Errorf("wide: %d %v", len(w), err)
 		}
-		d, err := New("x").Tree("u", "U").Nodes(deep).treeOptions(context.Background())
+		d, err := New("x").Tree("u", "U").Nodes(deep).treeOptions()
 		if err != nil || d[len(d)-1].depth != 20 {
 			t.Errorf("deep: %v", err)
 		}
@@ -314,12 +315,13 @@ func TestTreeOptions(t *testing.T) {
 			t.Errorf("calls %d, ctx %v", calls, seen)
 		}
 		// Validation alone passes its own context.
+		seen = nil
 		g := New("x")
 		g.Tree("perms", "P").NodesFunc(func(ctx context.Context) ([]map[string]any, error) {
 			seen = ctx
 			return chRows(), nil
 		})
-		if _, err := g.Validate(ctx, Env{}, map[string]any{}); err != nil || seen.Value(ctxKey{}) != "req" {
+		if _, err := g.Validate(ctx, Env{}, map[string]any{"perms": []any{"2"}}); err != nil || seen == nil || seen.Value(ctxKey{}) != "req" {
 			t.Errorf("validate: %v", err)
 		}
 	})
@@ -609,4 +611,83 @@ func TestTreeValues(t *testing.T) {
 		_, verr := validateSave(t, f, en(), `{"meta":{"cats":["99"]}}`)
 		wantErrors(t, verr, map[string][]string{"meta.cats": {"Choose only items from the tree"}})
 	})
+}
+
+// A tree's nodes load when the request first needs them (G5a-R5): a remote select that does not
+// read the tree, or an unknown field, never calls NodesFunc; when it is needed, its failure is
+// the request's error, and it is called at most once.
+func TestTreeNodesLazy(t *testing.T) {
+	boom := errors.New("db down")
+	type ctxKey struct{}
+	ctx := context.WithValue(context.Background(), ctxKey{}, "req")
+	build := func(calls *int, fail bool) *Form {
+		f := New("訂單")
+		f.Select("region", "地區").Options(Option{Value: "n", Label: "北"}, Option{Value: "s", Label: "南"})
+		f.Select("customer_id", "客戶").Remote(customersBy(customerRows(), nil), map[string]string{"region": "region"})
+		f.Tree("perms", "P").NodesFunc(func(c context.Context) ([]map[string]any, error) {
+			*calls++
+			if c.Value(ctxKey{}) != "req" {
+				t.Errorf("ctx %v", c)
+			}
+			if fail {
+				return nil, boom
+			}
+			return chRows(), nil
+		})
+		return f
+	}
+	q := func(s string) map[string][]string {
+		v, _ := url.ParseQuery(s)
+		return v
+	}
+
+	calls := 0
+	f := build(&calls, true)
+	if _, err := f.RemoteOptions(ctx, remoteEnv(), q("field=nope")); !errors.Is(err, ErrUnknownOptionSource) {
+		t.Errorf("unknown field: %v", err)
+	}
+	if _, err := f.RemoteOptions(ctx, remoteEnv(), q("field=customer_id")); err != nil {
+		t.Errorf("remote select: %v", err)
+	}
+	if calls != 0 {
+		t.Errorf("NodesFunc called %d times for options", calls)
+	}
+	if _, err := f.Validate(ctx, remoteEnv(), map[string]any{"region": "n"}); err != nil {
+		t.Errorf("validate without the tree: %v", err)
+	}
+	if calls != 0 {
+		t.Errorf("NodesFunc called %d times for a validation without the tree", calls)
+	}
+	if _, err := f.Validate(ctx, remoteEnv(), map[string]any{"perms": []any{"2"}}); !errors.Is(err, boom) {
+		t.Errorf("validate with the tree: %v", err)
+	}
+	if _, err := f.Envelope(Env{SubmitURL: "/x", Context: ctx}, "create"); !errors.Is(err, boom) {
+		t.Errorf("envelope: %v", err)
+	}
+	if calls != 1 {
+		t.Errorf("calls %d", calls)
+	}
+
+	// A tree a condition reads is needed: its failure is the request's error, not a 422.
+	calls = 0
+	g := build(&calls, true)
+	g.Text("note", "N").ShowWhen(Not(Empty(Root("perms"))))
+	if _, err := g.ValidateSave(ctx, remoteEnv(), map[string]any{"note": "x"}); !errors.Is(err, boom) {
+		t.Errorf("condition: %v", err)
+	}
+
+	// Saving a tree value loads it once, Fill included.
+	calls = 0
+	h := build(&calls, false).ForRecord(source.Record{"id": 1, "perms": `["2"]`})
+	clean, err := h.ValidateSave(ctx, remoteEnv(), map[string]any{"perms": []any{"1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.Fill(clean)
+	if err != nil || out["perms"] != `["2","3"]` {
+		t.Errorf("fill %v %v", out, err)
+	}
+	if calls != 1 {
+		t.Errorf("calls %d", calls)
+	}
 }

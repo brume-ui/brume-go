@@ -284,3 +284,27 @@ func TestEmbedsFillMerges(t *testing.T) {
 		}
 	})
 }
+
+// Numbers past 2^53 compare exactly: a change float64 cannot see is written (finding 1).
+func TestEmbedsBigNumberChangeWritten(t *testing.T) {
+	f := New("x")
+	f.Embeds("meta", "Meta", func(e *Form) { e.Text("code", "Code") })
+	f.ForRecord(source.Record{"id": 1, "meta": `{"n":9007199254740993,"code":"a"}`})
+	f.Text("meta.n", "N")
+	out, err := f.Fill(map[string]any{"meta": map[string]any{"n": json.Number("9007199254740992"), "code": "a"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"n":9007199254740992,"code":"a"}`; out["meta"] != want {
+		t.Errorf("meta %#v, want %s", out["meta"], want)
+	}
+	for _, same := range []any{json.Number("9007199254740993"), json.Number("9007199254740993.0")} {
+		g := New("x")
+		g.Embeds("meta", "Meta", func(e *Form) { e.Text("code", "Code") })
+		g.ForRecord(source.Record{"id": 1, "meta": `{"n":9007199254740993,"code":"a"}`})
+		g.Text("meta.n", "N")
+		if out, err := g.Fill(map[string]any{"meta": map[string]any{"n": same, "code": "a"}}); err != nil || len(out) != 0 {
+			t.Errorf("%v: %#v %v", same, out, err)
+		}
+	}
+}

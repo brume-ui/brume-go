@@ -2,7 +2,6 @@ package form
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -431,7 +430,7 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 	}
 	if fld.tree != nil {
 		// Tree::toSchema: the options after every other key.
-		opts, err := fld.treeOptions(context.Background())
+		opts, err := fld.treeOptions()
 		if err != nil {
 			return nil, err
 		}
