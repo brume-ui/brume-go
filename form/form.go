@@ -46,6 +46,9 @@ type Form struct {
 	rich         *richText // the rich text cleaning of this request (useRichText)
 	captcha      *Field    // the captcha (Captcha): in nodes, never in fields, so it is no value
 	embeds       []string  // the Embeds paths, an inner block before the one holding it
+	// rowPlan is the JSON repeater rows of the last ValidateSave by concrete row path (items.0,
+	// items.0.lines.3), rebuilt from the form's record on every run; Fill and Archive read it.
+	rowPlan map[string]*plannedRow
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)

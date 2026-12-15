@@ -220,21 +220,6 @@ func (c Condition) leaves() []Condition {
 	return []Condition{c}
 }
 
-// paths lists every field path the condition reads, in order.
-func (c Condition) paths() []string {
-	switch c.op {
-	case "all", "any":
-		var out []string
-		for _, sub := range c.conditions {
-			out = append(out, sub.paths()...)
-		}
-		return out
-	case "not":
-		return c.condition.paths()
-	}
-	return []string{c.field.path}
-}
-
 // gated is a section's condition put in front of a field's own: All(section, own), or the
 // section's alone (Field::gatedBy).
 func gated(section Condition, own *Condition) Condition {

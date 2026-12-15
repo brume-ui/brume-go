@@ -32,6 +32,8 @@ import (
 // children, are judged (Action::validateInput, UploadArchiver): showWhen, enableWhen and
 // ExcludeSelectedIn read FormValidator's evaluation, the submitted value of an editable field,
 // active or not (nil when absent), else the stored one. A Resource save uses ValidateSave.
+// A JSON repeater's rows are judged as ValidateSave judges them (brume-laravel's FormValidator alone
+// has its own texts for a malformed row; no Go form validated this way holds a repeater).
 //
 // A refusal is a *page.ValidationError: every failing message per key (the field path, "tags.1",
 // "period.end"), in rule order, the field's label as :attribute. Any other error is a lookup of
@@ -60,6 +62,11 @@ func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (ma
 // subset: a field a failing controller leaves active is written by Laravel unchecked, by Go
 // checked.
 //
+// A JSON repeater's rows are judged as RelationPlanner judges them (see judgeRows); its clean
+// value is the list of rows, each {_brume: {key}} and its clean row values. The rows are matched
+// with the stored rows of the form's record by key, never by position, and every run plans them
+// again from that record (rowPlan).
+//
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
@@ -67,6 +74,7 @@ func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any)
 	if err != nil {
 		return nil, err
 	}
+	f.root().rowPlan = vd.plan
 	clean, err := vd.run()
 	if err != nil {
 		return nil, err
@@ -77,15 +85,39 @@ func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any)
 	return clean, nil
 }
 
-// run judges vd's values: the active fields' rules, then the after hooks. It returns the clean
-// values or the refusal.
+// run judges vd's values: the active fields' rules, then the after hooks, then the rows of the
+// JSON repeaters. It returns the clean values or the refusal.
 func (vd *validation) run() (map[string]any, error) {
+	clean, errs, err := vd.judge()
+	if err != nil {
+		return nil, err
+	}
+	if errs != nil {
+		return nil, errs.result()
+	}
+	return clean, nil
+}
+
+// judge is run for one scope, the page or a row: the clean values, or the refusal's messages
+// keyed relative to the scope.
+func (vd *validation) judge() (map[string]any, *errorList, error) {
 	r := vd.form
+	if vd.row == nil {
+		// RelationPlanner prepares every collection before judging anything: each repeater's rows
+		// are planned (and their storage read) whether submitted or not.
+		for _, fld := range r.fields {
+			if fld.rows != nil {
+				if _, err := vd.value(fld); err != nil {
+					return nil, nil, err
+				}
+			}
+		}
+	}
 	var plain, items []ruleSet
 	for _, fld := range r.fields {
 		active, err := vd.isActive(fld)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		if !active {
 			continue
@@ -97,17 +129,17 @@ func (vd *validation) run() (map[string]any, error) {
 	for _, rs := range append(plain, items...) {
 		msgs, err := vd.check(rs, true)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, m := range msgs {
 			vd.errs.add(rs.key, m)
 		}
 	}
 	if err := vd.afterChecks(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(vd.errs.order) > 0 {
-		return nil, vd.errs.result()
+		return nil, vd.errs, nil
 	}
 
 	clean := map[string]any{}
@@ -115,16 +147,30 @@ func (vd *validation) run() (map[string]any, error) {
 		if !vd.active[fld] {
 			continue
 		}
-		if v, ok := lookup(vd.values, fld.path()); ok {
-			dataSet(clean, fld.path(), v)
+		v, ok := lookup(vd.values, fld.path())
+		if !ok {
+			continue
+		}
+		if fld.rows != nil {
+			rows, errs, err := vd.judgeRows(fld)
+			if err != nil || errs != nil {
+				return nil, errs, err
+			}
+			v = rows
+		}
+		dataSet(clean, fld.path(), v)
+	}
+	if vd.row != nil {
+		if err := vd.keepStored(clean); err != nil {
+			return nil, nil, err
 		}
 	}
-	return clean, nil
+	return clean, nil, nil
 }
 
 // newValidation is the state Validate judges values with: the values normalized, the fields by
-// path, the condition controllers and which of them refuse their own value. f is the root;
-// planner picks the view conditions read (see validation.planner).
+// path and the condition controllers. f is the root; planner picks the view conditions read (see
+// validation.planner).
 func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any, planner bool) (*validation, error) {
 	f.check(false)
 	if err := f.useRichText(env); err != nil {
@@ -133,25 +179,52 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 	vd := &validation{
 		ctx: ctx, env: env, form: f, rec: f.record, planner: planner,
 		values:      Normalize(values),
-		byPath:      map[string]*Field{},
 		controllers: map[string]bool{},
-		active:      map[*Field]bool{},
-		taken:       map[*Field]bool{},
-		evaluated:   map[*Field]any{},
-		errs:        &errorList{msgs: map[string][]string{}},
+		plan:        map[string]*plannedRow{},
+		children:    map[*plannedRow]*validation{},
 	}
+	vd.top = vd
 	if vd.values == nil {
 		vd.values = map[string]any{}
 	}
-	for _, fld := range f.fields {
-		vd.byPath[fld.path()] = fld
-		for _, c := range []*Condition{fld.effectiveShowWhen(), fld.enableWhen} {
-			if c != nil {
-				for _, p := range c.paths() {
-					vd.controllers[p] = true
+	if f.record != nil {
+		key := env.RecordKey
+		if key == "" {
+			key = phpval.String(recordKey(env, f.record))
+		}
+		vd.recordKey = &key
+	}
+	// The controllers by template (DeclarationRegistry::resolve), row fields' included.
+	decls := f.declarations()
+	for _, d := range decls {
+		for _, c := range []*Condition{d.fld.effectiveShowWhen(), d.fld.enableWhen} {
+			if c == nil {
+				continue
+			}
+			for _, leaf := range c.leaves() {
+				if template, _ := lookupTemplate(decls, d.resolve(leaf.field)); template != "" {
+					vd.controllers[template] = true
 				}
 			}
 		}
+	}
+	vd.prepare()
+	return vd, nil
+}
+
+// prepare makes the scope's maps and normalizes its values field by field, as FormValidator does
+// before judging them.
+func (vd *validation) prepare() {
+	f := vd.form
+	vd.byPath = map[string]*Field{}
+	vd.active = map[*Field]bool{}
+	vd.taken = map[*Field]bool{}
+	vd.invalid = map[*Field]bool{}
+	vd.evaluated = map[*Field]any{}
+	vd.rowPlans = map[*Field]*rowsPlan{}
+	vd.errs = &errorList{msgs: map[string][]string{}}
+	for _, fld := range f.fields {
+		vd.byPath[fld.path()] = fld
 	}
 	// FormValidator: an empty rich text document (RichText::isEmptyDocument) is null, so required
 	// and its kin report it. Over-limit input is left as submitted for the limit rule.
@@ -160,7 +233,7 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 			continue
 		}
 		v, _ := lookup(vd.values, fld.path())
-		if s, ok := v.(string); ok && f.rich.isEmptyDocument(s) {
+		if s, ok := v.(string); ok && f.pageForm().rich.isEmptyDocument(s) {
 			replaceAt(vd.values, fld.path(), nil)
 		}
 	}
@@ -182,21 +255,17 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 			replaceAt(vd.values, fld.path(), normalizeStructural(fld.typ, v))
 		}
 	}
-	if err := vd.findInvalidControllers(); err != nil {
-		return nil, err
-	}
-	return vd, nil
 }
 
 type validation struct {
 	ctx         context.Context
 	env         Env
 	form        *Form
-	rec         source.Record
-	values      map[string]any // the normalized submitted values
+	rec         source.Record  // the page record (nil on create), in a row scope too
+	values      map[string]any // the normalized submitted values of this scope (a row's, in a row)
 	byPath      map[string]*Field
-	controllers map[string]bool // the paths some showWhen or enableWhen reads
-	invalid     map[string]bool // controllers whose own rules refuse their submitted value
+	controllers map[string]bool // the templates some showWhen or enableWhen reads (shared by every scope)
+	invalid     map[*Field]bool // isInvalid's answers
 	active      map[*Field]bool // FormValidator's activity: the field is validated and written
 	taken       map[*Field]bool // RelationPlanner's activity (planner view): value takes the submitted value
 	evaluated   map[*Field]any
@@ -204,6 +273,18 @@ type validation struct {
 	// planner makes conditions and exclusions read value (RelationPlanner's view, a Resource
 	// save: ValidateSave) instead of evaluation (FormValidator's own, Validate).
 	planner bool
+
+	// JSON repeater rows. The page's validation is the top scope; each planned row gets its own
+	// scope (child), whose form is the row form and whose values are the row's.
+	top            *validation
+	row            *plannedRow // nil in the top scope
+	locked         bool        // a repeater holding the row is not editable
+	templatePrefix string      // "" in the top scope, "items.*." in a row of items
+	rowPlans       map[*Field]*rowsPlan
+	// Top scope only.
+	recordKey *string                     // the record key the legacy row keys hash (nil on create)
+	plan      map[string]*plannedRow      // every planned row by concrete path (Form.rowPlan)
+	children  map[*plannedRow]*validation // each planned row's scope
 }
 
 // ruleSet is the rules of one error key.
@@ -234,7 +315,7 @@ func (vd *validation) serverRules(fld *Field, withUnique bool) []ruleSpec {
 		// RichText::serverRules: the limit rule after every other.
 		rules = append(rules, ruleSpec{name: "richTextLimit"})
 	}
-	if fld.typ == "switch" && vd.controllers[fld.path()] {
+	if fld.typ == "switch" && vd.controllers[vd.templatePrefix+fld.path()] {
 		rules = append(rules, ruleSpec{name: "strictBool"})
 	}
 	return rules
@@ -354,7 +435,7 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 	case "richTextLimit":
 		// RichText::limitRule: the form line, never the field's own message.
 		if s, isString := v.(string); isString {
-			if violation := vd.form.rich.clean(s).violation; violation != "" {
+			if violation := vd.form.pageForm().rich.clean(s).violation; violation != "" {
 				return i18n.T(locale, "form.rich_text_"+violation, map[string]string{"attribute": fld.label}), nil
 			}
 		}
@@ -580,7 +661,7 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 func (vd *validation) afterChecks() error {
 	locale := vd.env.Locale
 	for _, fld := range vd.form.fields {
-		if !vd.active[fld] || !slices.Contains([]string{"multipleSelect", "checkbox", "tags", "keyValue", "list"}, fld.typ) {
+		if !vd.active[fld] || !slices.Contains([]string{"repeater", "multipleSelect", "checkbox", "tags", "keyValue", "list"}, fld.typ) {
 			continue
 		}
 		v, _ := lookup(vd.values, fld.path())
@@ -643,7 +724,7 @@ func (vd *validation) afterChecks() error {
 // exclusionChecks fail an active field ("distinct") when one of its submitted choices is held by
 // a field its ExcludeSelectedIn names (FormValidator's excludeSelectedIn hook). The other field is
 // read as conditions read it (see read): from the evaluation on Validate, from value on
-// ValidateSave. A field never excludes itself.
+// ValidateSave. A "*" segment of a path reads every row. A field never excludes itself.
 func (vd *validation) exclusionChecks() error {
 	for _, fld := range vd.form.fields {
 		if !vd.active[fld] {
@@ -651,18 +732,24 @@ func (vd *validation) exclusionChecks() error {
 		}
 		own, _ := lookup(vd.values, fld.path())
 		for _, p := range fld.exclusions() {
-			if p.path == fld.path() {
-				continue
-			}
-			other, err := vd.read(vd.byPath[p.path])
+			err := vd.top.walk(vd.concrete(p), func(scope *validation, other *Field) error {
+				if scope == vd && other == fld {
+					return nil
+				}
+				v, err := scope.read(other)
+				if err != nil {
+					return err
+				}
+				others := selectionIDs(v)
+				for _, selected := range selectionIDs(own) {
+					if selected != nil && selected != "" && slices.ContainsFunc(others, func(o any) bool { return reflect.DeepEqual(o, selected) }) {
+						vd.errs.add(fld.path(), fld.message(vd.env.Locale, "distinct", "", nil))
+					}
+				}
+				return nil
+			})
 			if err != nil {
 				return err
-			}
-			others := selectionIDs(other)
-			for _, selected := range selectionIDs(own) {
-				if selected != nil && selected != "" && slices.ContainsFunc(others, func(o any) bool { return reflect.DeepEqual(o, selected) }) {
-					vd.errs.add(fld.path(), fld.message(vd.env.Locale, "distinct", "", nil))
-				}
 			}
 		}
 	}
@@ -670,13 +757,25 @@ func (vd *validation) exclusionChecks() error {
 }
 
 // evaluation is fld's value in FormValidator's evaluation: submitted (nil when absent) when it is
-// editable, else stored (its default on create).
+// editable, else stored (its default on create). A repeater's is value's.
 func (vd *validation) evaluation(fld *Field) (any, error) {
+	if fld.rows != nil {
+		return vd.value(fld)
+	}
 	if !fld.isEditable(vd.rec) {
-		return fld.valueFor(vd.rec)
+		return vd.stored(fld)
 	}
 	v, _ := lookup(vd.values, fld.path())
 	return v, nil
+}
+
+// stored is fld's stored value: the record's (its default on create) in the top scope, the
+// stored row's (its default in a new row) in a row.
+func (vd *validation) stored(fld *Field) (any, error) {
+	if vd.row != nil {
+		return fld.valueFromJSON(vd.row.stored)
+	}
+	return fld.valueFor(vd.rec)
 }
 
 // selectionIDs are the choices a value holds: a list's items, else the value itself.
@@ -696,28 +795,29 @@ func selectionIDs(v any) []any {
 	return []any{v}
 }
 
-// findInvalidControllers marks the editable condition controllers whose own rules refuse their
-// submitted value, an absent one included (a required controller not sent): a condition reading
-// one holds (fail-open).
-func (vd *validation) findInvalidControllers() error {
-	vd.invalid = map[string]bool{}
-	for path := range vd.controllers {
-		fld := vd.byPath[path]
-		if fld == nil || !fld.isEditable(vd.rec) {
-			continue
-		}
-		msgs, err := vd.check(ruleSet{path, fld, vd.serverRules(fld, false), true}, false)
-		if err != nil {
-			return err
-		}
-		vd.invalid[path] = len(msgs) > 0
+// isInvalid reports whether fld is editable and its own rules refuse its submitted value, an
+// absent one included (a required controller not sent): a condition of this scope reading it
+// holds (fail-open, FormValidator's invalidPaths).
+func (vd *validation) isInvalid(fld *Field) (bool, error) {
+	if invalid, ok := vd.invalid[fld]; ok {
+		return invalid, nil
 	}
-	return nil
+	invalid := false
+	if fld.isEditable(vd.rec) {
+		msgs, err := vd.check(ruleSet{fld.path(), fld, vd.serverRules(fld, false), true}, false)
+		if err != nil {
+			return false, err
+		}
+		invalid = len(msgs) > 0
+	}
+	vd.invalid[fld] = invalid
+	return invalid, nil
 }
 
 // isActive reports whether fld is validated and written (FormValidator's activity): editable, its
 // showWhen holds (A§6.3, with the when() branches it sits in) and its enableWhen holds (B§2.2),
-// each read through read with a controller failing its own rules counting as holding.
+// each read through read with a controller of this scope failing its own rules counting as
+// holding.
 func (vd *validation) isActive(fld *Field) (bool, error) {
 	if active, ok := vd.active[fld]; ok {
 		return active, nil
@@ -726,7 +826,7 @@ func (vd *validation) isActive(fld *Field) (bool, error) {
 	for _, c := range []*Condition{fld.effectiveShowWhen(), fld.enableWhen} {
 		if active && c != nil {
 			var err error
-			if active, err = vd.holds(*c, vd.read, true); err != nil {
+			if active, err = vd.holds(*c, vd.planner, true); err != nil {
 				return false, err
 			}
 		}
@@ -746,7 +846,7 @@ func (vd *validation) isTaken(fld *Field) (bool, error) {
 	for _, c := range []*Condition{fld.effectiveShowWhen(), fld.enableWhen} {
 		if taken && c != nil {
 			var err error
-			if taken, err = vd.holds(*c, vd.value, false); err != nil {
+			if taken, err = vd.holds(*c, true, false); err != nil {
 				return false, err
 			}
 		}
@@ -764,13 +864,36 @@ func (vd *validation) read(fld *Field) (any, error) {
 	return vd.evaluation(fld)
 }
 
-// value is RelationPlanner::value: fld's submitted value when it is editable, taken (isTaken)
-// and submitted, else its stored value (its default on create).
+// value is RelationPlanner::value: fld's submitted value when it is editable (in a row whose
+// repeaters are editable), taken (isTaken) and submitted, else its stored value (its default on
+// create or in a new row). A repeater's is its planned rows, each {_brume: {key}} and every row
+// field's value.
 func (vd *validation) value(fld *Field) (any, error) {
 	if v, ok := vd.evaluated[fld]; ok {
 		return v, nil
 	}
-	taken := fld.isEditable(vd.rec)
+	if fld.rows != nil {
+		plan, err := vd.plannedRows(fld)
+		if err != nil {
+			return nil, err
+		}
+		rows := []any{}
+		for _, r := range plan.rows {
+			scope := vd.child(r, fld)
+			row := map[string]any{"_brume": map[string]any{"key": r.key}}
+			for _, cf := range fld.rows.fields {
+				v, err := scope.value(cf)
+				if err != nil {
+					return nil, err
+				}
+				dataSet(row, cf.path(), v)
+			}
+			rows = append(rows, row)
+		}
+		vd.evaluated[fld] = rows
+		return rows, nil
+	}
+	taken := !vd.locked && fld.isEditable(vd.rec)
 	if taken {
 		var err error
 		if taken, err = vd.isTaken(fld); err != nil {
@@ -780,7 +903,7 @@ func (vd *validation) value(fld *Field) (any, error) {
 	v, present := lookup(vd.values, fld.path())
 	if !taken || !present {
 		var err error
-		if v, err = fld.valueFor(vd.rec); err != nil {
+		if v, err = vd.stored(fld); err != nil {
 			return nil, err
 		}
 	}
@@ -788,26 +911,68 @@ func (vd *validation) value(fld *Field) (any, error) {
 	return v, nil
 }
 
-// holds evaluates c (Conditions::evaluate) on the values read gives its controllers. It holds
-// when any controller has a value of the wrong shape for its type or, with ruleFailures, refuses
-// its own rules (FormValidator's invalidPaths, judged on the submitted values in both views).
-func (vd *validation) holds(c Condition, read func(*Field) (any, error), ruleFailures bool) (bool, error) {
-	values := map[string]any{}
-	for _, p := range c.paths() {
-		fld := vd.byPath[p]
-		v, err := read(fld)
+// condValue is a condition operand as holds read it: the field at its path (nil when no field
+// is there, a row that does not exist) and its value.
+type condValue struct {
+	scope *validation
+	fld   *Field
+	v     any
+}
+
+// holds evaluates c (Conditions::evaluate) on the values its controllers have: value when planner,
+// else evaluation. A path is resolved against this scope's row (ConditionPath::resolve) and read
+// in whichever scope holds it. c holds when any controller has a value of the wrong shape for its
+// type or, with ruleFailures, is a field of this scope refusing its own rules (FormValidator's
+// invalidPaths, judged on the submitted values in both views).
+func (vd *validation) holds(c Condition, planner, ruleFailures bool) (bool, error) {
+	values := map[string]condValue{}
+	for _, leaf := range c.leaves() {
+		path := vd.concrete(leaf.field)
+		var cv condValue
+		err := vd.top.walk(path, func(scope *validation, fld *Field) error {
+			var v any
+			var err error
+			if planner {
+				v, err = scope.value(fld)
+			} else {
+				v, err = scope.evaluation(fld)
+			}
+			cv = condValue{scope, fld, v}
+			return err
+		})
 		if err != nil {
 			return false, err
 		}
-		if ok, _ := canonical(fld, v); !ok || ruleFailures && vd.invalid[p] {
+		if ok, _ := canonical(cv.fld, cv.v); !ok {
 			return true, nil
 		}
-		values[p] = v
+		if ruleFailures && cv.scope == vd {
+			invalid, err := vd.isInvalid(cv.fld)
+			if err != nil {
+				return false, err
+			}
+			if invalid {
+				return true, nil
+			}
+		}
+		values[path] = cv
 	}
 	return vd.eval(c, values), nil
 }
 
-func (vd *validation) eval(c Condition, values map[string]any) bool {
+// concrete is the path p names from this scope: a row path under the scope's row, a root path
+// as written.
+func (vd *validation) concrete(p Path) string {
+	if p.scope != "row" {
+		return p.path
+	}
+	if vd.row == nil {
+		panic("brume: Row condition requires explicit row context.")
+	}
+	return vd.row.path + "." + p.path
+}
+
+func (vd *validation) eval(c Condition, values map[string]condValue) bool {
 	switch c.op {
 	case "all":
 		for _, sub := range c.conditions {
@@ -826,13 +991,14 @@ func (vd *validation) eval(c Condition, values map[string]any) bool {
 	case "not":
 		return !vd.eval(*c.condition, values)
 	}
-	fld, raw := vd.byPath[c.field.path], values[c.field.path]
+	cv := values[vd.concrete(c.field)]
+	fld, raw := cv.fld, cv.v
 	if c.op == "empty" {
-		if point, ok := raw.(map[string]any); ok && fld.typ == "map" {
+		if point, ok := raw.(map[string]any); ok && fld != nil && fld.typ == "map" {
 			// A map is empty when both coordinates are blank.
 			return mapBoundBlank(point["lat"]) && mapBoundBlank(point["lng"])
 		}
-		if fld.isStructural() {
+		if fld != nil && fld.isStructural() {
 			// A keyValue or list is judged normalized: blank rows and items are not there.
 			if ok, v := canonical(fld, raw); ok {
 				raw = v
@@ -842,7 +1008,7 @@ func (vd *validation) eval(c Condition, values map[string]any) bool {
 	}
 	_, v := canonical(fld, raw)
 	operand := func(o any) any {
-		if s, ok := o.(string); ok && fld.decimalTyped() {
+		if s, ok := o.(string); ok && fld != nil && fld.decimalTyped() {
 			if _, cv := canonical(fld, s); cv != nil {
 				return cv
 			}
@@ -859,8 +1025,11 @@ func (vd *validation) eval(c Condition, values map[string]any) bool {
 }
 
 // canonical is Conditions::canonical: whether v has the shape fld's type needs, and v as compared
-// (a decimal's canonical string, a number's number).
+// (a decimal's canonical string, a number's number). A missing field (nil) takes any value.
 func canonical(fld *Field, v any) (bool, any) {
+	if fld == nil {
+		return true, v
+	}
 	if fld.isStructural() && v != nil {
 		// null is a valid empty value; a string, even "", is a wrong shape.
 		if !hasShape(fld.typ, v) {
@@ -872,6 +1041,21 @@ func canonical(fld *Field, v any) (bool, any) {
 		return true, v
 	}
 	switch fld.typ {
+	case "repeater":
+		// A list of objects (an empty object is PHP's empty array).
+		if m, ok := v.(map[string]any); ok {
+			return len(m) == 0, v
+		}
+		rows, ok := v.([]any)
+		if !ok {
+			return false, v
+		}
+		for _, row := range rows {
+			if _, ok := row.(map[string]any); !ok {
+				return false, v
+			}
+		}
+		return true, v
 	case "decimal", "currency", "rate":
 		s, ok := v.(string)
 		d, _ := fld.schema.get("decimals")
