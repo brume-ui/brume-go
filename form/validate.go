@@ -698,10 +698,11 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 }
 
 // afterChecks are the validator's after hooks, in order: a repeater, relation picker, multi-value,
-// keyValue, list or tree field must have its shape ("array", at the field's path), then a map without an error so far gets its point checks
-// (mapErrors), then a keyValue or list without an error so far gets its count,
-// key, value and item checks (structuralErrors), then each choice must be a declared option,
-// exactly ("in"), then no choice may be one an ExcludeSelectedIn field holds ("distinct").
+// keyValue, list or tree field must have its shape ("array", at the field's path), then a map
+// without an error so far gets its point checks (mapErrors), then a keyValue or list without an
+// error so far gets its count, key, value and item checks (structuralErrors), then each choice
+// must be a declared option, exactly ("in"), then no choice may be one an ExcludeSelectedIn field
+// holds ("distinct").
 func (vd *validation) afterChecks() error {
 	locale := vd.env.Locale
 	for _, fld := range vd.form.fields {

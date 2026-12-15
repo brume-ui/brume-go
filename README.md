@@ -1585,7 +1585,11 @@ Eligibility is checked without a lock. A BelongsTo whose stored column points at
 longer exists reads as `{id}`; it counts as a selection the record holds, so submitting it is
 `Selection is not currently eligible.` and the user has to clear it. (Laravel reads such a
 dangling BelongsTo as `null`, so only a hand-made request resubmits it, and Laravel answers
-that with `Invalid relation graph.`.)
+that with `Invalid relation graph.`.) Likewise a Pivot link row whose related row was deleted
+still shows, counts as held and on resubmit is `Selection is not currently eligible.`: the
+`sqlsource.Pivot` store reads link rows without the related table, while Laravel's
+BelongsToMany read joins it and drops the row (ruling T7-b). Removing the selection clears it;
+a database foreign key with a cascade normally prevents the situation.
 
 A BelongsTo writes the selection's id as a string, so a `Saved` hook sees a string in the
 column, not the integer the database stores:

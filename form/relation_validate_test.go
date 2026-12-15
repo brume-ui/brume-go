@@ -203,11 +203,17 @@ func TestRelationForeignIDs(t *testing.T) {
 		f.RelationPicker("owner", "Owner", products()).Multiple(false).BelongsTo("owner_id")
 		_, verr := validateSave(t, f, Env{Locale: zh, RecordKey: "12"}, `{"owner":{"id":"9"}}`)
 		wantErrors(t, verr, map[string][]string{"owner": notEligible})
+		if got := planJSON(t, f); got != "null" {
+			t.Errorf("a refused save left a plan: %s", got)
+		}
 
 		f = New("商品").ForRecord(source.Record{"id": int64(12), "picks": `[{"id":"9"}]`})
 		f.RelationPicker("picks", "Picks", products())
 		_, verr = validateSave(t, f, Env{Locale: zh, RecordKey: "12"}, `{"picks":[{"id":"2"},{"id":"9"}]}`)
 		wantErrors(t, verr, map[string][]string{"picks": notEligible})
+		if got := planJSON(t, f); got != "null" {
+			t.Errorf("a refused save left a plan: %s", got)
+		}
 	})
 }
 
