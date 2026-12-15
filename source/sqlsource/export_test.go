@@ -5,6 +5,9 @@ import "github.com/brume-ui/brume-go/source"
 // Build is the row query for q.
 func (s *Source) Build(q source.Query) (string, []any) { return s.build(q) }
 
+// BuildIn is the row query for q as run inside (inTx) or outside a transaction.
+func (s *Source) BuildIn(q source.Query, inTx bool) (string, []any) { return s.buildIn(q, inTx) }
+
 // BuildCount is the total query for q.
 func (s *Source) BuildCount(q source.Query) (string, []any) { return s.buildCount(q) }
 

@@ -284,3 +284,37 @@ func TestUpdatePanicsBeforeTx(t *testing.T) {
 		_ = s.Update(context.Background(), "1", source.Record{"x=1": 1})
 	})
 }
+
+func TestBuildNullsLast(t *testing.T) {
+	asc := source.Query{Sort: []source.Order{{Field: "sort", NullsLast: true}, {Field: "id"}}}
+	desc := source.Query{Sort: []source.Order{{Field: "sort", Desc: true, NullsLast: true}}}
+	for d, want := range map[sqlsource.Dialect][2]string{
+		sqlsource.Postgres: {`SELECT * FROM "t" ORDER BY "sort" IS NULL, "sort" ASC, "id" ASC`, `SELECT * FROM "t" ORDER BY "sort" IS NULL, "sort" DESC`},
+		sqlsource.MySQL:    {"SELECT * FROM `t` ORDER BY `sort` IS NULL, `sort` ASC, `id` ASC", "SELECT * FROM `t` ORDER BY `sort` IS NULL, `sort` DESC"},
+		sqlsource.SQLite:   {`SELECT * FROM "t" ORDER BY "sort" IS NULL, "sort" ASC, "id" ASC`, `SELECT * FROM "t" ORDER BY "sort" IS NULL, "sort" DESC`},
+	} {
+		s := sqlsource.New(nil, d, "t")
+		sql, args := s.Build(asc)
+		check(t, sql, args, want[0])
+		sql, args = s.Build(desc)
+		check(t, sql, args, want[1])
+	}
+}
+
+func TestBuildLock(t *testing.T) {
+	q := source.Query{Lock: true, Limit: 5}
+	for d, want := range map[sqlsource.Dialect]string{
+		sqlsource.Postgres: `SELECT * FROM "t" LIMIT 5 FOR UPDATE`,
+		sqlsource.MySQL:    "SELECT * FROM `t` LIMIT 5 FOR UPDATE",
+		sqlsource.SQLite:   `SELECT * FROM "t" LIMIT 5`,
+	} {
+		s := sqlsource.New(nil, d, "t")
+		sql, args := s.BuildIn(q, true)
+		check(t, sql, args, want)
+		// Outside a transaction, or without Lock, nothing is appended.
+		sql, args = s.BuildIn(q, false)
+		check(t, sql, args, strings.TrimSuffix(want, " FOR UPDATE"))
+		sql, args = s.BuildIn(source.Query{Limit: 5}, true)
+		check(t, sql, args, strings.TrimSuffix(want, " FOR UPDATE"))
+	}
+}

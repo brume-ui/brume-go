@@ -55,10 +55,12 @@ type Condition struct {
 	Start, End *string
 }
 
-// Order sorts by Field, ascending unless Desc.
+// Order sorts by Field, ascending unless Desc. NullsLast puts NULLs after every other value in
+// either direction; a DataSource that ignores it still works, with its database's own NULL order.
 type Order struct {
-	Field string
-	Desc  bool
+	Field     string
+	Desc      bool
+	NullsLast bool
 }
 
 // Search matches Term as a case-insensitive substring of any of Fields.
@@ -76,6 +78,10 @@ type Query struct {
 	Offset     int
 	Limit      int  // 0 = no limit
 	NoCount    bool // skip the total count
+	// Lock asks for the matching rows to be locked until the surrounding transaction ends (the
+	// reorder endpoint reads its scope this way). It only means something inside a Transactor's
+	// InTx; a DataSource that ignores it, or has no row locks, still works.
+	Lock bool
 }
 
 // Result is a page of rows and, unless the query set NoCount, the total matching rows.

@@ -159,8 +159,12 @@ func (s *Source) finish(sql string, args []any) (string, []any) {
 	return s.dialect.placeholders(sql), args
 }
 
-// build is the row query: SELECT, WHERE, ORDER BY, LIMIT/OFFSET.
-func (s *Source) build(q source.Query) (string, []any) {
+// build is the row query as run outside a transaction.
+func (s *Source) build(q source.Query) (string, []any) { return s.buildIn(q, false) }
+
+// buildIn is the row query: SELECT, WHERE, ORDER BY, LIMIT/OFFSET, and FOR UPDATE when q.Lock
+// and inTx (on PostgreSQL and MySQL).
+func (s *Source) buildIn(q source.Query, inTx bool) (string, []any) {
 	where, args := s.where(q)
 	var b strings.Builder
 	b.WriteString("SELECT " + s.selectList + " FROM " + s.table + where)
@@ -170,7 +174,11 @@ func (s *Source) build(q source.Query) (string, []any) {
 		} else {
 			b.WriteString(", ")
 		}
-		b.WriteString(s.dialect.quote(o.Field))
+		col := s.dialect.quote(o.Field)
+		if o.NullsLast {
+			b.WriteString(col + " IS NULL, ")
+		}
+		b.WriteString(col)
 		if o.Desc {
 			b.WriteString(" DESC")
 		} else {
@@ -183,7 +191,7 @@ func (s *Source) build(q source.Query) (string, []any) {
 			b.WriteString(" OFFSET " + strconv.Itoa(q.Offset))
 		}
 	}
-	return s.finish(b.String(), args)
+	return s.finish(s.lock(b.String(), q.Lock && inTx), args)
 }
 
 // buildCount is the total for q, with the same WHERE as build.

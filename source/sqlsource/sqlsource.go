@@ -107,7 +107,7 @@ func (s *Source) Key() source.Key { return s.key }
 // Query returns the rows matching q and, unless q.NoCount, their total.
 func (s *Source) Query(ctx context.Context, q source.Query) (source.Result, error) {
 	var res source.Result
-	db, _ := s.runner(ctx)
+	db, inTx := s.runner(ctx)
 	if !q.NoCount {
 		query, args := s.buildCount(q)
 		var total int64
@@ -116,7 +116,7 @@ func (s *Source) Query(ctx context.Context, q source.Query) (source.Result, erro
 		}
 		res.Total = int(total)
 	}
-	query, args := s.build(q)
+	query, args := s.buildIn(q, inTx)
 	rows, err := s.scan(ctx, db, query, args)
 	if err != nil {
 		return res, err
