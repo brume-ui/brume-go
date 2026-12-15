@@ -158,8 +158,8 @@ func (fld *Field) fillIn(stored source.Record, out source.Record, v any, inRow b
 			}
 			v = string(b)
 		}
-	case "keyValue", "list":
-		stored, err := storedStructural(fld.typ, v)
+	case "keyValue", "list", "tree":
+		stored, err := storedStructural(fld, v)
 		if err != nil {
 			return err
 		}

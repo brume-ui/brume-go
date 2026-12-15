@@ -138,6 +138,7 @@ var zhCN = map[string]string{
 	"form.list.min":                "至少需要 :min 项",
 	"form.list.max":                "最多 :max 项",
 	"form.list.item_length":        "每项不可超过 :max 个字",
+	"form.tree.unknown":            "只能选择树中的项目",
 
 	// G4b: brume-laravel lang/zh_CN/form.php.
 	"form.markdown_encoding":          ":attribute 的文字不是有效的 UTF-8。",

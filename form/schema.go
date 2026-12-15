@@ -2,6 +2,7 @@ package form
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -427,6 +428,14 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 	}
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)
+	}
+	if fld.tree != nil {
+		// Tree::toSchema: the options after every other key.
+		opts, err := fld.treeOptions(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		o.set("options", opts)
 	}
 	if fld.rows != nil {
 		// Repeater::schemaFor: the row nodes last.

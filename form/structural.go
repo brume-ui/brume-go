@@ -63,19 +63,26 @@ func structuralItems(v any) ([]any, bool) {
 }
 
 // hasShape is Structural::hasShape: whether a non-nil value has the wire shape of a keyValue
-// (a list of {key, value} rows) or a list (a list of strings or nulls).
+// (a list of {key, value} rows), a list (a list of strings or nulls) or a tree (a list of strings).
 func hasShape(typ string, v any) bool {
 	items, ok := structuralItems(v)
 	if !ok {
 		return false
 	}
 	for _, item := range items {
-		if typ == "keyValue" {
+		switch typ {
+		case "keyValue":
 			if _, _, ok := pair(item); !ok {
 				return false
 			}
-		} else if !textCell(item) {
-			return false
+		case "tree":
+			if _, ok := item.(string); !ok {
+				return false
+			}
+		default:
+			if !textCell(item) {
+				return false
+			}
 		}
 	}
 	return true
@@ -83,12 +90,18 @@ func hasShape(typ string, v any) bool {
 
 // normalizeStructural is Structural::normalize, the value as validated and stored: a keyValue's
 // keys JS-trimmed and its rows with neither key nor value dropped (values are never trimmed), a
-// list's blank and null items dropped. A value of the wrong shape comes back unchanged.
-func normalizeStructural(typ string, v any) any {
+// list's blank and null items dropped, a tree's ids made canonical in its mode with unknown ids
+// dropped (Tree::normalizeBlank keeps them instead: treeNormalizeBlank). A value of the wrong
+// shape comes back unchanged.
+func normalizeStructural(fld *Field, v any) any {
+	typ := fld.typ
 	if v == nil || !hasShape(typ, v) {
 		return v
 	}
 	items, _ := structuralItems(v)
+	if typ == "tree" {
+		return fld.treeCanonicalOf(items)
+	}
 	out := []any{}
 	for _, item := range items {
 		if typ == "keyValue" {
@@ -123,6 +136,13 @@ func structuralErrors(fld *Field, locale string, rows []any) []structuralError {
 		return cap
 	}
 	label := fld.label
+	if fld.typ == "tree" {
+		// The tree's only check: every id is a node (the value kept them, treeNormalizeBlank).
+		if len(treeUnknown(fld.loadedTreeOptions(), rows)) > 0 {
+			add("", "form.tree.unknown", map[string]string{"attribute": label})
+		}
+		return out
+	}
 	if fld.typ == "list" {
 		maxItems := limit("max", listMaxItems)
 		if lo, ok := fld.schema.get("min"); ok && len(rows) < lo.(int) {
@@ -168,13 +188,18 @@ func structuralErrors(fld *Field, locale string, rows []any) []structuralError {
 	return out
 }
 
-// storedStructural is a keyValue or list value as written (KeyValue::fill, ListField::fill): a
-// JSON object string with the keys in order ("{}" when empty), or a JSON array string ("[]").
-// A value of the wrong shape is written empty.
-func storedStructural(typ string, v any) (string, error) {
+// storedStructural is a keyValue, list or tree value as written (KeyValue::fill, ListField::fill,
+// Tree::fill): a JSON object string with the keys in order ("{}" when empty), or a JSON array
+// string ("[]"); a tree's holds its canonical ids, as PHP's json_encode writes them (ruling
+// G5a-R4). A value of the wrong shape is written empty.
+func storedStructural(fld *Field, v any) (string, error) {
+	typ := fld.typ
 	var rows []any
 	if v != nil && hasShape(typ, v) {
-		rows = normalizeStructural(typ, v).([]any)
+		rows = normalizeStructural(fld, v).([]any)
+	}
+	if typ == "tree" {
+		return phpJSONEncode(append([]any{}, rows...)), nil
 	}
 	var out any = append([]any{}, rows...)
 	if typ == "keyValue" {

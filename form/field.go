@@ -70,6 +70,7 @@ type Field struct {
 	directory              string       // upload
 	extra                  *Form        // upload: the form of each file's extra (Extra), nil without one
 	rows                   *Form        // repeater: the row form (rowForm)
+	tree                   *treeSpec    // tree: the node source and its options
 	images                 editorImages // markdown, richText
 	captchaConfig          string       // captcha: CaptchaConfig, "default" by default
 	hash                   func(string) (string, error)
@@ -218,6 +219,8 @@ func (fld *Field) MinLength(n int) *Field {
 		panic("brume: A keyValue has no minimum length.")
 	case fld.typ == "list":
 		panic("brume: A list has no minimum item length.")
+	case fld.typ == "tree":
+		panic("brume: A tree has no minimum length.")
 	case fld.isListbox():
 		panic("brume: A listbox has no minimum length.")
 	}
@@ -237,6 +240,8 @@ func (fld *Field) MaxLength(n int) *Field {
 	switch {
 	case fld.typ == "keyValue":
 		panic("brume: A keyValue has no maximum length.")
+	case fld.typ == "tree":
+		panic("brume: A tree has no maximum length.")
 	case fld.isListbox():
 		panic("brume: A listbox has no maximum length.")
 	case fld.typ == "list":
@@ -760,7 +765,7 @@ func (fld *Field) isLong() bool {
 	if s, _ := fld.schema.get("span"); s == "full" {
 		return true
 	}
-	return fld.isPair() || fld.isListbox() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "keyValue", "list", "markdown", "richText", "map"}, fld.typ)
+	return fld.isPair() || fld.isListbox() || slices.Contains([]string{"textarea", "tags", "upload", "checkbox", "keyValue", "list", "tree", "markdown", "richText", "map"}, fld.typ)
 }
 
 // isListbox reports whether the field is a Listbox: a multiple select shown as two lists.
@@ -769,8 +774,10 @@ func (fld *Field) isListbox() bool {
 	return fld.typ == "multipleSelect" && a == "listbox"
 }
 
-// isStructural reports whether the field is a keyValue or list (Structural::TYPES).
-func (fld *Field) isStructural() bool { return fld.typ == "keyValue" || fld.typ == "list" }
+// isStructural reports whether the field is a keyValue, list or tree (Structural::TYPES).
+func (fld *Field) isStructural() bool {
+	return fld.typ == "keyValue" || fld.typ == "list" || fld.typ == "tree"
+}
 
 // isPair reports whether the field is a two-bound one: its value is {start, end}, each bound in
 // its own column (DateRange).
@@ -886,6 +893,8 @@ func (fld *Field) normalize(v any) (any, error) {
 		return keyValuePairs(v), nil
 	case "list":
 		return listItems(v), nil
+	case "tree":
+		return fld.treeValue(v), nil
 	case "markdown":
 		return editorText(v), nil
 	case "richText":

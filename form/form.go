@@ -66,6 +66,10 @@ type Form struct {
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 type Env struct {
+	// Context is the request's context, which a tree's NodesFunc receives when the page is built (the
+	// validation and remote options entry points take their own); nil is context.Background().
+	Context context.Context
+
 	Locale       string
 	Can          func(ability string) bool // already bound to the page's permission key; nil = allow all
 	User         auth.User                 // may be nil

@@ -37,6 +37,9 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	if err := r.useRichText(env); err != nil {
 		return nil, err
 	}
+	if err := r.loadTrees(env.Context); err != nil {
+		return nil, err
+	}
 	if r.captcha != nil && env.CaptchaURL == "" {
 		return nil, errNoCaptcha
 	}

@@ -138,6 +138,7 @@ var en = map[string]string{
 	"form.list.min":                "Minimum number of items: :min.",
 	"form.list.max":                "Too many items (limit :max).",
 	"form.list.item_length":        "Each item must not exceed :max characters",
+	"form.tree.unknown":            "Choose only items from the tree",
 
 	// G4b: brume-laravel lang/en/form.php.
 	"form.markdown_encoding":          "The :attribute text is not valid UTF-8.",

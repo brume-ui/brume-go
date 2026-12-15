@@ -225,6 +225,7 @@ func (a *Admin) formEnv(r *http.Request, rt *route, src source.DataSource, id st
 	genv := a.gridEnv(r, rt)
 	u := a.resourceURLs(rt)
 	return form.Env{
+		Context:    r.Context(),
 		Locale:     genv.Locale,
 		Can:        genv.Can,
 		User:       genv.User,

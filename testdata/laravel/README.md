@@ -194,3 +194,15 @@ returning its input (the seed and every saved value are HTML HTMLPurifier leaves
 G4b-R1) and a `Config.Geocoder` that is never called, so the Leaflet map emits `search` as
 Laravel's default Nominatim makes it (ruling G4b-R3). The page masking is the form masking above;
 nothing else is masked.
+
+## Tree canonical cases
+
+- **Source**: brume-laravel `tests/fixtures/tree/canonical.json` at commit `f80ffa5` (`origin/main`;
+  the file last changed in `6e077c9`), copied unchanged as `tree-canonical.json`. It is the table
+  the browser's `checkbox-tree-model.ts` and Laravel's `TreeModel::canonical` share (38 cases,
+  checked by `StructuralChoiceFieldsTest.php`).
+- **Command**: `git show f80ffa5:tests/fixtures/tree/canonical.json > testdata/laravel/tree-canonical.json`
+  in a brume-laravel checkout; nothing is generated.
+- **Go side**: `form/tree_test.go` (`TestTreeCanonicalFixture`) runs every case through the tree
+  field's canonical form: `{name, mode, options, value, expected}`, compared exactly (order
+  included).

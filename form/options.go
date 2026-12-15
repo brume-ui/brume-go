@@ -169,6 +169,9 @@ func (f *Form) RemoteOptions(ctx context.Context, env Env, query url.Values) (ma
 	if err := r.useRichText(env); err != nil {
 		return nil, err
 	}
+	if err := r.loadTrees(ctx); err != nil {
+		return nil, err
+	}
 	params := optionParams(query)
 	var remote declared
 	if name, ok := params.scalar("field"); ok {

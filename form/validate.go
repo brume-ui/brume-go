@@ -176,6 +176,9 @@ func (f *Form) newValidation(ctx context.Context, env Env, values map[string]any
 	if err := f.useRichText(env); err != nil {
 		return nil, err
 	}
+	if err := f.loadTrees(ctx); err != nil {
+		return nil, err
+	}
 	vd := &validation{
 		ctx: ctx, env: env, form: f, rec: f.record, planner: planner,
 		values:      Normalize(values),
@@ -238,7 +241,8 @@ func (vd *validation) prepare() {
 			replaceAt(vd.values, fld.path(), nil)
 		}
 	}
-	// Field::normalizeBlank of the keyValue and list fields (Structural::normalize) and of the
+	// Field::normalizeBlank of the keyValue, list and tree fields (Structural::normalize; a tree with
+	// an unknown id is left as sent, Tree::normalizeBlank) and of the
 	// markdown fields (line endings made "\n", a JS-trim-blank text null, so lengths count the
 	// text as stored) and of the maps (a JS-trim blank bound nil), for the editable fields submitted.
 	for _, fld := range f.fields {
@@ -252,8 +256,10 @@ func (vd *validation) prepare() {
 			replaceAt(vd.values, fld.path(), markdownCanonical(v))
 		case fld.typ == "map":
 			replaceAt(vd.values, fld.path(), mapNormalizeBlank(v))
+		case fld.typ == "tree":
+			replaceAt(vd.values, fld.path(), fld.treeNormalizeBlank(v))
 		default:
-			replaceAt(vd.values, fld.path(), normalizeStructural(fld.typ, v))
+			replaceAt(vd.values, fld.path(), normalizeStructural(fld, v))
 		}
 	}
 }
@@ -655,7 +661,7 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 	return okFirst && okSecond && !first.Before(second)
 }
 
-// afterChecks are the validator's after hooks, in order: a multi-value, keyValue or list field
+// afterChecks are the validator's after hooks, in order: a multi-value, keyValue, list or tree field
 // must have its shape ("array"), then a map without an error so far gets its point checks
 // (mapErrors), then a keyValue or list without an error so far gets its count,
 // key, value and item checks (structuralErrors), then each choice must be a declared option,
@@ -663,7 +669,7 @@ func (vd *validation) afterOrEqual(rs ruleSet, other string, v any) bool {
 func (vd *validation) afterChecks() error {
 	locale := vd.env.Locale
 	for _, fld := range vd.form.fields {
-		if !vd.active[fld] || !slices.Contains([]string{"repeater", "multipleSelect", "checkbox", "tags", "keyValue", "list"}, fld.typ) {
+		if !vd.active[fld] || !slices.Contains([]string{"repeater", "multipleSelect", "checkbox", "tags", "keyValue", "list", "tree"}, fld.typ) {
 			continue
 		}
 		v, _ := lookup(vd.values, fld.path())
@@ -1037,7 +1043,7 @@ func canonical(fld *Field, v any) (bool, any) {
 		if !hasShape(fld.typ, v) {
 			return false, v
 		}
-		return true, normalizeStructural(fld.typ, v)
+		return true, normalizeStructural(fld, v)
 	}
 	if v == nil || v == "" {
 		return true, v
