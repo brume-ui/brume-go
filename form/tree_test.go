@@ -691,3 +691,20 @@ func TestTreeNodesLazy(t *testing.T) {
 		t.Errorf("calls %d", calls)
 	}
 }
+
+// A host DataSource may hand a tree any slice of ids: strings, integers of any width (finding 6).
+func TestTreeValueSlices(t *testing.T) {
+	for _, stored := range []any{
+		[]any{2, "3"}, []string{"2", "3"}, []int{2, 3}, []int64{2, 3}, []int32{2, 3},
+		[]uint{2, 3}, []uint64{2, 3}, []uint16{2, 3}, []byte(`[2,"3"]`),
+	} {
+		f := chTree("independent", source.Record{"id": 1, "perms": stored})
+		page, err := f.Envelope(Env{SubmitURL: "/x"}, "edit")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := page["values"].(map[string]any)["perms"]; !reflect.DeepEqual(got, []string{"2", "3"}) {
+			t.Errorf("%T: %#v", stored, got)
+		}
+	}
+}

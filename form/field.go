@@ -623,6 +623,10 @@ func (fld *Field) Extra(fields func(f *Form)) *Field {
 	for _, n := range ef.nodes {
 		if c, ok := n.(*Field); !ok || !c.isPlain() {
 			panic("brume: Upload extras must be flat non-upload fields.")
+		} else if strings.Contains(c.column, ".") || strings.Contains(c.startColumn, ".") || strings.Contains(c.endColumn, ".") {
+			// storeExtra reads the value back from the column it wrote: a dotted one is an object
+			// set, never read back, so the value would be lost.
+			panic("brume: Upload extras store their values under their own names: no dotted Column (" + c.name + ").")
 		}
 	}
 	// The children's values are stored with the file, so they get a Resource form's checks.

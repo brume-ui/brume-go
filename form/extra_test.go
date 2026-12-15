@@ -338,3 +338,33 @@ func TestExtraRoundTrip(t *testing.T) {
 		t.Errorf("legacy cover %#v", got["cover"])
 	}
 }
+
+// An upload extra's value lives in the item's extra object under the child's name: a dotted
+// column would be written into an object that is never read back, so it panics (finding 7).
+func TestExtraDottedColumnPanics(t *testing.T) {
+	want := "brume: Upload extras store their values under their own names: no dotted Column (alt)."
+	for name, fn := range map[string]func(f *Form){
+		"root": func(f *Form) {
+			f.Image("cover", "").Extra(func(e *Form) { e.Text("alt", "").Column("meta.alt") })
+		},
+		"in a row": func(f *Form) {
+			f.Repeater("items", "項目", func(r *Form) {
+				r.Image("cover", "").Extra(func(e *Form) { e.Text("alt", "").Column("meta.alt") })
+			})
+		},
+		"in embeds": func(f *Form) {
+			f.Embeds("meta", "Meta", func(m *Form) {
+				m.Image("cover", "").Extra(func(e *Form) { e.Text("alt", "").Column("x.alt") })
+			})
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r != want {
+					t.Errorf("panic %v, want %q", r, want)
+				}
+			}()
+			fn(New("x"))
+		})
+	}
+}

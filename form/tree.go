@@ -42,7 +42,8 @@ func (f *Form) Tree(name, label string) *Field {
 	return f.add(fld)
 }
 
-// Nodes sets the tree's rows (maps; a dotted column reads nested maps).
+// Nodes sets the tree's rows. A dotted column (IDColumn("meta.id")) descends nested
+// map[string]any values only; a struct, a source.Record or another map type is not entered.
 func (fld *Field) Nodes(rows []map[string]any) *Field {
 	fld.only("Nodes", "tree")
 	fld.tree.rows, fld.tree.fn = rows, nil
@@ -50,8 +51,10 @@ func (fld *Field) Nodes(rows []map[string]any) *Field {
 	return fld
 }
 
-// NodesFunc reads the tree's rows when the form first needs them, at most once per request, with
-// the request's context. An error makes the page or the save fail with a logged 500.
+// NodesFunc reads the tree's rows (as Nodes takes them) when the request first needs the tree:
+// its schema, its value, or a condition reading it; at most once per request, with the request's
+// context. An options request for another field never calls it. An error makes the request that
+// needed the tree fail with a logged 500.
 func (fld *Field) NodesFunc(fn func(ctx context.Context) ([]map[string]any, error)) *Field {
 	fld.only("NodesFunc", "tree")
 	if fn == nil {
@@ -222,7 +225,7 @@ func (fld *Field) treeNormalizeBlank(v any) any {
 }
 
 // treeValue is Tree::normalizeValue, a stored value as the wire ids in the field's mode: a list
-// ([]any, []string), a JSON list string or []byte, or Dcat's comma-joined string (its pieces
+// ([]any, []string, a slice of any integer type), a JSON list string or []byte, or Dcat's comma-joined string (its pieces
 // JS-trimmed). Ids are strings or integers, others are dropped, as are empty ids.
 func (fld *Field) treeValue(v any) ([]string, error) {
 	opts, err := fld.treeOptions()
@@ -253,6 +256,19 @@ func (fld *Field) treeValue(v any) ([]string, error) {
 	case map[string]any:
 		for _, e := range storedEntries(x) {
 			items = append(items, e.value)
+		}
+	default:
+		// A host DataSource's slice of integer ids ([]int, []int64, []uint32…); []byte is JSON
+		// text, read above as a string.
+		if rv := reflect.ValueOf(v); rv.Kind() == reflect.Slice && rv.Type().Elem().Kind() != reflect.Uint8 &&
+			(rv.Type().Elem().Kind() >= reflect.Int && rv.Type().Elem().Kind() <= reflect.Uint64) {
+			for i := range rv.Len() {
+				if e := rv.Index(i); e.CanInt() {
+					items = append(items, strconv.FormatInt(e.Int(), 10))
+				} else {
+					items = append(items, strconv.FormatUint(e.Uint(), 10))
+				}
+			}
 		}
 	}
 	ids := []any{}
