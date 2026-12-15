@@ -705,3 +705,66 @@ func TestGridAtRoot(t *testing.T) {
 		t.Errorf("prefixed home: gridId %v endpoints %v", pg["gridId"], pg["endpoints"])
 	}
 }
+
+// GET and POST <page>/_brume/reorder: POST needs update, refused before the page is built; GET
+// needs only the page's view.
+func TestReorderRoute(t *testing.T) {
+	cfg := testConfig(admin)
+	cfg.Authorizer = denyKeys{"banners.update": true}
+	a := newTestAdmin(t, cfg)
+	built := 0
+	src := newFakeSource(3)
+	a.Grid("banners", "Banners", func(r *http.Request, g *grid.Grid) error {
+		built++
+		g.Source(src).Orderable("number", false)
+		g.Column("number", "Number")
+		return nil
+	}, PermissionKey("banners"))
+
+	w := withTokenBody(a, "POST", "/admin/banners/_brume/reorder", `{"id":1}`, nil)
+	if w.Code != 403 || built != 0 {
+		t.Fatalf("POST without update: %d, built %d", w.Code, built)
+	}
+	body := jsonBody(t, w)
+	contract.Assert(t, body, "ErrorResponse")
+	if body["message"] != "你沒有權限使用這個功能" {
+		t.Errorf("message %v", body["message"])
+	}
+	w = withToken(a, "GET", "/admin/banners/_brume/reorder", nil)
+	if w.Code != 200 || built != 1 {
+		t.Fatalf("GET view only: %d %s", w.Code, w.Body)
+	}
+	contract.Assert(t, jsonBody(t, w), "ReorderItemsResponse")
+	if w := withToken(a, "HEAD", "/admin/banners/_brume/reorder", nil); w.Code != 200 {
+		t.Errorf("HEAD %d", w.Code)
+	}
+	for _, method := range []string{"PUT", "DELETE", "PATCH"} {
+		w := withToken(a, method, "/admin/banners/_brume/reorder", nil)
+		if w.Code != 405 || w.Header().Get("Allow") != "GET, HEAD, POST" {
+			t.Errorf("%s: %d Allow %q", method, w.Code, w.Header().Get("Allow"))
+		}
+	}
+	if w := withToken(a, "GET", "/admin/banners/_brume/reorder/x", nil); w.Code != 404 {
+		t.Errorf("reorder/x: %d", w.Code)
+	}
+
+	// With update the POST reaches the grid.
+	cfg.Authorizer = denyKeys{}
+	a = newTestAdmin(t, cfg)
+	a.Grid("banners", "Banners", func(r *http.Request, g *grid.Grid) error {
+		g.Source(src).Orderable("number", false)
+		g.Column("number", "Number")
+		return nil
+	}, PermissionKey("banners"))
+	w = withTokenBody(a, "POST", "/admin/banners/_brume/reorder", `{"id":1,"parent":null}`, nil)
+	if w.Code != 422 || jsonBody(t, w)["errors"] == nil {
+		t.Errorf("POST with update: %d %s", w.Code, w.Body)
+	}
+	// A grid without ordering: 404 for both.
+	ordersGrid(a, newFakeSource(1))
+	for _, method := range []string{"GET", "POST"} {
+		if w := withToken(a, method, "/admin/orders/_brume/reorder", nil); w.Code != 404 {
+			t.Errorf("no ordering %s: %d", method, w.Code)
+		}
+	}
+}

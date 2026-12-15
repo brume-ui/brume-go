@@ -101,9 +101,32 @@ func TestGridTexts(t *testing.T) {
 			t.Errorf("%s %s: %q, want %q", c.locale, c.key, got, c.want)
 		}
 	}
-	for _, k := range []string{"grid.tree.add_child", "grid.reorder.conflict"} {
-		if _, ok := catalogs["en"][k]; ok {
-			t.Errorf("%s is out of scope for G2", k)
+}
+
+// G5c's reorder and tree texts, verbatim from brume-laravel's lang/*/grid.php.
+func TestReorderTexts(t *testing.T) {
+	cases := []struct{ locale, key, want string }{
+		{"en", "grid.reorder.conflict", "The items have changed. Reload the page and reorder again."},
+		{"zh_TW", "grid.reorder.max_depth", "最多只能有 :max 層。"},
+		{"zh_CN", "grid.reorder.ids", "ids 必须是这个列表的数据编号列表。"},
+		{"zh_TW", "grid.reorder.tree_parent", "樹狀列表移動時必須指定 parent（移到最上層時為 null）。"},
+		{"en", "grid.tree.add_child", "Add child"},
+		{"zh_TW", "grid.tree.add_child", "新增子項"},
+		{"zh_CN", "grid.tree.add_child", "新增子项"},
+	}
+	for _, c := range cases {
+		if got := T(c.locale, c.key, nil); got != c.want {
+			t.Errorf("%s %s: %q, want %q", c.locale, c.key, got, c.want)
+		}
+	}
+	if got := T("en", "grid.reorder.max_depth", map[string]string{"max": "2"}); got != "The tree can have at most 2 levels." {
+		t.Errorf("max_depth: %q", got)
+	}
+	for _, k := range []string{"too_many", "conflict", "both_anchors", "parent", "self", "ids", "tree_parent", "descendant", "max_depth", "tree_list"} {
+		for _, loc := range []string{"en", "zh_TW", "zh_CN"} {
+			if _, ok := catalogs[loc]["grid.reorder."+k]; !ok {
+				t.Errorf("%s: grid.reorder.%s missing", loc, k)
+			}
 		}
 	}
 }

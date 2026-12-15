@@ -34,11 +34,14 @@ const (
 	EndpointOptions Endpoint = "options" // GET <page>/_brume/options/{source}
 	// EndpointQuickCreate is POST <page>/_brume/quick-create.
 	EndpointQuickCreate Endpoint = "quick-create"
+	// EndpointReorder is GET (the 調整順序 dialog's rows) and POST (a move or a whole order)
+	// <page>/_brume/reorder of an Orderable or TreeView grid.
+	EndpointReorder Endpoint = "reorder"
 )
 
 // ServeEndpoint answers the endpoint ep of the grid, as brume-laravel's GridEndpointController:
 // param is the path parameter (the action key, the row id or the filter key, unescaped once), ""
-// for export and quick-create. Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
+// for export, quick-create and reorder. Admin.Grid calls it after the page's build func ran and its view permission passed. An endpoint
 // the grid declares nothing for is a 404 ErrorResponse, grid.endpoint_unavailable.
 //
 // Plumbing used by brume.Admin.Grid; hosts declare grids through the builder methods only.
@@ -55,6 +58,8 @@ func (g *Grid) ServeEndpoint(ctx context.Context, env Env, w http.ResponseWriter
 		g.serveOptions(ctx, env, w, r, g.filters.remote(param))
 	case ep == EndpointQuickCreate:
 		g.serveQuickCreate(env, w, r)
+	case ep == EndpointReorder:
+		g.serveReorder(ctx, env, w, r)
 	default:
 		g.unavailable(env, w)
 	}

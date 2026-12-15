@@ -16,7 +16,8 @@ import (
 
 // Grid registers a list page at uri (relative to the prefix, as Admin.Page) and its endpoints
 // under <uri>/_brume: POST actions/{action}, PATCH cells/{id}, GET export, GET
-// options/{filter} (a remote filter's choices) and POST quick-create (an Admin.Resource's). For every request,
+// options/{filter} (a remote filter's choices), POST quick-create (an Admin.Resource's) and GET
+// or POST reorder (an Orderable or TreeView grid's; POST needs update). For every request,
 // page or endpoint, build declares the grid on a fresh grid.New(title); its gridId defaults to
 // the page path without the leading and trailing slashes ("admin/orders"; "admin" for a grid at
 // "/"), or "home" when that is empty (a grid at "/" with Prefix "/"). build's errors map as Admin.Page's:
@@ -200,6 +201,8 @@ func parseEndpoint(sub string) (gridEndpoint, bool) {
 		return gridEndpoint{ep: grid.EndpointExport, allow: "GET, HEAD"}, true
 	case len(segs) == 1 && segs[0] == "quick-create":
 		return gridEndpoint{ep: grid.EndpointQuickCreate, allow: http.MethodPost}, true
+	case len(segs) == 1 && segs[0] == "reorder":
+		return gridEndpoint{ep: grid.EndpointReorder, allow: "GET, HEAD, POST"}, true
 	case len(segs) == 2 && (segs[0] == "actions" || segs[0] == "cells" || segs[0] == "options"):
 		param, err := url.PathUnescape(segs[1])
 		if err != nil || param == "" || strings.Contains(param, "/") {
@@ -261,11 +264,18 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 		a.serveUpload(w, r, rt, id)
 		return true
 	}
+	env := a.gridEnv(r, rt)
+	if e.ep == grid.EndpointReorder && r.Method == http.MethodPost && !env.Can("update") {
+		// A reorder needs update, checked before the page is built, as brume-laravel's
+		// Permissions middleware (GRID_ENDPOINTS reorder).
+		failJSON(w, r, a.ForbiddenPage(r))
+		return true
+	}
 	g := a.buildGrid(w, r, rt, true)
 	if g == nil {
 		return true
 	}
-	a.serveEndpoint(g, r.Context(), a.gridEnv(r, rt), w, r, e.ep, e.param)
+	a.serveEndpoint(g, r.Context(), env, w, r, e.ep, e.param)
 	return true
 }
 

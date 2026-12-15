@@ -3,10 +3,16 @@ package dbtest
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"fmt"
+	"net/http/httptest"
+	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/sqlsource"
 )
@@ -92,6 +98,66 @@ func TestReorderLocksScope(t *testing.T) {
 		done <- nil
 		if err := s.Update(ctx, "2", source.Record{"name": "b2"}); err != nil {
 			t.Errorf("after release: %v", err)
+		}
+	})
+}
+
+// A three-level tree moved through the reorder endpoint on every database: the rows are read
+// back with SQL.
+func TestReorderTreeOnDatabase(t *testing.T) {
+	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
+		exec(t, db, d, "DROP TABLE IF EXISTS nav_nodes")
+		exec(t, db, d, "CREATE TABLE nav_nodes (id "+autoPK(d)+", parent_id BIGINT NULL, position INTEGER NULL, name VARCHAR(50))")
+		for _, r := range [][]any{
+			{1, 0, 1, "A"}, {2, 1, 1, "A1"}, {3, 2, 1, "A1a"},
+			{4, 0, 2, "B"}, {5, 4, 1, "B1"}, {6, 4, nil, "B2"},
+		} {
+			exec(t, db, d, "INSERT INTO nav_nodes (id, parent_id, position, name) VALUES (?, ?, ?, ?)", r...)
+		}
+		g := grid.New("Nav").Source(sqlsource.New(db, d, "nav_nodes"))
+		g.Column("name", "Name").Primary()
+		g.TreeView("parent_id", "position", grid.TreeOptions{Root: 0})
+
+		post := func(body string) (int, string) {
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest("POST", "/admin/nav/_brume/reorder", strings.NewReader(body))
+			g.ServeEndpoint(context.Background(), grid.Env{Locale: "en", BaseURL: "/admin/nav"}, w, r, grid.EndpointReorder, "")
+			return w.Code, strings.TrimSpace(w.Body.String())
+		}
+		for _, c := range []struct{ body, want string }{
+			{`{"id":3,"parent":5}`, `{"undo":{"id":3,"parent":2}}`},
+			{`{"id":2,"parent":null,"before":1}`, `{"undo":{"id":2,"parent":1}}`},
+			{`{"id":6,"parent":4,"before":5}`, `{"undo":{"id":6,"parent":4,"after":5}}`},
+		} {
+			status, body := post(c.body)
+			var got, want any
+			_ = json.Unmarshal([]byte(body), &got)
+			_ = json.Unmarshal([]byte(c.want), &want)
+			if status != 200 || !reflect.DeepEqual(got, want) {
+				t.Errorf("%s: %d %s, want %s", c.body, status, body, c.want)
+			}
+		}
+		if status, body := post(`{"id":4,"parent":3}`); status != 422 || !strings.Contains(body, "under itself") {
+			t.Errorf("descendant: %d %s", status, body)
+		}
+
+		rows, err := db.Query("SELECT id, parent_id, position FROM nav_nodes ORDER BY id")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var got []string
+		for rows.Next() {
+			var id int64
+			var parent, position sql.NullInt64
+			if err := rows.Scan(&id, &parent, &position); err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, fmt.Sprintf("%d:%v/%v", id, parent.Int64, position.Int64))
+		}
+		want := []string{"1:0/2", "2:0/1", "3:5/1", "4:0/3", "5:4/2", "6:4/1"}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("rows %v, want %v", got, want)
 		}
 	})
 }
