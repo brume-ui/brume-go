@@ -106,7 +106,7 @@ func TestStructuralSchemas(t *testing.T) {
 				f := New("")
 				build(f)
 				defer func() {
-					if r := recover(); r != "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)" {
+					if r := recover(); r != "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options, ExcludeSelectedIn, relation picker or repeater)" {
 						t.Errorf("panic %v", r)
 					}
 				}()

@@ -342,7 +342,7 @@ func TestHydrateRows(t *testing.T) {
 		t.Errorf("rows = %v", rows)
 	}
 	a, _ := hydrateRows(`[{}]`, f, nil, "lines", nil)
-	b, _ := hydrateRows(`[{}]`, f, nil, "lines", []rowRef{{"items", "k"}})
+	b, _ := hydrateRows(`[{}]`, f, nil, "lines", []rowRef{{Path: "items", Key: "k"}})
 	c, _ := hydrateRows(`[{}]`, f, nil, "items.*.lines", nil)
 	if a[0]["_brume"].(map[string]any)["key"] == b[0]["_brume"].(map[string]any)["key"] || a[0]["_brume"].(map[string]any)["key"] == c[0]["_brume"].(map[string]any)["key"] {
 		t.Error("legacy key ignores the ancestors or the template")

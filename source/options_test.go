@@ -206,3 +206,29 @@ func TestOptionsDeclarationPanics(t *testing.T) {
 		})
 	}
 }
+
+func TestOptionColumns(t *testing.T) {
+	o := source.Options(fixed(customers()), "name").Column("email", "Email").Column("region", "地區").Column("email", "電郵")
+	want := []source.OptionColumn{{Field: "email", Label: "電郵"}, {Field: "region", Label: "地區"}}
+	if got := o.Columns(); !reflect.DeepEqual(got, want) {
+		t.Errorf("columns = %#v", got)
+	}
+	items, err := lookup(o, source.OptionContext{}, []string{"2"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || !reflect.DeepEqual(items[0].Columns, map[string]any{"email": "ann@y.test", "region": "s"}) {
+		t.Errorf("items = %#v", items)
+	}
+	plain := source.Options(fixed(customers()), "name")
+	items, err = lookup(plain, source.OptionContext{}, []string{"2"})
+	if err != nil || items[0].Columns != nil || plain.Columns() != nil {
+		t.Errorf("no columns: %#v %v", items, err)
+	}
+	defer func() {
+		if r := recover(); r == nil {
+			t.Error("a bad column name does not panic")
+		}
+	}()
+	plain.Column("a-b", "x")
+}

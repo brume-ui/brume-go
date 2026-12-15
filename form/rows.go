@@ -18,6 +18,7 @@ import (
 type rowRef struct {
 	Path string `json:"path"`
 	Key  string `json:"key"`
+	ID   string `json:"id,omitempty"` // a relation picker's selection: the selected id
 }
 
 // duplicateRowContext is FormSnapshot's error for two rows resolving to the same chain, with
@@ -183,7 +184,8 @@ type snapshot struct {
 }
 
 // values is the form's values: every field at its path (FormSnapshot::values). An upload field
-// of a record is its stored files as {path, url} (uploadValue); a repeater is its rows; every
+// of a record is its stored files as {path, url} (uploadValue); a repeater is its rows; a
+// relation picker its selections (and a rowFields entry per selection); every
 // embeds path of the page is an object, {} when it holds nothing.
 func (s *snapshot) values() (map[string]any, error) {
 	if err := s.page.checkStoredObjects(s.rec); err != nil {
@@ -194,6 +196,8 @@ func (s *snapshot) values() (map[string]any, error) {
 		var v any
 		var err error
 		switch {
+		case fld.typ == "relation":
+			v, err = s.picker(fld)
 		case fld.rows != nil:
 			var stored any
 			if s.rec != nil {
@@ -229,7 +233,7 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) (
 	out := []any{}
 	for _, row := range rows {
 		key := row["_brume"].(map[string]any)["key"].(string)
-		chain := append(slices.Clone(ctx), rowRef{template, key})
+		chain := append(slices.Clone(ctx), rowRef{Path: template, Key: key})
 		value := newObj().set("_brume", newObj().set("key", key))
 		caps := newObj()
 		for _, child := range fld.rowForm().fields {

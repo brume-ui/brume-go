@@ -387,7 +387,7 @@ func TestMapConditions(t *testing.T) {
 }
 
 func TestMapNotPlain(t *testing.T) {
-	plain := "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)"
+	plain := "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options, ExcludeSelectedIn, relation picker or repeater)"
 	f := New("x")
 	f.Map("place", "地點", "lat", "lng")
 	if r := panicOf(func() { f.PlainFields(Env{Locale: zh}) }); r != plain {

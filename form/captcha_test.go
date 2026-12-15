@@ -211,7 +211,7 @@ func TestCaptchaPanics(t *testing.T) {
 		"name taken": {func(f *Form) { f.Text(CaptchaName, ""); f.Captcha("") }, "brume: Duplicate or conflicting form field path: __captcha__"},
 		"then named": {func(f *Form) { f.Captcha(""); f.Text(CaptchaName, "") }, "brume: Duplicate or conflicting form field path: __captcha__"},
 		"plain form": {func(f *Form) { f.Captcha(""); f.PlainFields(Env{}) },
-			"brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)"},
+			"brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options, ExcludeSelectedIn, relation picker or repeater)"},
 		"upload extra": {func(f *Form) { f.File("doc", "").Extra(func(e *Form) { e.Captcha("") }) },
 			"brume: Upload extras must be flat non-upload fields."},
 	}

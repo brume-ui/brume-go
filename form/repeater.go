@@ -34,6 +34,7 @@ func (f *Form) Repeater(name, label string, rows func(r *Form)) *Field {
 	fld := newField("repeater", name, label)
 	fld.schema.set("mode", "json").set("sortable", true)
 	fld.rows = row
+	row.owner = fld
 	return f.add(fld)
 }
 
@@ -82,8 +83,14 @@ func (fld *Field) rowCount(key string, n float64, negative string) {
 	fld.schema.set(key, int(n))
 }
 
-// rowForm is the form each row of the repeater is declared on.
-func (fld *Field) rowForm() *Form { return fld.rows }
+// rowForm is the form each row of the repeater, or each selection of a relation picker, is
+// declared on.
+func (fld *Field) rowForm() *Form {
+	if fld.selection != nil {
+		return fld.selection
+	}
+	return fld.rows
+}
 
 // tableRefused are the field types a table column cannot be (Repeater::assertTableColumns).
 var tableRefused = []string{"repeater", "relation", "upload", "richText", "markdown", "map", "keyValue", "list", "tree", "custom"}
@@ -137,9 +144,12 @@ func (fld *Field) checkRepeater() {
 
 // assertReservedFields panics on a row field whose path starts with _brume, the row identity
 // (Form::assertReservedFields). Field paths already refuse _brume, so this is a second guard.
-func (f *Form) assertReservedFields() {
+func (f *Form) assertReservedFields() { f.assertReserved("_brume") }
+
+// assertReserved panics on a row field whose path's first segment is one of names.
+func (f *Form) assertReserved(names ...string) {
 	for _, fld := range f.root().fields {
-		if p := fld.path(); strings.Split(p, ".")[0] == "_brume" {
+		if p := fld.path(); slices.Contains(names, strings.Split(p, ".")[0]) {
 			panic("brume: Reserved row field: " + p)
 		}
 	}

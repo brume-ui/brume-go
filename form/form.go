@@ -26,7 +26,8 @@ type Form struct {
 	nodes   []node
 
 	// Root only.
-	parent       *Form // a repeater row form: the form the repeater is declared on; nil on a page form
+	parent       *Form  // a repeater row form: the form the repeater is declared on; nil on a page form
+	owner        *Field // a row form: the repeater or relation picker whose rows it declares
 	name         string
 	record       source.Record
 	fields       []*Field
@@ -422,6 +423,10 @@ func (f *Form) check(resource bool) {
 		if fld.rows != nil {
 			fld.checkRepeater()
 		}
+		if fld.typ == "relation" {
+			fld.checkPicker()
+		}
+		fld.checkOrderColumn()
 	}
 	if resource {
 		for _, d := range decls {
@@ -442,7 +447,8 @@ type declared struct {
 }
 
 // declarations are the form's fields in declaration order, each repeater followed by its row
-// fields (DeclarationRegistry walks rows with the template path.*).
+// fields and each relation picker by its Extra fields (DeclarationRegistry walks rows with the
+// template path.*, a Multiple(false) picker's with path).
 func (f *Form) declarations() []declared {
 	var out []declared
 	var walk func(form *Form, prefix string, parents []string)
@@ -450,8 +456,12 @@ func (f *Form) declarations() []declared {
 		for _, fld := range form.root().fields {
 			t := prefix + fld.path()
 			out = append(out, declared{fld, t, prefix, parents})
-			if fld.rows != nil {
-				walk(fld.rows, t+".*.", append(slices.Clone(parents), t))
+			if rf := fld.rowForm(); rf != nil {
+				child := t + ".*."
+				if fld.typ == "relation" && !fld.pickerMultiple() {
+					child = t + "."
+				}
+				walk(rf, child, append(slices.Clone(parents), t))
 			}
 		}
 	}

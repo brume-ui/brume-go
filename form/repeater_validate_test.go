@@ -181,7 +181,7 @@ func TestRepeaterBranchesPerRow(t *testing.T) {
 			if row == nil || row.key != want || row.template != "size_chart" || row.path != path {
 				t.Fatalf("plan %s = %+v", path, row)
 			}
-			if fmt.Sprint(row.chain) != fmt.Sprintf("[{size_chart %s}]", want) {
+			if !reflect.DeepEqual(row.chain, []rowRef{{Path: "size_chart", Key: want}}) {
 				t.Errorf("chain %v", row.chain)
 			}
 		}

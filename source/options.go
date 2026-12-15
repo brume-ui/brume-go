@@ -18,11 +18,19 @@ type OptionContext struct {
 	Depends map[string]any // the dependency values by name (a remote field's dependsOn)
 }
 
-// OptionItem is one choice an OptionSource answers. Depth is set when the source declares Depth.
+// OptionItem is one choice an OptionSource answers. Depth is set when the source declares Depth;
+// Columns, the row's raw value of each declared Column by field, when the source declares any.
 type OptionItem struct {
-	Value string
+	Value   string
+	Label   string
+	Depth   *int
+	Columns map[string]any
+}
+
+// OptionColumn is one column a relation picker shows for each choice (Column).
+type OptionColumn struct {
+	Field string
 	Label string
-	Depth *int
 }
 
 // OptionSource is a server-declared list of choices read from a DataSource, as brume-laravel's
@@ -34,12 +42,13 @@ type OptionItem struct {
 // the chosen region…). Every field name is written by the application, never taken from a
 // request, and must be a bare column identifier; the declaration methods panic otherwise.
 type OptionSource struct {
-	ds     func(ctx context.Context, oc OptionContext) (DataSource, error)
-	label  string
-	value  string // "" is the key
-	search []string
-	depth  string
-	sort   []Order
+	ds      func(ctx context.Context, oc OptionContext) (DataSource, error)
+	label   string
+	value   string // "" is the key
+	search  []string
+	depth   string
+	sort    []Order
+	columns []OptionColumn
 }
 
 var optionField = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -75,6 +84,28 @@ func (o *OptionSource) Depth(field string) *OptionSource {
 	o.depth = field
 	return o
 }
+
+// Column adds a column a relation picker shows for each choice: the row's field under label.
+// Columns keep the order of their first declaration; declaring a field again replaces its label.
+// Other remote fields ignore them.
+func (o *OptionSource) Column(field, label string) *OptionSource {
+	checkOptionField(field)
+	for i, c := range o.columns {
+		if c.Field == field {
+			o.columns = slices.Clone(o.columns)
+			o.columns[i].Label = label
+			return o
+		}
+	}
+	o.columns = append(slices.Clone(o.columns), OptionColumn{Field: field, Label: label})
+	return o
+}
+
+// Columns are the declared Column entries, in order; nil without any.
+//
+// Plumbing used by package form; hosts declare option sources through the builder methods only.
+// These may change before v0.2.
+func (o *OptionSource) Columns() []OptionColumn { return slices.Clone(o.columns) }
 
 // Sort is the source's own order. A search lists the choices in it, then by label, then by key,
 // so a tree order (with Depth) stays a tree.
@@ -242,6 +273,16 @@ func (o *OptionSource) item(k Key, row Record) (OptionItem, error) {
 			return it, fmt.Errorf("brume: Option depth must be a nonnegative integer, not %#v", d)
 		}
 		it.Depth = &n
+	}
+	if len(o.columns) > 0 {
+		it.Columns = make(map[string]any, len(o.columns))
+		for _, c := range o.columns {
+			v := row[c.Field]
+			if b, ok := v.([]byte); ok {
+				v = string(b)
+			}
+			it.Columns[c.Field] = v
+		}
 	}
 	return it, nil
 }

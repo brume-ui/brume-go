@@ -36,3 +36,10 @@ type ChildWrite struct {
 	Exists bool
 	Values Record
 }
+
+// ChildIdentity is implemented by a ChildStore that knows the columns identifying its rows: the
+// parent and related columns of a link table, a child's foreign key and key. A form refuses an
+// order column or a row field that names one of them.
+type ChildIdentity interface {
+	IdentityColumns() []string
+}

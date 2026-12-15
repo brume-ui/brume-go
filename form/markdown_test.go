@@ -214,7 +214,7 @@ func TestMarkdownNotPlain(t *testing.T) {
 	f.Text("title", "")
 	f.Markdown("body", "")
 	defer func() {
-		want := "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)"
+		want := "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options, ExcludeSelectedIn, relation picker or repeater)"
 		if r := recover(); r != want {
 			t.Errorf("panic %v, want %q", r, want)
 		}

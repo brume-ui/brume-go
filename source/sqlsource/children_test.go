@@ -1,6 +1,7 @@
 package sqlsource_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/brume-ui/brume-go/source"
@@ -75,4 +76,20 @@ func TestChildrenIdentifiers(t *testing.T) {
 	mustPanic(t, `sqlsource: invalid identifier "t.fk" (a key or column is a bare column name)`, func() {
 		sqlsource.HasMany(nil, sqlsource.SQLite, "t", "t.fk")
 	})
+}
+
+func TestChildrenIdentityColumns(t *testing.T) {
+	var _ source.ChildIdentity = (*sqlsource.Children)(nil)
+	for _, tc := range []struct {
+		store *sqlsource.Children
+		want  []string
+	}{
+		{sqlsource.Pivot(nil, sqlsource.SQLite, "product_components", "bundle_id", "component_id"), []string{"bundle_id", "component_id"}},
+		{sqlsource.HasMany(nil, sqlsource.SQLite, "items", "order_id"), []string{"order_id", "id"}},
+		{sqlsource.Direct(nil, sqlsource.SQLite, "products", "category_id", sqlsource.StringKey("code")), []string{"category_id", "code"}},
+	} {
+		if got := tc.store.IdentityColumns(); !slices.Equal(got, tc.want) {
+			t.Errorf("identity = %v, want %v", got, tc.want)
+		}
+	}
 }

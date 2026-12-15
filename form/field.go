@@ -75,9 +75,16 @@ type Field struct {
 	captchaConfig          string       // captcha: CaptchaConfig, "default" by default
 	hash                   func(string) (string, error)
 
-	remote      *source.OptionSource // select, multipleSelect, tags, autocomplete
-	suggestions []string             // autocomplete's static suggestions; nil when none are declared
-	dependsOn   []dependency         // by name
+	remote *source.OptionSource // select, multipleSelect, tags, autocomplete, relation
+
+	// relation picker (and the relation repeater's store and order): see picker.go.
+	selection   *Form             // the row form of each selection's extras (Extra)
+	relKind     relationKind      // how the selections are stored; relJSON without a builder
+	store       source.ChildStore // Pivot, Direct (and HasMany)
+	belongsTo   string            // BelongsTo: the root column holding the selected id
+	order       string            // OrderColumn
+	suggestions []string          // autocomplete's static suggestions; nil when none are declared
+	dependsOn   []dependency      // by name
 }
 
 // dependency is one entry of a remote field's dependsOn: the name its value is sent under and
@@ -613,10 +620,15 @@ func (fld *Field) Sortable(on bool) *Field {
 // file: the column holds a JSON array of {path, extra} objects (a JSON object for a single file).
 // A kept file keeps the stored values of its declared children; only the editable children sent
 // replace them. Keys no child declares are dropped, whether stored or sent.
+//
+// On a relation picker, Extra declares fields edited per selection instead (see RelationPicker).
 func (fld *Field) Extra(fields func(f *Form)) *Field {
-	fld.only("Extra", "upload")
+	fld.only("Extra", "upload", "relation")
 	if fields == nil {
 		panic("brume: Extra needs a func")
+	}
+	if fld.typ == "relation" {
+		return fld.pickerExtra(fields)
 	}
 	ef := New("")
 	fields(ef)

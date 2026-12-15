@@ -75,6 +75,10 @@ func Direct(db *sql.DB, d Dialect, table, foreignKey string, opts ...Option) *Ch
 	return newChildren(direct, db, d, table, foreignKey, source.Key{Field: "id", Integer: true}, opts)
 }
 
+// IdentityColumns are the parent column and the child key (a pivot's related column): a form
+// may neither order by them nor edit them.
+func (c *Children) IdentityColumns() []string { return []string{c.parent, c.src.key.Field} }
+
 // parentArg is the bound value of the parent key.
 func (c *Children) parentArg(parent string) (any, error) {
 	n, ok := source.NormalizeKey(source.Key{Field: c.parent, Integer: !c.src.stringParent}, parent)

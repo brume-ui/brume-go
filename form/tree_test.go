@@ -367,7 +367,7 @@ func TestTreeDeclarationPanics(t *testing.T) {
 		"plain fields": {func(f *Form) {
 			f.Tree("t", "").Nodes(chRows())
 			f.PlainFields(Env{})
-		}, "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)"},
+		}, "brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options, ExcludeSelectedIn, relation picker or repeater)"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {

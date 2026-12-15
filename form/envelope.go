@@ -169,7 +169,8 @@ func dataSet(m map[string]any, path string, v any) {
 
 // PlainFields is the protocol's PlainFieldDef list of a flat form, as an action form or quick
 // create sends it (for a new record). It panics on a layout node, an upload, a listbox, a keyValue
-// or list, a dotted name, a remote select or an ExcludeSelectedIn field.
+// or list, a dotted name, a remote select, an ExcludeSelectedIn field, a relation picker or a
+// repeater.
 //
 // Plumbing used by package grid; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -178,7 +179,7 @@ func (f *Form) PlainFields(env Env) []map[string]any {
 	out := make([]map[string]any, 0, len(r.nodes))
 	for _, n := range r.nodes {
 		if fld, ok := n.(*Field); !ok || !fld.isPlain() {
-			panic("brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options or ExcludeSelectedIn)")
+			panic("brume: action and quick-create forms take flat fields only (no layout, upload, listbox, keyValue, list, dotted name, remote options, ExcludeSelectedIn, relation picker or repeater)")
 		}
 	}
 	r.check(false)

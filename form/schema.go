@@ -372,6 +372,10 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 		fld.assertSliderBounds()
 	}
 	o := newObj()
+	if fld.selection != nil && len(fld.selection.root().fields) > 0 {
+		// RelationPicker::schemaFor: before every other key, only with Extra fields.
+		o.set("hydrateAuthority", true)
+	}
 	if fld.typ == "captcha" {
 		// Captcha::toSchema: src before every other key.
 		o.set("src", fld.captchaSrc(r.captchaURL))
@@ -383,9 +387,9 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 		}
 		o.set("remote", remote)
 	}
-	// A repeater never has a defaultValue (Field::toSchema).
+	// A repeater or relation picker never has a defaultValue (Field::toSchema).
 	var def any
-	if fld.rows == nil {
+	if fld.rows == nil && fld.typ != "relation" {
 		v, err := fld.valueFor(nil)
 		if err != nil {
 			return nil, err
@@ -443,6 +447,20 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 			return nil, err
 		}
 		o.set("nodes", nodes)
+	}
+	if fld.selection != nil {
+		// RelationPicker::schemaFor: the Extra fields last, judged as for a new record.
+		er := r
+		er.rec, er.edit = nil, false
+		er.prefix += fld.path() + "."
+		if fld.pickerMultiple() {
+			er.prefix += "*."
+		}
+		nodes, err := nodesSchema(fld.selection.nodes, er)
+		if err != nil {
+			return nil, err
+		}
+		o.set("fields", nodes)
 	}
 	if fld.typ == "map" {
 		// Map::toSchema: the map keys after readOnly, those Zoom and Center set kept in place.

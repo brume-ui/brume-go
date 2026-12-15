@@ -42,7 +42,7 @@ func (fld *Field) RemoteWith(src *source.OptionSource, dependsOn map[string]Path
 	if fld.isListbox() {
 		panic("brume: A listbox takes static options only.")
 	}
-	if !slices.Contains([]string{"select", "multipleSelect", "tags", "autocomplete"}, fld.typ) {
+	if !slices.Contains([]string{"select", "multipleSelect", "tags", "autocomplete", "relation"}, fld.typ) {
 		panic("brume: Remote source requires a form select, multipleSelect, tags or autocomplete (" + fld.name + ").")
 	}
 	if fld.suggestions != nil {
@@ -222,32 +222,43 @@ func (f *Form) remoteOptions(ctx context.Context, env Env, query url.Values) (ma
 	}
 
 	if params.has("value") {
-		return remoteLookup(ctx, fld, set, params)
+		items, perPage, err := remoteLookup(ctx, fld, set, params)
+		if err != nil {
+			return nil, err
+		}
+		if fld.typ == "relation" {
+			return r.pickerResponse(ctx, env, fld, items, 1, perPage, false, true)
+		}
+		return optionsResponse(items, 1, perPage, false), nil
 	}
 	items, more, err := set.Page(ctx, strings.Trim(q, " \t\n\r\x00\x0b"), pg, perPage)
 	if err != nil {
 		return nil, err
 	}
+	if fld.typ == "relation" {
+		return r.pickerResponse(ctx, env, fld, items, pg, perPage, more, false)
+	}
 	return optionsResponse(items, pg, perPage, more), nil
 }
 
-// remoteLookup answers value[]: the choices of the requested keys, in order.
-func remoteLookup(ctx context.Context, fld *Field, set *source.OptionSet, params optionQuery) (map[string]any, error) {
+// remoteLookup answers value[]: the choices of the requested keys, in order, and the answer's
+// perPage.
+func remoteLookup(ctx context.Context, fld *Field, set *source.OptionSet, params optionQuery) ([]source.OptionItem, int, error) {
 	values, ok := params.list("value")
 	if !ok || len(values) > 100 {
-		return nil, page.Invalid("value", invalidOptionsParameter)
+		return nil, 0, page.Invalid("value", invalidOptionsParameter)
 	}
 	k := set.Key()
 	var ids, requested []string
 	for _, v := range values {
 		if v == nil {
-			return nil, page.Invalid("value", invalidOptionsParameter)
+			return nil, 0, page.Invalid("value", invalidOptionsParameter)
 		}
 		s := *v
 		id, valid := source.NormalizeKey(k, s)
 		if fld.typ == "tags" {
 			if slices.Contains(requested, s) {
-				return nil, page.Invalid("value", invalidOptionsParameter)
+				return nil, 0, page.Invalid("value", invalidOptionsParameter)
 			}
 			requested = append(requested, s)
 			if !valid || id != s {
@@ -255,16 +266,16 @@ func remoteLookup(ctx context.Context, fld *Field, set *source.OptionSet, params
 			}
 		}
 		if !valid || slices.Contains(ids, id) {
-			return nil, page.Invalid("value", invalidOptionsParameter)
+			return nil, 0, page.Invalid("value", invalidOptionsParameter)
 		}
 		ids = append(ids, id)
 	}
 	items, err := set.Lookup(ctx, ids)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	if fld.typ != "tags" {
-		return optionsResponse(items, 1, max(1, len(ids)), false), nil
+		return items, max(1, len(ids)), nil
 	}
 	byValue := map[string]source.OptionItem{}
 	for _, it := range items {
@@ -278,7 +289,7 @@ func remoteLookup(ctx context.Context, fld *Field, set *source.OptionSet, params
 			out[i] = source.OptionItem{Value: s, Label: s}
 		}
 	}
-	return optionsResponse(out, 1, max(1, len(requested)), false), nil
+	return out, max(1, len(requested)), nil
 }
 
 func optionsResponse(items []source.OptionItem, pg, perPage int, more bool) map[string]any {
