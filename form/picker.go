@@ -246,11 +246,16 @@ func (fld *Field) checkOrderColumn() {
 	}
 }
 
-// The stored JSON picker values Go cannot read, a 500: the stored text is never in the error.
+// storedPickerError is a stored JSON picker value Go cannot read, a 500, with brume-laravel's
+// text: the stored text is never in the error.
+type storedPickerError string
+
+func (e storedPickerError) Error() string { return string(e) }
+
 var (
 	errStoredPickerJSON     = errors.New("brume: stored picker selections are not valid JSON")
-	errStoredPickerRows     = errors.New("brume: Stored picker selections must be a list of objects.")
-	errStoredPickerIdentity = errors.New("brume: Invalid stored picker selection identity.")
+	errStoredPickerRows     = storedPickerError("brume: Stored picker selections must be a list of objects.")
+	errStoredPickerIdentity = storedPickerError("brume: Invalid stored picker selection identity.")
 )
 
 // pickerSelections is a JSON picker's stored selections (RelationPicker::jsonRows): stored may be
@@ -363,7 +368,7 @@ func (s *snapshot) storedSelections(fld *Field) ([]pickerSelection, error) {
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		children, err := fld.store.Children(ctx, *s.recordKey, fld.order)
+		children, err := fld.childStore().Children(ctx, *s.recordKey, fld.orderColumn())
 		if err != nil {
 			return nil, err
 		}
