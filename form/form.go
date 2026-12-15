@@ -54,6 +54,8 @@ type Form struct {
 	// (the template and the chain of the row holding it): Archive deletes the files of the stored
 	// rows they no longer have.
 	rowSources map[string]bool
+	// relations is, for the same run, what it decided for the relation containers (relationPlan).
+	relations *relationPlan
 	// reqCtx is the context of the request the form answers (useContext): a tree's NodesFunc gets it.
 	reqCtx context.Context
 

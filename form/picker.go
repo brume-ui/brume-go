@@ -183,13 +183,19 @@ func (fld *Field) extraColumns() []string {
 }
 
 // checkPicker is the registry's relation picker check (DeclarationRegistry, RelationPicker::
-// relationship and rulings G5b-R2 and R4).
+// relationship and rulings G5b-R2 and R4): a picker in a JSON row or picker extras is refused,
+// a BelongsTo, Pivot or Direct picker in an Embeds block too (a JSON picker may sit there, its
+// selections a list in the block's object), and so is a repeater in picker extras (ruling T2-c).
 func (fld *Field) checkPicker() {
 	if owner := fld.form.owner; owner != nil {
 		if owner.typ == "repeater" && owner.relation() == relJSON && fld.relKind != relJSON {
 			panic(panicRelationInJSONRow)
 		}
 		panic(panicNestedRelations)
+	}
+	if fld.relKind != relJSON && strings.Contains(fld.path(), ".") {
+		// In an Embeds block (or under a dotted name) the picker's value sits in a JSON object.
+		panic(panicRelationInJSONRow)
 	}
 	if fld.relKind == relBelongsTo && fld.pickerMultiple() {
 		panic(panicBelongsToMultiple)
@@ -204,6 +210,12 @@ func (fld *Field) checkPicker() {
 			if slices.Contains(identity, col) {
 				panic(panicPivotIdentity)
 			}
+		}
+	}
+	for _, c := range extras {
+		if c.rows != nil {
+			// A JSON repeater in picker extras (ruling T2-c); a relation repeater panics the same.
+			panic(panicNestedRelations)
 		}
 	}
 	checkRelationRowTypes(fld.selection)

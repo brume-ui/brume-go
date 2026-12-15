@@ -1,7 +1,6 @@
 package form
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"reflect"
@@ -225,14 +224,6 @@ func TestRelationRepeaterChecks(t *testing.T) {
 			t.Errorf("panic %q", got)
 		}
 	})
-}
-
-// Until the relation planner lands (Tasks 4 and 5), a save of a form with a relation repeater is refused.
-func TestRelationRepeaterSaveRefused(t *testing.T) {
-	f, _ := linesForm(lineStore(), false)
-	if _, err := f.ValidateSave(context.Background(), Env{Locale: zh}, map[string]any{}); err == nil || !strings.Contains(err.Error(), "relation repeaters cannot be saved yet") {
-		t.Errorf("err = %v", err)
-	}
 }
 
 const plainPanic = "action and quick-create forms take flat fields only"

@@ -43,6 +43,7 @@ import (
 //     an Embeds block), each row merged into its stored row as fillRows says, and not at all when
 //     the list decodes the same as the stored one. It needs the row plan of a ValidateSave run on
 //     the same form.
+//   - A HasMany repeater and a BelongsTo, Pivot or Direct picker are not written here.
 //
 // An error is a password hash that failed, a stored object column that is not valid JSON, or a
 // repeater row Fill has no plan for.
@@ -54,6 +55,11 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 	out := source.Record{}
 	for _, fld := range r.fields {
 		if !fld.isEditable(r.record) || !present(clean, fld.path()) {
+			continue
+		}
+		if fld.relationContainer() && fld.relation() != relJSON {
+			// HasMany, Pivot and Direct containers are written to their stores, not to a column, and
+			// a BelongsTo picker's column from the relation plan (G5b Task 5).
 			continue
 		}
 		v, _ := lookup(clean, fld.path())

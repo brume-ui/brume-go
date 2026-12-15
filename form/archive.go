@@ -401,7 +401,8 @@ func (f *Form) eachUpload(clean map[string]any, fn func(s uploadSlotAt, values m
 				if err := fn(s, values, fld.path(), input); err != nil {
 					return err
 				}
-			case fld.rows != nil:
+			case fld.rows != nil && fld.relation() == relJSON:
+				// A relation repeater's rows hold no upload, at any depth (checkRelationRowTypes).
 				rows, _ := input.([]any)
 				for i, item := range rows {
 					row, _ := item.(map[string]any)
@@ -555,7 +556,7 @@ func (f *Form) storedUploads(rec source.Record, recordKey *string) []storedUploa
 					paths = fld.storedPaths(source.Record(plain(row).(map[string]any)))
 				}
 				out = append(out, storedUpload{fld, chain, paths})
-			case fld.rows != nil:
+			case fld.rows != nil && fld.relation() == relJSON:
 				var stored any
 				switch {
 				case row != nil:

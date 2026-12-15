@@ -71,19 +71,23 @@ func (f *Form) Validate(ctx context.Context, env Env, values map[string]any) (ma
 // with the stored rows of the form's record by key, never by position, and every run plans them
 // again from that record (rowPlan).
 //
+// A relation container (a HasMany repeater, a relation picker of any kind) is judged the same
+// way, its stored rows read again on every run with ctx (its store's Children, locked inside the
+// save's transaction): a repeater row names a child by _brume.id, which must be one of this
+// record's children; a selection is {id, ...extras}, its id then checked against the picker's
+// option source as a remote select's is (see plannedChildren, plannedSelections and
+// checkEligibility). Its clean value is the rows ({_brume: {key, id}} for a row naming a child)
+// or selections. A container that is absent, read-only or inactive keeps its children: it is
+// left out of the clean values. Each run that passes records the relation plan Saving writes
+// from (relationPlan); one that refuses leaves none.
+//
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any) (map[string]any, error) {
 	r := f.root()
 	// An earlier run's plan is dropped, and this run's kept only once it passes: Fill and Archive
 	// never read the plan of a refused save.
-	r.rowPlan, r.rowSources = nil, nil
-	for _, d := range r.declarations() {
-		if d.fld.relation() == relRepeater {
-			// Relation repeaters are validated and saved by the relation planner (G5b Tasks 4 and 5).
-			return nil, errors.New("brume: relation repeaters cannot be saved yet (" + d.template + ")")
-		}
-	}
+	r.rowPlan, r.rowSources, r.relations = nil, nil, nil
 	vd, err := r.newValidation(ctx, env, values, true)
 	if err != nil {
 		return nil, f.orTreeFailure(err)
@@ -96,6 +100,7 @@ func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any)
 		return nil, err
 	}
 	r.rowPlan, r.rowSources = vd.plan, vd.sources
+	r.relations = vd.relationPlan(clean)
 	return clean, nil
 }
 
@@ -119,8 +124,9 @@ func (vd *validation) judge() (map[string]any, *errorList, error) {
 	if vd.row == nil {
 		// RelationPlanner prepares every collection before judging anything: each repeater's rows
 		// are planned (and their storage read) whether submitted or not.
+		// So is every relation container's: its children are read once per run.
 		for _, fld := range r.fields {
-			if fld.rows != nil {
+			if fld.rowForm() != nil {
 				if _, err := vd.value(fld); err != nil {
 					return nil, nil, err
 				}
@@ -165,7 +171,18 @@ func (vd *validation) judge() (map[string]any, *errorList, error) {
 		if !ok {
 			continue
 		}
-		if fld.rows != nil {
+		if fld.rowForm() != nil {
+			if fld.relationContainer() {
+				// A relation container whose rows are not the submitted ones keeps its children: it
+				// is left out of the clean values, and its plan is untouched.
+				plan, err := vd.plannedRows(fld)
+				if err != nil {
+					return nil, nil, err
+				}
+				if !plan.taken {
+					continue
+				}
+			}
 			rows, errs, err := vd.judgeRows(fld)
 			if err != nil || errs != nil {
 				return nil, errs, err
@@ -779,7 +796,7 @@ func (vd *validation) exclusionChecks() error {
 // evaluation is fld's value in FormValidator's evaluation: submitted (nil when absent) when it is
 // editable, else stored (its default on create). A repeater's is value's.
 func (vd *validation) evaluation(fld *Field) (any, error) {
-	if fld.rows != nil {
+	if fld.rowForm() != nil {
 		return vd.value(fld)
 	}
 	if !fld.isEditable(vd.rec) {
@@ -790,9 +807,10 @@ func (vd *validation) evaluation(fld *Field) (any, error) {
 }
 
 // stored is fld's stored value: the record's (its default on create) in the top scope, the
-// stored row's (its default in a new row) in a row.
+// stored row's (its default in a new row) in a JSON row, the row's record's (its default in a new
+// one) in a model row.
 func (vd *validation) stored(fld *Field) (any, error) {
-	if vd.row != nil {
+	if vd.row != nil && !vd.row.model {
 		return fld.valueFromJSON(vd.row.stored)
 	}
 	return fld.valueFor(vd.rec)
@@ -887,12 +905,13 @@ func (vd *validation) read(fld *Field) (any, error) {
 // value is RelationPlanner::value: fld's submitted value when it is editable (in a row whose
 // repeaters are editable), taken (isTaken) and submitted, else its stored value (its default on
 // create or in a new row). A repeater's is its planned rows, each {_brume: {key}} and every row
-// field's value.
+// field's value; a relation picker's its planned selections, each {id} and every Extra field's
+// value (a Multiple(false) picker's the one selection or nil).
 func (vd *validation) value(fld *Field) (any, error) {
 	if v, ok := vd.evaluated[fld]; ok {
 		return v, nil
 	}
-	if fld.rows != nil {
+	if fld.rowForm() != nil {
 		plan, err := vd.plannedRows(fld)
 		if err != nil {
 			return nil, err
@@ -901,7 +920,10 @@ func (vd *validation) value(fld *Field) (any, error) {
 		for _, r := range plan.rows {
 			scope := vd.child(r, fld)
 			row := map[string]any{"_brume": map[string]any{"key": r.key}}
-			for _, cf := range fld.rows.fields {
+			if fld.typ == "relation" {
+				row = map[string]any{"id": r.id}
+			}
+			for _, cf := range fld.rowForm().fields {
 				v, err := scope.value(cf)
 				if err != nil {
 					return nil, err
@@ -910,8 +932,15 @@ func (vd *validation) value(fld *Field) (any, error) {
 			}
 			rows = append(rows, row)
 		}
-		vd.evaluated[fld] = rows
-		return rows, nil
+		var v any = rows
+		if fld.singleSelection() {
+			v = nil
+			if len(rows) > 0 {
+				v = rows[0]
+			}
+		}
+		vd.evaluated[fld] = v
+		return v, nil
 	}
 	taken := !vd.locked && fld.isEditable(vd.rec)
 	if taken {

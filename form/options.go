@@ -487,10 +487,29 @@ func (f *Form) dependencyValue(ctx context.Context, env Env, name string, target
 // "Invalid relation graph."; it must then be among the source's rows, else "Selection is not
 // currently eligible.", both at the field's concrete path (items.0.product). The first failure is
 // the answer. Remote tags and autocompletes are not checked.
+//
+// A relation picker in clean (of any kind: JSON, BelongsTo, Pivot or Direct; ruling G5b-R7) has
+// its selections' ids checked the same way, at the field's path, in submitted order. Its Extra
+// fields hold no remote field (checkRelationRowTypes), nor do relation repeater rows.
 func (vd *validation) checkEligibility(clean map[string]any) error {
 	for _, fld := range vd.form.fields {
 		v, present := lookup(clean, fld.path())
 		if !present {
+			continue
+		}
+		if fld.typ == "relation" {
+			// A relation picker's selections, of every kind: each id canonical and in the source.
+			plan, err := vd.plannedRows(fld)
+			if err != nil {
+				return err
+			}
+			ids := make([]any, len(plan.rows))
+			for i, r := range plan.rows {
+				ids[i] = r.id
+			}
+			if err := vd.eligible(fld, ids); err != nil {
+				return err
+			}
 			continue
 		}
 		if fld.rows != nil {
