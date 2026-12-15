@@ -22,6 +22,7 @@ type plannedRow struct {
 	chain     []rowRef       // outermost first, this row's own link last
 	key       string         // _brume.key
 	stored    map[string]any // the stored row with this key (_brume included); empty for a new row
+	raw       *obj           // stored in stored key order: the row Fill merges into (empty for a new row)
 	submitted map[string]any // the row judged, without _brume (the stored one's when not taken)
 }
 
@@ -56,23 +57,23 @@ func (vd *validation) plannedRows(fld *Field) (*rowsPlan, error) {
 	var ancestors []rowRef
 	switch {
 	case vd.row != nil:
-		stored = dataGet(vd.row.stored, fld.columnName())
+		stored = objLookup(vd.row.raw, fld.columnName())
 		ancestors = vd.row.chain
 	case vd.rec != nil && fld.value != nil:
 		stored = fld.value(vd.rec)
 	case vd.rec != nil:
-		stored = recordGet(vd.rec, fld.columnName())
+		stored = storedAt(vd.rec, fld.columnName())
 	}
-	storedRows, err := hydrateRows(stored, vd.form, vd.top.recordKey, template, ancestors)
+	storedRows, err := hydrateOrdered(stored, vd.form, vd.top.recordKey, template, ancestors)
 	if err != nil {
 		return nil, wrapFieldErr(err, template)
 	}
-	byKey := map[string]map[string]any{}
+	byKey := map[string]*obj{}
 	var raw any
 	fromStorage := make([]any, len(storedRows))
 	for i, row := range storedRows {
-		byKey[row["_brume"].(map[string]any)["key"].(string)] = row
-		fromStorage[i] = row
+		byKey[row.vals["_brume"].(*obj).vals["key"].(string)] = row
+		fromStorage[i] = plain(row)
 	}
 	raw = fromStorage
 	if !vd.locked && fld.isEditable(vd.rec) {
@@ -122,14 +123,15 @@ func (vd *validation) plannedRows(fld *Field) (*rowsPlan, error) {
 		}
 		matched := byKey[key]
 		if matched == nil {
-			matched = map[string]any{}
+			matched = newObj()
 		}
 		path := relative
 		if vd.row != nil {
 			path = vd.row.path + "." + relative
 		}
 		pr := &plannedRow{
-			path: path, template: template, index: i, key: key, stored: matched, submitted: input,
+			path: path, template: template, index: i, key: key, submitted: input,
+			stored: plain(matched).(map[string]any), raw: matched,
 			chain: append(slices.Clone(ancestors), rowRef{Path: template, Key: key}),
 		}
 		plan.rows = append(plan.rows, pr)

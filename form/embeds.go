@@ -111,6 +111,44 @@ func recordGet(rec source.Record, path string) any {
 	return dataGet(plain(o).(map[string]any), rest)
 }
 
+// storedAt is recordGet keeping key order: a plain column as stored, a dotted path read from
+// its column's ordered object (an object inside it an *obj). An undecodable column reads as nil
+// (checkStoredObjects reports it).
+func storedAt(rec source.Record, path string) any {
+	column, rest, dotted := strings.Cut(path, ".")
+	if !dotted {
+		return rec[path]
+	}
+	stored, ok := rec[column]
+	if !ok || stored == nil {
+		return nil
+	}
+	o, err := storedObject(stored)
+	if err != nil {
+		return nil
+	}
+	return objLookup(o, rest)
+}
+
+// objLookup reads a dotted path through ordered objects (and maps), nil when a segment is
+// missing.
+func objLookup(v any, path string) any {
+	for _, seg := range strings.Split(path, ".") {
+		switch x := v.(type) {
+		case *obj:
+			if x == nil {
+				return nil
+			}
+			v = x.vals[seg]
+		case map[string]any:
+			v = x[seg]
+		default:
+			return nil
+		}
+	}
+	return v
+}
+
 // checkStoredObjects reports a column of rec holding a dotted field's value (an embeds child)
 // that is not valid JSON.
 func (f *Form) checkStoredObjects(rec source.Record) error {

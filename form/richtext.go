@@ -303,7 +303,7 @@ func (fld *Field) richValue(v any) (any, error) {
 // an empty value never overwrites a stored value over the limits (it was sent as null, so null
 // means "untouched").
 func (fld *Field) richFill(rec source.Record, v any) (value any, write bool, err error) {
-	rt := fld.form.rich
+	rt := fld.form.pageForm().rich
 	if rt == nil {
 		return nil, false, errNoSanitizer
 	}

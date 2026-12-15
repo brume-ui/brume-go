@@ -107,7 +107,8 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 //     remote selects' eligibility;
 //  6. Saving gets the record (a new, empty one on create) and the clean values, and may change
 //     both (a Feedback cancels; changing the record's key is a 422);
-//  7. ValidateSave again, on the values Saving left;
+//  7. ValidateSave again, on the values Saving left (the JSON repeater rows are planned again
+//     from the locked record, the rows Fill merges the saved ones into);
 //  8. the uploads are archived (form.Archive: tokens claimed, files stored; the clean-up runs
 //     after the commit or the rollback);
 //  9. Create or Update writes Fill's columns over what Saving changed on the record (an update

@@ -39,8 +39,13 @@ import (
 //     appended; the column is written as a JSON string, and not at all when the object decodes
 //     the same as the stored one. Values that are JSON strings above (lists, key-value objects,
 //     multiple uploads, uploads with Extra) are set as JSON values in the object.
+//   - A JSON repeater is written as one JSON list string (a list in the object when it sits in
+//     an Embeds block), each row merged into its stored row as fillRows says, and not at all when
+//     the list decodes the same as the stored one. It needs the row plan of a ValidateSave run on
+//     the same form.
 //
-// An error is a password hash that failed, or a stored object column that is not valid JSON.
+// An error is a password hash that failed, a stored object column that is not valid JSON, or a
+// repeater row Fill has no plan for.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -68,6 +73,23 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 			}
 			continue
 		}
+		if fld.rows != nil {
+			rows, err := r.fillRows(fld, v, fld.path())
+			if err != nil {
+				return nil, err
+			}
+			v = rows
+			if !fld.embedded() {
+				if stored := decodedColumn(r.record, fld.columnName()); stored != nil && jsonEqual(stored, rows) {
+					continue
+				}
+				v = phpJSONEncode(rows)
+			}
+			if err := writeColumn(out, fld.columnName(), v); err != nil {
+				return nil, fmt.Errorf("%w (field %s)", err, fld.path())
+			}
+			continue
+		}
 		if err := fld.fill(out, v); err != nil {
 			return nil, fmt.Errorf("%w (field %s)", err, fld.path())
 		}
@@ -81,10 +103,18 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 // embedded reports whether the field's value sits inside a JSON object column (a dotted column).
 func (fld *Field) embedded() bool { return strings.Contains(fld.columnName(), ".") }
 
-// fill writes v to out's columns.
+// fill writes v to out's columns, over the form's record.
 func (fld *Field) fill(out source.Record, v any) error {
+	return fld.fillIn(fld.form.record, out, v, false)
+}
+
+// fillIn writes v to out's columns. stored is what v replaces: the record, or in a repeater row
+// the stored row (rich text and maps compare with it). inRow writes into a JSON row, where lists
+// and objects are JSON values, as in an embedded column, not JSON strings.
+func (fld *Field) fillIn(stored source.Record, out source.Record, v any, inRow bool) error {
+	jsonValues := inRow || fld.embedded()
 	if fld.typ == "map" {
-		return fld.mapFill(out, v)
+		return fld.mapFill(stored, out, v)
 	}
 	if fld.isPair() {
 		bounds, _ := v.(map[string]any)
@@ -121,7 +151,7 @@ func (fld *Field) fill(out source.Record, v any) error {
 			v = truthy(v)
 		}
 	case "multipleSelect", "checkbox", "tags":
-		if v != nil && !fld.embedded() {
+		if v != nil && !jsonValues {
 			b, err := json.Marshal(v)
 			if err != nil {
 				return err
@@ -134,7 +164,7 @@ func (fld *Field) fill(out source.Record, v any) error {
 			return err
 		}
 		v = stored
-		if fld.embedded() {
+		if jsonValues {
 			if v, err = decodeOrdered(stored); err != nil {
 				return err
 			}
@@ -142,7 +172,7 @@ func (fld *Field) fill(out source.Record, v any) error {
 	case "color", "tel", "ip", "icon", "slider", "time", "select", "markdown":
 		v = fld.canonicalInput(v)
 	case "richText":
-		clean, write, err := fld.richFill(fld.form.record, v)
+		clean, write, err := fld.richFill(stored, v)
 		if err != nil || !write {
 			return err
 		}

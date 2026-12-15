@@ -43,6 +43,21 @@ var (
 // A row that is not an object, a malformed or duplicate identity, or undecodable storage is an
 // error.
 func hydrateRows(stored any, form *Form, recordKey *string, template string, ancestors []rowRef) ([]map[string]any, error) {
+	objs, err := hydrateOrdered(stored, form, recordKey, template, ancestors)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]map[string]any, len(objs))
+	for i, o := range objs {
+		rows[i] = plain(o).(map[string]any)
+	}
+	return rows, nil
+}
+
+// hydrateOrdered is hydrateRows with each row an ordered object, its stored keys in stored order
+// (a Go map's sorted) and a legacy row's _brume appended: the raw row Fill merges a saved row
+// into (Repeater::fillWithOriginal).
+func hydrateOrdered(stored any, form *Form, recordKey *string, template string, ancestors []rowRef) ([]*obj, error) {
 	type indexed struct {
 		index any
 		row   any
@@ -91,23 +106,20 @@ func hydrateRows(stored any, form *Form, recordKey *string, template string, anc
 		ancestors = []rowRef{}
 	}
 	name := form.pageForm().name
-	rows := make([]map[string]any, 0, len(items))
+	rows := make([]*obj, 0, len(items))
 	seen := map[string]bool{}
 	for _, it := range items {
-		var row map[string]any
+		var row *obj
 		switch r := it.row.(type) {
 		case *obj:
-			row = plain(r).(map[string]any)
+			row = cloneObj(r)
 		case map[string]any:
-			row = make(map[string]any, len(r))
-			for k, v := range r {
-				row[k] = plain(v)
-			}
+			row = ordered(r).(*obj)
 		default:
 			return nil, errStoredRows
 		}
 		var key string
-		switch id := row["_brume"].(type) {
+		switch id := row.vals["_brume"].(type) {
 		case nil:
 			var rk any
 			if recordKey != nil {
@@ -119,9 +131,9 @@ func hydrateRows(stored any, form *Form, recordKey *string, template string, anc
 			}
 			sum := sha256.Sum256(b)
 			key = "legacy:" + hex.EncodeToString(sum[:])
-		case map[string]any:
-			k, ok := id["key"].(string)
-			if !ok || k == "" || len(id) != 1 {
+		case *obj:
+			k, ok := id.vals["key"].(string)
+			if !ok || k == "" || len(id.keys) != 1 {
 				return nil, errStoredIdentity
 			}
 			key = k
@@ -132,7 +144,7 @@ func hydrateRows(stored any, form *Form, recordKey *string, template string, anc
 			return nil, errStoredIdentity
 		}
 		seen[key] = true
-		row["_brume"] = map[string]any{"key": key}
+		row.set("_brume", newObj().set("key", key))
 		rows = append(rows, row)
 	}
 	return rows, nil

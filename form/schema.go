@@ -509,13 +509,13 @@ func (o *obj) MarshalJSON() ([]byte, error) {
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		kb, err := json.Marshal(k)
+		kb, err := marshalRaw(k)
 		if err != nil {
 			return nil, err
 		}
 		buf.Write(kb)
 		buf.WriteByte(':')
-		vb, err := json.Marshal(o.vals[k])
+		vb, err := marshalRaw(o.vals[k])
 		if err != nil {
 			return nil, err
 		}
@@ -523,6 +523,18 @@ func (o *obj) MarshalJSON() ([]byte, error) {
 	}
 	buf.WriteByte('}')
 	return buf.Bytes(), nil
+}
+
+// marshalRaw is json.Marshal without HTML escaping: an encoder that escapes (json.Marshal) escapes
+// what MarshalJSON returns anyway, and phpJSONEncode, which does not, keeps "<" as PHP does.
+func marshalRaw(v any) ([]byte, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // plain is v with every ordered object turned into a map[string]any (key order is lost).

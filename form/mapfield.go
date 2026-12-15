@@ -291,10 +291,10 @@ func mapPoint(lat, lng any) any {
 }
 
 // mapFill writes a validated point to its two columns (Map::fill), each bound as
-// FormatCoordinate gives it (nil when blank), skipping a column whose stored value formats the
+// FormatCoordinate gives it (nil when blank), skipping a column whose value in rec formats the
 // same, so an unchanged point leaves the record clean. A value that is neither nil nor an object
 // writes nothing.
-func (fld *Field) mapFill(out source.Record, v any) error {
+func (fld *Field) mapFill(rec, out source.Record, v any) error {
 	point, ok := v.(map[string]any)
 	if !ok && v != nil {
 		return nil
@@ -308,8 +308,8 @@ func (fld *Field) mapFill(out source.Record, v any) error {
 			}
 		}
 		var current any
-		if fld.form.record != nil {
-			current = recordGet(fld.form.record, b.column)
+		if rec != nil {
+			current = recordGet(rec, b.column)
 		}
 		if c, ok := FormatCoordinate(current); ok && c == stored || !ok && stored == nil {
 			continue

@@ -1,9 +1,13 @@
 package form
 
 import (
+	"errors"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
+
+	"github.com/brume-ui/brume-go/source"
 )
 
 // Repeater is a list of rows stored as one JSON column (brume-laravel's JSON-mode repeater):
@@ -261,4 +265,98 @@ func dataLookup(m map[string]any, path string) (any, bool) {
 		}
 	}
 	return cur, true
+}
+
+// fillRows is a JSON repeater's rows as stored (Repeater::fillWithOriginal): value is the clean
+// rows (each {_brume: {key}} and its clean values) of the repeater at path, a concrete path
+// (items, items.0.lines). Each row is merged into the stored row with its key, which the row
+// plan of the last ValidateSave read from the form's record: _brume first, then the stored
+// row's keys in stored order with the values written over them, then new keys in declaration
+// order. A row field absent from the clean row (not submitted, inactive, a nested repeater left
+// out), a display field and an upload (Archive's) keep their stored values, and keys no field
+// declares are kept. Rows are in the submitted order; a legacy row gets its key stored.
+func (f *Form) fillRows(fld *Field, value any, path string) ([]any, error) {
+	rows, _ := value.([]any)
+	out := make([]any, 0, len(rows))
+	for i, item := range rows {
+		row, _ := item.(map[string]any)
+		identity, _ := row["_brume"].(map[string]any)
+		key, _ := identity["key"].(string)
+		rowPath := path + "." + strconv.Itoa(i)
+		pr := f.rowPlan[rowPath]
+		if pr == nil || pr.key != key {
+			return nil, errors.New("brume: Fill has no row plan for " + rowPath + ": run ValidateSave on the form first")
+		}
+		carrier := cloneObj(pr.raw)
+		if err := f.fillRow(fld.rows, row, carrier, pr); err != nil {
+			return nil, err
+		}
+		stored := newObj().set("_brume", newObj().set("key", key))
+		for _, k := range carrier.keys {
+			if k != "_brume" {
+				stored.set(k, carrier.vals[k])
+			}
+		}
+		out = append(out, stored)
+	}
+	return out, nil
+}
+
+// fillRow writes the clean row's values over carrier, a copy of the planned row pr's stored row
+// (WritesJsonRows::convertJsonRow): each row field present in row, in declaration order, as Fill
+// writes it at the root but with lists and objects as JSON values; a nested repeater recurses.
+func (f *Form) fillRow(rows *Form, row map[string]any, carrier *obj, pr *plannedRow) error {
+	stored := source.Record(pr.stored)
+	for _, child := range rows.root().fields {
+		if child.typ == "display" || child.typ == "upload" || !present(row, child.path()) {
+			continue
+		}
+		v, _ := lookup(row, child.path())
+		if child.rows != nil {
+			nested, err := f.fillRows(child, v, pr.path+"."+child.path())
+			if err != nil {
+				return err
+			}
+			objSet(carrier, child.columnName(), nested)
+			continue
+		}
+		columns := source.Record{}
+		if err := child.fillIn(stored, columns, v, true); err != nil {
+			return wrapFieldErr(err, pr.path+"."+child.path())
+		}
+		// In the field's column order, so new keys are added as Laravel's fill sets them.
+		for _, c := range child.columns() {
+			column, _, _ := strings.Cut(c, ".")
+			cv, ok := columns[column]
+			if !ok {
+				continue
+			}
+			delete(columns, column)
+			if e, ok := cv.(*embedded); ok {
+				for i, p := range e.paths {
+					objSet(carrier, column+"."+p, e.values[i])
+				}
+				continue
+			}
+			carrier.set(column, cv)
+		}
+	}
+	return nil
+}
+
+// decodedColumn is a record column holding JSON as a decoded value: a JSON string or []byte
+// decoded, an already decoded value as is; nil for none, "" and text that is not JSON.
+func decodedColumn(rec source.Record, column string) any {
+	v := rec[column]
+	if b, ok := v.([]byte); ok {
+		v = string(b)
+	}
+	if s, ok := v.(string); ok {
+		decoded, err := decodeOrdered(s)
+		if err != nil {
+			return nil
+		}
+		return decoded
+	}
+	return v
 }
