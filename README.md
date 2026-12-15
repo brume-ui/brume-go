@@ -1262,6 +1262,181 @@ ogg, webm, docx, xlsx, pptx, odt, ods, odp. Compared with brume-laravel (libmagi
 Serve `Local.BaseURL` (or your Storage's URLs) with `X-Content-Type-Options: nosniff`, so a
 browser never reads a stored file as a type other than the one it is served as.
 
+### Repeaters, embeds and tree
+
+G5a adds the JSON-mode repeater (rows stored in one JSON column), `embeds` blocks (a JSON object
+column) and the checkbox tree field. Relation pickers and relation-mode repeaters (rows in
+another table) are G5b. The snippets compile in `example_g5a_test.go`.
+
+#### Declaring rows
+
+```go
+f.Repeater("faqs", "常見問題", func(r *form.Form) {
+	r.Text("question", "問題").Required().MaxLength(120)
+	r.RichText("answer", "答案").Required()
+	r.Switch("pinned", "置頂")
+}).Min(1).Max(20).Distinct("question")
+```
+
+`Repeater(name, label, rows)` (`Array` is the same) declares each row's fields on a fresh row
+form. Field paths in a row are relative to the row (`question`, not `faqs.0.question`), the label
+is required, and a field named `_brume` panics. A row may hold any field, layout node, `Embeds`
+block or nested repeater, except a captcha. `Min(n)` and `Max(n)` are whole row counts (0 or
+more, no upper cap); `Distinct(path)` refuses two rows with the same value at a row field's path
+and may be given several times. A repeater has no `Default`: a new record starts with no rows.
+Each field's own default is used for a row the user adds.
+
+A repeater, tree or embeds block is not a plain field: action forms, quick create and upload
+`extra` panic with the existing plain-fields message when they hold one.
+
+**Table layout.** `Table(name, label, rows)` (or `Repeater(...).Table()`) shows the rows as a
+table, stacked cards on narrow screens. Each column is one plain field: no layout node, upload,
+rich text, markdown, map, key-value, list, nested repeater, tree or listbox. `when()` branches are
+allowed (their group nodes are dropped, so the branch's fields become columns). A table that
+breaks this panics with `A table repeater accepts only plain fields as columns.`
+
+```go
+f.Table("size_chart", "尺寸表", func(r *form.Form) {
+	r.Select("fit", "版型").Required().Options(
+		form.Option{Value: "regular", Label: "標準"},
+		form.Option{Value: "loose", Label: "寬鬆"},
+	)
+	r.Number("chest", "胸圍").Required().Min(0)
+	r.Decimal("ease", "鬆份").Decimals(1).
+		ShowWhen(form.Eq(form.Row("fit"), "loose")).Required()
+}).Max(12)
+```
+
+**Row conditions.** `form.Row(path)` is a condition path relative to the same row; `form.Root`
+reads a field of the page. `Row` is valid only inside a row (anywhere else the form panics when
+it is rendered or validated). Conditions, `When`, `EnableWhen`, rules and `After` hooks run per
+row as they do at the root, and a hidden or disabled cell is never written: a row sent with a
+value for a cell that its own condition hides keeps the stored value (or none), and a shown
+`Required` cell that is missing is `size_chart.<i>.ease` required.
+
+**Remote selects in rows.** `Remote` reads dependencies from the page. `RemoteWith(src,
+map[string]form.Path)` takes condition paths, so a row's select can depend on a sibling cell:
+
+```go
+r.Select("city", "城市").RemoteWith(cities, map[string]form.Path{
+	"region": form.Row("region"), // the same row's field
+	"site":   form.Root("site"),  // a field of the form
+})
+```
+
+`Row` is accepted in a row field only; a path naming a row index or `*` panics. The source
+receives the dependency values only (`source.OptionContext` carries no row chain). On save, a
+remote value in a row is checked against its source with the row's own dependencies.
+
+#### Row keys
+
+Every row carries an identity, `_brume: {key}`, made by the browser. The server **matches rows to
+their stored data by key, never by position**. When a form is saved, each submitted row is merged
+into the stored row with the same key: reordering rows moves each row's own data with it; keys
+the form does not declare are kept; a row whose key is no longer submitted is removed, and its
+uploaded files are deleted after the commit; a new key is a new row. A repeater that is omitted,
+read-only or not shown changes nothing (nothing is deleted).
+
+- A submitted row that is not an object, whose `_brume` has other keys than `key`, whose key is
+  empty, over 512 bytes or used by an earlier row, is refused with `Invalid relation graph.`
+  (untranslated, as brume-laravel's planner answers) at `items.<i>`; a `Distinct` duplicate is
+  refused with the same text at `items.<i>.<child>`. A non-list repeater value is refused at the
+  repeater's own path, and a count outside `Min`/`Max` takes the array-size message.
+- **Stored rows** may be a JSON string, `[]byte` or already decoded values (see below). A stored
+  row without `_brume` (data written before it existed) gets the key `legacy:` plus the hex
+  SHA-256 of Go's JSON of `[form name, record key or null, template, ancestors, index]`; the key
+  is written on the next save. brume-laravel hashes a different value, so the same unsaved legacy
+  rows get different keys in the two connectors (G5a-R2).
+- Stored rows that are not valid JSON, or are not objects, are a **500** that is logged; the
+  stored text is never put in the page. Because every repeater's rows are planned first (as in
+  Laravel), a broken repeater is a 500 even when the request did not submit it.
+- Row errors are reported as Laravel's Resource save does (G5a-R1): root field errors come first
+  and, when there are any, no row error is shown; otherwise only the **first failing row's**
+  errors are returned, keyed `faqs.<i>.<child>` (nested: `variants.0.stock.1.qty`); otherwise the
+  first `Distinct` duplicate.
+- A password in a row reads `""` (the stored hash is never sent), as at the root.
+- Rich text in a row is sanitised through `Config.RichText.Sanitize` on every read and once on
+  save, as at the root; an empty `<p>&nbsp;</p>` answer fails `Required`.
+
+#### Uploads and editor images in rows
+
+`Image`, `File`, `MultipleImage` and `MultipleFile` and the editors' image uploads work inside a
+row, also in stacked (nested) rows. An upload token is bound to its field template **and** the
+exact row chain it was issued for (the template and key of each repeater the row sits in), and
+the page sends that chain as the `rowContext` parameter of the upload and options requests (a JSON
+list of `{path, key}`; an `id`, more than the field's depth, or a key over 512 bytes is a 422
+`rowContext: Invalid options context.`). A token for row A submitted in row B, or a kept `{path}`
+that is not one of that same row's stored files, is a 422 at that path. Tokens issued before G5a
+carry no chain and stay valid at the root. `ancestorSources` is still refused (G5b).
+
+A form whose uploads are only in rows needs `form.ID` (a Resource always has one); a bare form
+without it answers the upload with the configure-`FormID` error, as brume-laravel's
+`Configure Form::id()` does.
+
+#### Embeds and the JSON column
+
+```go
+f.Embeds("meta", "外觀", func(e *form.Form) {
+	e.Text("color", "主色").Required()
+	e.Text("badge", "標籤")
+})
+```
+
+`Embeds(name, label, fields)` stores its children together as one JSON **object** at `name`
+(`meta` is a column holding `{"color":…,"badge":…}`), while the page shows them under the block's
+label. A child's path is `name` + `.` + its own name (`meta.color`): that is its error key and
+its condition path (`form.Root("meta.color")`). `name` may be dotted; only its first segment is
+the column. Embeds nest (an inner name is relative to the block it sits in) and may sit in a
+repeater row, where they are relative to the row. The block's value on the wire is an object, `{}`
+when empty. A field at the block's path or above it, a second block at the same path, an embeds
+in a `Row` and a captcha in a block panic.
+
+Saving **merges** the submitted children into the stored object: other keys and their order are
+kept, new keys follow in declaration order, and nothing is written when the merged object is the
+stored one. A plain root field with a dotted name does the same (`f.Text("meta.note", …)`
+merges into `meta`); writing a column whole and by dotted path in one form is an error.
+
+**JSON columns are decoded by Go** (G5a-R4). A repeater, tree or embeds column may come from the
+source as a JSON string (`sqlsource` TEXT or JSON), `[]byte`, or an already decoded `[]any` or
+`map[string]any`. Strings are decoded keeping the stored key order. Brume writes a JSON string.
+brume-laravel needs an array cast on the model and fails without one; Go has nothing to cast. A
+host `DataSource` that wants native JSON values receives strings, as for key-value fields. An
+embeds column that is not valid JSON is a logged 500.
+
+#### Tree
+
+```go
+f.Tree("categories", "分類").Nodes(nodes).WithParents().Expand(false)
+
+f.Tree("regions", "地區").
+	IDColumn("code").TitleColumn("title").ParentColumn("up").RootParentID(nil).
+	NodesFunc(func(ctx context.Context) ([]map[string]any, error) {
+		return loadRegions(ctx)
+	})
+```
+
+`Tree(name, label)` is a checkbox tree over rows with an id, a title and a parent id (columns
+`id`, `name` and `parent_id`; `IDColumn`, `TitleColumn`, `ParentColumn` take an attribute or a
+dotted path through nested maps). The nodes come from the host (G5a-R5): `Nodes(rows)` with
+`[]map[string]any`, or `NodesFunc(func(ctx) ([]map[string]any, error))`, called at most once per
+request with the request's context (`form.Env.Context`; a host calling `Envelope` directly sets
+it, else it is `context.Background()`). An error is a logged 500. brume-laravel's closure or
+iterable becomes these two.
+
+The value is the list of checked ids (strings; a stored whole-number float such as `2.0`, which
+`encoding/json` gives a Go host, reads as `"2"`), written as a JSON array string, always in node
+order. `leaves` (the default) keeps leaf ids only, a checked parent standing for its leaves;
+`WithParents()` also keeps every fully checked parent; `Independent()` keeps exactly what is
+checked. An id that is not a node is refused (`Choose only items from the tree`). A stored value
+may also be a JSON string or a comma-joined string of ids. `DisabledColumn` names an attribute
+whose truthy value disables a node (and, in `leaves` and `all` mode, everything below it).
+
+A row whose parent is empty, equal to `RootParentID` (`"0"` by default; a string, integer or
+`nil`, then only an empty or unknown parent) or not a node is a root. More than 2000 nodes, a depth
+beyond 20, a duplicate id or a cycle make the page and the save fail with a logged 500.
+
+The grid's tree view, reordering and child-adding (`?_brume_parent`) are G5c.
+
 ## Demo
 
 ```sh
@@ -1368,12 +1543,15 @@ workflow's `update-snapshots` dispatch.
 
 G4a adds the remaining small and structural fields, `when()` branches, `enableWhen`,
 `excludeSelectedIn`, the `block`, `html` and `button` nodes, upload `extra` sub-forms and
-per-row edit refusal, and G4b the rich text, markdown, map and captcha fields with editor images
-and address search, to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in,
-permissions, dashboards and error pages). Not built yet (each is a later batch, on request);
+per-row edit refusal, G4b the rich text, markdown, map and captcha fields with editor images
+and address search, and G5a the JSON repeater, `embeds` blocks and the tree field, to G3's forms, G2's grids and
+G1's foundation (shell, menu, sign-in, permissions, dashboards and error pages). Not built yet (each is a later batch, on request);
 there is no declaration for any of these in the Go API:
 
-- G5: repeaters, relation pickers, `embeds`, tree fields and tree parents (`?_brume_parent`);
+- G5b: relation pickers and relation-mode repeaters (rows in another table: `relation`,
+  `orderColumn`, `associateBy`, `ancestorSources`);
+- G5c: the grid tree view, reordering, adding a child (新增子項) and tree parents
+  (`?_brume_parent`);
 - G6: form `widget()` nodes, `selectTable` grid filters, the extra grid editors, widgets and
   custom widget pages, metrics;
 - G7: steps forms and drafts;
@@ -1385,7 +1563,7 @@ host's `Auth` and `Authorizer` instead.
 
 Also not built yet, from G2's list:
 
-- Ordering and trees (drag to reorder).
+- Ordering and the grid tree view (drag to reorder; G5c).
 - Toolbar widgets and row tools.
 - Column groups and combined headers; filters in column headers.
 - Callback filters (`where`, `whereBetween`); `day`, `month`, `year`, `findInSet` and `json` filters.
