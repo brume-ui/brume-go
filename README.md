@@ -667,8 +667,9 @@ for a single file), and stored with the file: the column holds a JSON array of `
 objects (one object for a single file). Without `Extra` the G3 shapes stay. An `extra` that is
 not an object, or an `extra` sent for a field that declares none, is a 422; a key no child
 declares is dropped. The children see the parent record, as in Laravel: `ReadOnlyWhen` and
-`Unique` on a child act on the edited record and its table. `Sortable(bool)` lets the user reorder
-a multiple upload's files.
+`Unique` on a child act on the edited record and its table. A child stores its value under its
+own name, so a child with a dotted `Column` panics. `Sortable(bool)` lets the user reorder a
+multiple upload's files.
 
 **`Sortable` now takes a bool**: G3's `Sortable()` on a multiple upload is `Sortable(true)` (a
 breaking change for G3 callers).
@@ -1363,6 +1364,12 @@ read-only or not shown changes nothing (nothing is deleted).
   and, when there are any, no row error is shown; otherwise only the **first failing row's**
   errors are returned, keyed `faqs.<i>.<child>` (nested: `variants.0.stock.1.qty`); otherwise the
   first `Distinct` duplicate (a row error beats a duplicate).
+- **What a save rewrites.** A row that is saved is written in full: a stored row missing a child
+  (data written before the child existed, say without `meta`) is saved with the values the page
+  showed for it, the envelope's defaults (`"meta":{"color":null,"links":[]}`). A hidden or
+  read-only cell keeps its stored value but is re-written in canonical spelling (a decimal
+  `"1.50"` as `"1.5"`, a datetime `"2026-01-02T03:04"` as `"2026-01-02 03:04:00"`). So "an
+  untouched repeater writes nothing" holds only for rows stored canonically, as Brume writes them.
 - A password in a row reads `""` (the stored hash is never sent), as at the root.
 - Rich text in a row is sanitised through `Config.RichText.Sanitize` on every read and once on
   save, as at the root; an empty `<p>&nbsp;</p>` answer fails `Required`.
@@ -1372,12 +1379,19 @@ read-only or not shown changes nothing (nothing is deleted).
 `Image`, `File`, `MultipleImage` and `MultipleFile` and the editors' image uploads work inside a
 row, also in stacked (nested) rows. An upload token is bound to its field template **and** the
 exact row chain it was issued for (the template and key of each repeater the row sits in), and
-the page sends that chain as the `rowContext` parameter of the upload and options requests (a JSON
-list of `{path, key}`; an `id`, a chain with more or fewer links than the field has repeaters
-above it, or a key over 512 bytes is a 422 `rowContext: Invalid options context.`). A token for row A submitted in row B, or a kept `{path}`
-that is not one of that same row's stored files, is a 422 at that path. Tokens issued before G5a
-carry no chain and stay valid at the root. An `ancestorSources` that is not an empty list is a 422
-`ancestorSources: Invalid options context.` on both the upload and the options endpoints (G5b).
+the page sends that chain as the `rowContext` parameter of the upload and options requests (a
+JSON list of `{path, key}`; an `id`, a chain with more or fewer links than the field has
+repeaters above it, or a key over 512 bytes is a 422 `rowContext: Invalid options context.`). A
+token for row A submitted in row B, or a kept `{path}` that is not one of that same row's stored
+files, is a 422 at that path. Tokens issued before G5a carry no chain and stay valid at the root.
+
+`ancestorSources` belongs to relation pickers (G5b); until then it must be absent or empty, as
+brume-laravel answers each endpoint:
+
+- options: anything but an empty list is a 422 `ancestorSources: Invalid options context.`;
+- upload: a non-empty list is a 422 `ancestorSources: Invalid options context.`; a value that is
+  not a JSON list is a 422 `rowContext: Invalid upload context.` (UploadController's shared
+  check); invalid JSON or a value over 64 KiB is a 422 `ancestorSources: Invalid upload context.`.
 
 A form whose uploads are only in rows needs `form.ID` (a Resource always has one); a bare form
 without it answers the upload with the configure-`FormID` error, as brume-laravel's
@@ -1427,19 +1441,23 @@ f.Tree("regions", "地區").
 
 `Tree(name, label)` is a checkbox tree over rows with an id, a title and a parent id (columns
 `id`, `name` and `parent_id`; `IDColumn`, `TitleColumn`, `ParentColumn` take an attribute or a
-dotted path through nested maps). The nodes come from the host (G5a-R5): `Nodes(rows)` with
-`[]map[string]any`, or `NodesFunc(func(ctx) ([]map[string]any, error))`, called at most once per
-request with the request's context (`form.Env.Context`; a host calling `Envelope` directly sets
-it, else it is `context.Background()`). An error is a logged 500. brume-laravel's closure or
-iterable becomes these two.
+dotted path, which descends nested `map[string]any` values only). The nodes come from the host
+(G5a-R5): `Nodes(rows)` with `[]map[string]any`, or
+`NodesFunc(func(ctx) ([]map[string]any, error))`, called when the request first needs the tree
+(its schema, its value, a condition reading it) and at most once per request, with the request's
+context (`form.Env.Context`; a host calling `Envelope` directly sets it, else it is
+`context.Background()`). An options request for another field never calls it. An error is a
+logged 500 for the request that needed the tree. brume-laravel's closure or iterable becomes
+these two.
 
 The value is the list of checked ids (strings; a stored whole-number float such as `2.0`, which
 `encoding/json` gives a Go host, reads as `"2"`), written as a JSON array string, always in node
 order. `leaves` (the default) keeps leaf ids only, a checked parent standing for its leaves;
 `WithParents()` also keeps every fully checked parent; `Independent()` keeps exactly what is
 checked. An id that is not a node is refused (`Choose only items from the tree`). A stored value
-may also be a JSON string or a comma-joined string of ids. `DisabledColumn` names an attribute
-whose truthy value disables a node (and, in `leaves` and `all` mode, everything below it).
+may also be a JSON string, a comma-joined string of ids, or (from a host `DataSource`) a slice
+of strings or of any integer type. `DisabledColumn` names an attribute whose truthy value
+disables a node (and, in `leaves` and `all` mode, everything below it).
 
 A row whose parent is empty, equal to `RootParentID` (`"0"` by default; a string, integer or
 `nil`, then only an empty or unknown parent) or not a node is a root. More than 2000 nodes, a depth
