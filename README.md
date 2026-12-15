@@ -1554,6 +1554,10 @@ on the mode:
 | Pivot | `Pivot(store)` | One link row per selection. Extras and `OrderColumn` allowed. |
 | Direct | `Direct(store)` | The chosen rows themselves point at the record. No extras. |
 
+Laravel's `associateBy` is covered by `sqlsource.Pivot`: give the association attribute as the
+related column. The helper needs no key of its own on the link table, so it works with or
+without a primary key.
+
 A picker takes one of `BelongsTo`, `Pivot` and `Direct`. There is no HasOne picker. `Extra` on a
 BelongsTo or Direct picker panics (`extras on a BelongsTo or Direct picker are not supported
 yet`). An extra may not be named `id` or `_brume`.
@@ -1563,10 +1567,11 @@ the picker; the search answer carries them as `columns`. Other remote fields ign
 Pivot or JSON picker with extras also sends `hydrateAuthority: true` and answers lookups with
 `authority`, so the page can fill the extras of a row it already has.
 
-**Eligibility.** A submitted selection must be a JSON string equal to the key (`"7"`, not `7` or
-`"007"`), listed once, and a row the option source lists for this form. Otherwise the save is
-`Selection is not currently eligible.` at the field (a bad shape is `Invalid relation graph.`).
-Eligibility is checked without a lock. A BelongsTo whose stored column points at a row that no
+**Eligibility.** Two checks run, in this order. First the shape: each id must be a JSON string
+equal to its canonical key (`"7"`, not `7` or `"007"`) and listed once; otherwise the save is
+`Invalid relation graph.` at the field. Then each well-formed id must be a row the option source
+lists for this form; otherwise it is `Selection is not currently eligible.` at the field. The
+first failure is the answer. Eligibility is checked without a lock. A BelongsTo whose stored column points at a row that no
 longer exists reads as `{id}`; submitting it fails eligibility, so the user has to clear it.
 
 A BelongsTo writes the selection's id as a string, so a `Saved` hook sees a string in the
@@ -1681,14 +1686,16 @@ func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
 
 #### Limits
 
-- Relation containers are declared on the page form, one level deep. Inside a JSON repeater row
-  the declaration panics with `An Eloquent relation requires a model owner, not a JSON row.`;
-  inside a relation row or picker extras, with `nested relations are not supported yet`.
+- Relation containers are declared on the page form, one level deep. A Pivot, Direct or
+  BelongsTo picker, or a HasMany repeater, inside a JSON repeater row panics with `An Eloquent
+  relation requires a model owner, not a JSON row.`. A JSON picker there panics with `nested
+  relations are not supported yet`, as does any relation inside a relation row or picker extras.
 - Not supported inside relation rows or picker extras (the declaration panics): `Unique`
   fields, uploads, editor images and remote fields, nested relations, and a JSON picker inside a
   JSON repeater row.
-- An action form, quick create and upload `extra` refuse relation fields with the plain-fields
-  panic.
+- An action form and quick create refuse relation fields with the existing plain-fields panic
+  (`PlainFields`). An upload `Extra` refuses them with `Upload extras must be flat non-upload
+  fields.`
 - Clearing a NOT NULL BelongsTo, or deselecting a Direct row whose foreign key is NOT NULL, is a
   database error: a logged 500 and a rollback. Go does not read the schema (Laravel answers a 422).
 
