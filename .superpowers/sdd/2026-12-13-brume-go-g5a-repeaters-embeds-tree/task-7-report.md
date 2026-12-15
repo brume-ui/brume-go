@@ -1,2 +1,0 @@
-# Task 7 report
-Added README section "Repeaters, embeds and tree" (declaring rows, table limits, Distinct, Row conditions, RemoteWith, row keys, G5a-R1/R2 notes, row uploads G5a-R3, embeds and JSON column G5a-R4 incl. dotted-root merge, tree G5a-R5 incl. Env.Context and float ids, eager 500, password ""). Updated "Not built yet" to G5b/G5c/G6+. Added example_g5a_test.go (snippets compile). Verified: gofmt -l empty, go vet ./... ok, go test ./... all ok.
