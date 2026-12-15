@@ -72,6 +72,22 @@ func TestRepeaterSchema(t *testing.T) {
 		contract.Assert(t, json.RawMessage(got), "FieldDef")
 	})
 
+	t.Run("password row field has no defaultValue", func(t *testing.T) {
+		f := New("x")
+		items := f.Repeater("items", "Items", func(r *Form) {
+			r.Password("pw", "PW").Hash(func(s string) (string, error) { return s, nil })
+		})
+		want := `{"type":"repeater","name":"items","label":"Items","mode":"json","sortable":true,"nodes":[{"type":"field","field":{"type":"password","name":"pw","label":"PW"}}]}`
+		if got := fieldJSON(t, items); got != want {
+			t.Errorf("schema\n got %s\nwant %s", got, want)
+		}
+		f.ForRecord(source.Record{"id": 1, "items": `[{"_brume":{"key":"a"},"pw":"hash"}]`})
+		pg := envelopeJSON(t, f, Env{Locale: zh, SubmitURL: "/x/1"}, "edit")
+		if row := pg["values"].(map[string]any)["items"].([]any)[0].(map[string]any); row["pw"] != "" {
+			t.Errorf("row %v", row)
+		}
+	})
+
 	t.Run("layout nodes in a stacked row", func(t *testing.T) {
 		f := New("x")
 		items := f.Array("items", "Items", func(r *Form) {
@@ -151,6 +167,7 @@ func TestRepeaterDeclarationChecks(t *testing.T) {
 		}, "brume: A captcha belongs to the form page, not to a repeater row, relation picker or embeds."},
 		{"table on a text", func() { New("x").Text("a", "").Table() }, "brume: Table does not apply to a text field (a)"},
 		{"fractional min", func() { New("x").Repeater("t", "T", func(r *Form) {}).Min(1.5) }, "brume: A repeater's row count must be a whole number."},
+		{"huge max", func() { New("x").Repeater("t", "T", func(r *Form) {}).Max(1e12) }, "brume: A repeater's row count must be at most 2147483647."},
 	}
 	for _, c := range cases {
 		if got := panicText(c.fn); got != c.want {
@@ -307,7 +324,7 @@ func TestRepeaterValuesAndRowFields(t *testing.T) {
 				t.Errorf("%#v: no error", stored)
 				continue
 			}
-			if s, ok := stored.(string); ok && len(s) > 2 && strings.Contains(err.Error(), s) {
+			if s, ok := stored.(string); ok && strings.Contains(err.Error(), s) {
 				t.Errorf("%#v: error echoes the stored text: %v", stored, err)
 			}
 		}
@@ -378,6 +395,13 @@ func TestRowConditions(t *testing.T) {
 				r.Text("b", "").ShowWhen(Eq(Row("a"), "x"))
 			})
 		}, "brume: Activity cycle at items.*.a"},
+		{"cycle through a root field", func(f *Form) {
+			f.Repeater("items", "Items", func(r *Form) { r.Text("b", "").ShowWhen(Eq(Root("c"), "x")) })
+			f.Text("c", "").ShowWhen(Eq(Root("items.0.b"), "x"))
+		}, "brume: Activity cycle at items.*.b"},
+		{"repeater shown by its own row", func(f *Form) {
+			f.Repeater("items", "Items", func(r *Form) { r.Text("b", "") }).ShowWhen(Eq(Root("items.0.b"), "x"))
+		}, "brume: Activity cycle at items"},
 	}
 	for _, c := range cases {
 		got := panicText(func() {

@@ -411,22 +411,23 @@ type declared struct {
 	fld      *Field
 	template string
 	prefix   string
+	parents  []string // the templates of the repeaters it sits in, outermost first
 }
 
 // declarations are the form's fields in declaration order, each repeater followed by its row
 // fields (DeclarationRegistry walks rows with the template path.*).
 func (f *Form) declarations() []declared {
 	var out []declared
-	var walk func(form *Form, prefix string)
-	walk = func(form *Form, prefix string) {
+	var walk func(form *Form, prefix string, parents []string)
+	walk = func(form *Form, prefix string, parents []string) {
 		for _, fld := range form.root().fields {
 			t := prefix + fld.path()
-			out = append(out, declared{fld, t, prefix})
+			out = append(out, declared{fld, t, prefix, parents})
 			if fld.rows != nil {
-				walk(fld.rows, t+".*.")
+				walk(fld.rows, t+".*.", append(slices.Clone(parents), t))
 			}
 		}
 	}
-	walk(f, "")
+	walk(f, "", nil)
 	return out
 }

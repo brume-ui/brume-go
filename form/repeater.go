@@ -69,8 +69,11 @@ func (fld *Field) rowCount(key string, n float64, negative string) {
 	if n < 0 {
 		panic("brume: " + negative)
 	}
-	if n != math.Trunc(n) || n > math.MaxInt32 {
+	if n != math.Trunc(n) {
 		panic("brume: A repeater's row count must be a whole number.")
+	}
+	if n > math.MaxInt32 {
+		panic("brume: A repeater's row count must be at most 2147483647.")
 	}
 	fld.schema.set(key, int(n))
 }
@@ -171,6 +174,9 @@ func (fld *Field) rowDefaults(nodes []any, prefix string) error {
 			value, err := child.valueFromJSON(map[string]any{})
 			if err != nil {
 				return err
+			}
+			if child.typ == "password" {
+				value = nil // valueFromJson([]) of a password is null; its row value is still ""
 			}
 			def.del("defaultValue")
 			if bounds, ok := value.(map[string]any); ok && child.isPair() {

@@ -299,13 +299,11 @@ func combined(cascades []cascade, own *Condition) *Condition {
 // itself. It panics otherwise. decls are every field of the page, row fields at their templates
 // (items.*.sku); a row-scope path resolves against its row's template.
 func checkDependencies(decls []declared) {
-	byPath := map[string]*Field{}
-	for _, d := range decls {
-		byPath[d.template] = d.fld
-	}
 	edges := map[string][]string{}
 	for _, d := range decls {
 		f := d.fld
+		// A row field is active only while its repeaters are (DeclarationRegistry: parents).
+		edges[d.template] = append(edges[d.template], d.parents...)
 		// Options may be declared after when(), so the operands are checked again here.
 		f.checkCascadeOperands(f.cascadeChecked)
 		for _, c := range []*Condition{f.effectiveShowWhen(), f.enableWhen} {
@@ -314,20 +312,20 @@ func checkDependencies(decls []declared) {
 			}
 			for _, leaf := range c.leaves() {
 				dep := d.resolve(leaf.field)
-				target := lookupTemplate(byPath, dep)
+				template, target := lookupTemplate(decls, dep)
 				if target == nil {
 					panic("brume: Unknown declaration dependency: " + dep)
 				}
 				// These values only have an "is empty" test; there is nothing to compare with.
 				if leaf.op != "empty" && (target.isStructural() || target.typ == "map") {
-					panic("brume: Only an empty condition can test a " + target.typ + " field: " + dep)
+					panic("brume: Only an empty condition can test a " + target.typ + " field: " + template)
 				}
-				edges[d.template] = append(edges[d.template], dep)
+				edges[d.template] = append(edges[d.template], template)
 			}
 		}
 		// Not an activity dependency: no edge.
 		for _, p := range f.exclusions() {
-			if lookupTemplate(byPath, d.resolve(p)) == nil {
+			if _, target := lookupTemplate(decls, d.resolve(p)); target == nil {
 				panic("brume: Unknown declaration dependency: " + p.path)
 			}
 		}
@@ -365,16 +363,14 @@ func (d declared) resolve(p Path) string {
 	return d.prefix + p.path
 }
 
-// lookupTemplate is the field declared at path, where a "*" segment of a template stands for a
-// row index (DeclarationRegistry: [0-9]+ or *). Exact matches win.
-func lookupTemplate(byPath map[string]*Field, path string) *Field {
-	if f := byPath[path]; f != nil {
-		return f
-	}
+// lookupTemplate is the first declaration, in declaration order, whose template matches path, a
+// "*" segment of a template standing for a row index or "*" (DeclarationRegistry::resolve): its
+// template and field, or nil.
+func lookupTemplate(decls []declared, path string) (string, *Field) {
 	segs := strings.Split(path, ".")
-	for template, f := range byPath {
-		t := strings.Split(template, ".")
-		if len(t) != len(segs) || !strings.Contains(template, "*") {
+	for _, d := range decls {
+		t := strings.Split(d.template, ".")
+		if len(t) != len(segs) {
 			continue
 		}
 		match := true
@@ -385,10 +381,10 @@ func lookupTemplate(byPath map[string]*Field, path string) *Field {
 			}
 		}
 		if match {
-			return f
+			return d.template, d.fld
 		}
 	}
-	return nil
+	return "", nil
 }
 
 // When declares fields that exist only while this field equals value: WhenOp("=", value, fields).

@@ -20,6 +20,12 @@ type rowRef struct {
 	Key  string `json:"key"`
 }
 
+// duplicateRowContext is FormSnapshot's error for two rows resolving to the same chain, with
+// Laravel's text.
+type duplicateRowContext struct{}
+
+func (duplicateRowContext) Error() string { return "brume: Duplicate resolved row context." }
+
 // errStoredJSON, errStoredRows and errStoredIdentity are the stored repeater values Go cannot read, a 500: the
 // stored text itself is never put in the error.
 var (
@@ -231,7 +237,7 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) (
 			return nil, err
 		}
 		if s.contexts[string(b)] {
-			return nil, errors.New("brume: duplicate resolved row context")
+			return nil, duplicateRowContext{}
 		}
 		s.contexts[string(b)] = true
 		s.rowFields = append(s.rowFields, newObj().set("row", chain).set("fields", caps))
