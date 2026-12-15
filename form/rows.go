@@ -171,8 +171,12 @@ type snapshot struct {
 }
 
 // values is the form's values: every field at its path (FormSnapshot::values). An upload field
-// of a record is its stored files as {path, url} (uploadValue); a repeater is its rows.
+// of a record is its stored files as {path, url} (uploadValue); a repeater is its rows; every
+// embeds path of the page is an object, {} when it holds nothing.
 func (s *snapshot) values() (map[string]any, error) {
+	if err := s.page.checkStoredObjects(s.rec); err != nil {
+		return nil, err
+	}
 	out := map[string]any{}
 	for _, fld := range s.page.root().fields {
 		var v any
@@ -184,7 +188,7 @@ func (s *snapshot) values() (map[string]any, error) {
 				if fld.value != nil {
 					stored = fld.value(s.rec)
 				} else {
-					stored = dataGet(s.rec, fld.columnName())
+					stored = recordGet(s.rec, fld.columnName())
 				}
 			}
 			v, err = s.rows(fld, stored, fld.path(), nil)
@@ -199,6 +203,7 @@ func (s *snapshot) values() (map[string]any, error) {
 		}
 		dataSet(out, fld.path(), v)
 	}
+	s.page.castEmbeds(out)
 	return out, nil
 }
 

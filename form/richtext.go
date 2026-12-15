@@ -313,7 +313,7 @@ func (fld *Field) richFill(rec source.Record, v any) (value any, write bool, err
 		return nil, false, errors.New("brume: a rich text value over the limits reached Fill (" + c.violation + ")")
 	}
 	if c.null {
-		stored := dataGet(rec, fld.columnName())
+		stored := recordGet(rec, fld.columnName())
 		if b, ok := stored.([]byte); ok {
 			stored = string(b)
 		}

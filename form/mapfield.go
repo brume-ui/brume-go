@@ -269,7 +269,7 @@ func (fld *Field) mapValue(rec source.Record) any {
 	case fld.value != nil:
 		v = fld.value(rec)
 	default:
-		v = map[string]any{"lat": dataGet(rec, fld.startColumn), "lng": dataGet(rec, fld.endColumn)}
+		v = map[string]any{"lat": recordGet(rec, fld.startColumn), "lng": recordGet(rec, fld.endColumn)}
 	}
 	point, _ := v.(map[string]any)
 	return mapPoint(point["lat"], point["lng"])
@@ -309,7 +309,7 @@ func (fld *Field) mapFill(out source.Record, v any) error {
 		}
 		var current any
 		if fld.form.record != nil {
-			current = dataGet(fld.form.record, b.column)
+			current = recordGet(fld.form.record, b.column)
 		}
 		if c, ok := FormatCoordinate(current); ok && c == stored || !ok && stored == nil {
 			continue

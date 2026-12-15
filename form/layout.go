@@ -10,14 +10,15 @@ import (
 // node is a *Field or a *layoutNode.
 type node any
 
-// layoutNode is a section, fieldset, row, columns, column, divider, block, html, button or group
-// (a when() branch).
+// layoutNode is a section, fieldset, row, columns, column, divider, block, html, button, embeds or
+// group (a when() branch).
 type layoutNode struct {
 	kind        string
 	key         string
 	title       string
 	description string
-	label       string // a divider's, an html node's or a button's
+	name        string // embeds only: its path relative to the block it sits in
+	label       string // a divider's, an html node's, a button's or an embeds block's
 	showWhen    *Condition
 	collapsed   bool
 	width       int
@@ -96,7 +97,7 @@ type Columns struct{ scope *Form }
 
 // Columns lays out columns side by side.
 func (f *Form) Columns(fn func(c *Columns)) {
-	scope := &Form{top: f.root(), context: "columns"}
+	scope := &Form{top: f.root(), context: "columns", prefix: f.prefix}
 	if f.context == "row" || f.context == "columns" {
 		panic("brume: Invalid nested form structure in " + f.context)
 	}
@@ -277,6 +278,8 @@ func (n *layoutNode) schema(r render) (*obj, error) {
 		return newObj().set("type", "columns").set("columns", children), nil
 	case "row":
 		return newObj().set("type", "row").set("children", children), nil
+	case "embeds":
+		return newObj().set("type", "embeds").set("name", n.name).set("label", n.label).set("children", children), nil
 	case "group":
 		// Presentation only: every field in it carries the same condition.
 		return newObj().set("type", "group").set("showWhen", *combined(n.cascades, nil)).set("children", children), nil

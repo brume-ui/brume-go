@@ -29,11 +29,16 @@ var errNoCaptcha = errors.New("brume: Captcha fields need Config.Captcha")
 // extras refuse it.
 func (f *Form) Captcha(label string) *Field {
 	r := f.root()
-	if r.parent != nil {
+	if r.parent != nil || f.prefix != "" {
 		panic("brume: A captcha belongs to the form page, not to a repeater row, relation picker or embeds.")
 	}
 	if r.branchDepth > 0 {
 		panic("brume: A captcha is always shown and cannot be declared inside a when() branch.")
+	}
+	for _, e := range r.embeds {
+		if e == CaptchaName || hasPathPrefix(e, CaptchaName) {
+			panic("brume: Conflicting embeds path: " + CaptchaName)
+		}
 	}
 	if r.captcha != nil || f.pathTaken(CaptchaName) {
 		panic("brume: Duplicate or conflicting form field path: " + CaptchaName)

@@ -21,7 +21,8 @@ import (
 // fill it. A Form is built per request and must not be shared between goroutines.
 type Form struct {
 	top     *Form  // the root form; nil on the root itself
-	context string // "", "section", "fieldset", "row", "columns", "column" or "block"
+	context string // "", "section", "fieldset", "row", "columns", "column", "block" or "embeds"
+	prefix  string // the path prefix of the fields declared in this scope: "meta." inside Embeds("meta")
 	nodes   []node
 
 	// Root only.
@@ -44,6 +45,7 @@ type Form struct {
 	noSubmit     bool
 	rich         *richText // the rich text cleaning of this request (useRichText)
 	captcha      *Field    // the captcha (Captcha): in nodes, never in fields, so it is no value
+	embeds       []string  // the Embeds paths, an inner block before the one holding it
 
 	submitted func(context.Context, map[string]any) (*page.Feedback, error)
 	saving    func(context.Context, source.Record, map[string]any) (*page.Feedback, error)
@@ -217,7 +219,13 @@ func choice(v string, choices ...string) string {
 // add declares a field in this scope.
 func (f *Form) add(fld *Field) *Field {
 	r := f.root()
+	fld.prefix = f.prefix
 	p := fld.path()
+	for _, e := range r.embeds {
+		if e == p || hasPathPrefix(e, p) {
+			panic("brume: Conflicting embeds path: " + p)
+		}
+	}
 	if r.captcha != nil && (p == CaptchaName || hasPathPrefix(p, CaptchaName)) {
 		panic("brume: Duplicate or conflicting form field path: " + p)
 	}
@@ -242,10 +250,15 @@ func hasPathPrefix(path, prefix string) bool {
 
 // capture runs fn on a child scope of kind context and returns the nodes it declared.
 func (f *Form) capture(context string, fn func(*Form)) []node {
+	return f.captureIn(context, f.prefix, fn)
+}
+
+// captureIn is capture with the child scope's fields under prefix (an embeds block's path and ".").
+func (f *Form) captureIn(context, prefix string, fn func(*Form)) []node {
 	if (f.context == "row" || f.context == "columns") && !(f.context == "columns" && context == "column") {
 		panic("brume: Invalid nested form structure in " + f.context)
 	}
-	child := &Form{top: f.root(), context: context}
+	child := &Form{top: f.root(), context: context, prefix: prefix}
 	if fn != nil {
 		fn(child)
 	}
@@ -258,13 +271,13 @@ func (f *Form) capture(context string, fn func(*Form)) []node {
 func (f *Form) cascade(source *Field, cond Condition, fn func(*Form)) {
 	r := f.root()
 	before := len(f.nodes)
-	fields, sectionSeq, fieldsetSeq := slices.Clone(r.fields), r.sectionSeq, r.fieldsetSeq
+	fields, embeds, sectionSeq, fieldsetSeq := slices.Clone(r.fields), slices.Clone(r.embeds), r.sectionSeq, r.fieldsetSeq
 	done := false
 	r.branchDepth++
 	defer func() {
 		r.branchDepth--
 		if !done {
-			r.fields, r.sectionSeq, r.fieldsetSeq = fields, sectionSeq, fieldsetSeq
+			r.fields, r.embeds, r.sectionSeq, r.fieldsetSeq = fields, embeds, sectionSeq, fieldsetSeq
 			f.nodes = f.nodes[:before]
 		}
 	}()
@@ -348,7 +361,7 @@ func (f *Form) resolvedSize() string {
 		return r.size
 	}
 	count := r.fieldCount()
-	long := slices.ContainsFunc(r.fields, (*Field).isLong)
+	long := slices.ContainsFunc(r.fields, (*Field).isLong) || len(r.embeds) > 0
 	switch {
 	case r.layout == "horizontal" || count > 8:
 		return "lg"

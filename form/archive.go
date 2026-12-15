@@ -139,7 +139,7 @@ func (fld *Field) storedItems(rec source.Record) []storedItem {
 	if rec == nil {
 		return nil
 	}
-	v := dataGet(rec, fld.columnName())
+	v := recordGet(rec, fld.columnName())
 	if b, ok := v.([]byte); ok {
 		v = string(b)
 	}

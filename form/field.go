@@ -34,6 +34,7 @@ type Field struct {
 	form   *Form
 	typ    string
 	name   string
+	prefix string // the embeds path it sits in, with a final ".", "" outside embeds (inContainer)
 	label  string
 	schema *obj // the type's settings, then the calls' keys, in call order
 
@@ -133,7 +134,7 @@ func headline(s string) string {
 }
 
 // path is where the field's value sits in the submitted values.
-func (fld *Field) path() string { return fld.name }
+func (fld *Field) path() string { return fld.prefix + fld.name }
 
 // columnName is the record attribute the field reads and writes.
 func (fld *Field) columnName() string {
@@ -809,7 +810,7 @@ func (fld *Field) valueFor(rec source.Record) (any, error) {
 		case fld.value != nil:
 			v = fld.value(rec)
 		default:
-			v = map[string]any{"start": dataGet(rec, fld.startColumn), "end": dataGet(rec, fld.endColumn)}
+			v = map[string]any{"start": recordGet(rec, fld.startColumn), "end": recordGet(rec, fld.endColumn)}
 		}
 		bounds, _ := v.(map[string]any)
 		start, err := fld.normalize(bounds["start"])
@@ -829,7 +830,7 @@ func (fld *Field) valueFor(rec source.Record) (any, error) {
 	case fld.value != nil:
 		v = fld.value(rec)
 	default:
-		v = dataGet(rec, fld.columnName())
+		v = recordGet(rec, fld.columnName())
 	}
 	return fld.normalize(v)
 }

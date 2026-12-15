@@ -88,11 +88,20 @@ func TestFillPerType(t *testing.T) {
 	}
 }
 
-func TestFillDottedPathRefused(t *testing.T) {
+// A dotted column is set in the JSON object of its first segment, as an embeds child is
+// (Field::fill's embedded writer).
+func TestFillDottedPathMerges(t *testing.T) {
 	f := New("x")
 	f.Text("meta.color", "")
-	if _, err := f.Fill(map[string]any{"meta": map[string]any{"color": "red"}}); err == nil {
-		t.Error("a dotted column was written")
+	out, err := f.Fill(map[string]any{"meta": map[string]any{"color": "red"}})
+	if err != nil || out["meta"] != `{"color":"red"}` {
+		t.Errorf("%#v, %v", out, err)
+	}
+	f = New("x")
+	f.Text("meta", "")
+	f.Text("other.color", "").Column("meta.color")
+	if _, err := f.Fill(map[string]any{"meta": "m", "other": map[string]any{"color": "red"}}); err == nil {
+		t.Error("a column written whole and through a dotted path")
 	}
 }
 

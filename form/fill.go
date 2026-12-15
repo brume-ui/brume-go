@@ -34,9 +34,13 @@ import (
 //   - A map writes its bounds to its two columns as FormatCoordinate gives them (a blank one
 //     null), leaving out a column whose stored value formats the same.
 //   - A password is written as Hash(value), and not at all when blank.
+//   - A dotted column (an Embeds child, meta.color) is set in the JSON object stored in the
+//     column of its first segment (meta), its other keys kept in their order and new ones
+//     appended; the column is written as a JSON string, and not at all when the object decodes
+//     the same as the stored one. Values that are JSON strings above (lists, key-value objects,
+//     multiple uploads, uploads with Extra) are set as JSON values in the object.
 //
-// An error is a password hash that failed, or a field whose column is a dotted path (stored JSON
-// paths are not written in this version).
+// An error is a password hash that failed, or a stored object column that is not valid JSON.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -53,7 +57,13 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 			if !ok {
 				continue
 			}
-			if err := writeColumn(out, fld.columnName(), a.value); err != nil {
+			v := a.value
+			if s, ok := v.(string); ok && fld.embedded() && (fld.multiple() || fld.extra != nil) {
+				if decoded, err := decodeOrdered(s); err == nil {
+					v = decoded
+				}
+			}
+			if err := writeColumn(out, fld.columnName(), v); err != nil {
 				return nil, fmt.Errorf("%w (field %s)", err, fld.path())
 			}
 			continue
@@ -62,8 +72,14 @@ func (f *Form) Fill(clean map[string]any) (source.Record, error) {
 			return nil, fmt.Errorf("%w (field %s)", err, fld.path())
 		}
 	}
+	if err := f.mergeEmbedded(out); err != nil {
+		return nil, err
+	}
 	return out, nil
 }
+
+// embedded reports whether the field's value sits inside a JSON object column (a dotted column).
+func (fld *Field) embedded() bool { return strings.Contains(fld.columnName(), ".") }
 
 // fill writes v to out's columns.
 func (fld *Field) fill(out source.Record, v any) error {
@@ -105,7 +121,7 @@ func (fld *Field) fill(out source.Record, v any) error {
 			v = truthy(v)
 		}
 	case "multipleSelect", "checkbox", "tags":
-		if v != nil {
+		if v != nil && !fld.embedded() {
 			b, err := json.Marshal(v)
 			if err != nil {
 				return err
@@ -118,6 +134,11 @@ func (fld *Field) fill(out source.Record, v any) error {
 			return err
 		}
 		v = stored
+		if fld.embedded() {
+			if v, err = decodeOrdered(stored); err != nil {
+				return err
+			}
+		}
 	case "color", "tel", "ip", "icon", "slider", "time", "select", "markdown":
 		v = fld.canonicalInput(v)
 	case "richText":
@@ -306,9 +327,13 @@ func (fld *Field) storedDate(v any) any {
 	return v
 }
 
+// writeColumn writes v to column, or for a dotted column records the write for mergeEmbedded.
 func writeColumn(out source.Record, column string, v any) error {
 	if strings.Contains(column, ".") {
-		return fmt.Errorf("brume: cannot write the dotted column %q; map the field to a column with Column", column)
+		return writeEmbedded(out, column, v)
+	}
+	if _, ok := out[column].(*embedded); ok {
+		return fmt.Errorf("brume: the column %q is written both whole and through dotted paths", column)
 	}
 	out[column] = v
 	return nil
