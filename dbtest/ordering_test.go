@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http/httptest"
 	"reflect"
@@ -11,6 +12,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/go-sql-driver/mysql"
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/source"
@@ -88,8 +92,8 @@ func TestReorderLocksScope(t *testing.T) {
 			}
 			return s.Update(ctx, "2", source.Record{"name": "b2"})
 		})
-		if err == nil {
-			t.Error("a listed row was updated while locked")
+		if !isLockTimeout(d, err) {
+			t.Errorf("updating a locked row: %v, want a lock timeout", err)
 		}
 		releaseOnce()
 		if err := <-done; err != nil {
@@ -100,6 +104,20 @@ func TestReorderLocksScope(t *testing.T) {
 			t.Errorf("after release: %v", err)
 		}
 	})
+}
+
+// isLockTimeout reports whether err is d's lock wait timeout: PostgreSQL's lock_not_available
+// (SQLSTATE 55P03, from lock_timeout) or MySQL's ER_LOCK_WAIT_TIMEOUT (1205).
+func isLockTimeout(d sqlsource.Dialect, err error) bool {
+	switch d {
+	case sqlsource.Postgres:
+		var pg *pgconn.PgError
+		return errors.As(err, &pg) && pg.Code == "55P03"
+	case sqlsource.MySQL:
+		var my *mysql.MySQLError
+		return errors.As(err, &my) && my.Number == 1205
+	}
+	return false
 }
 
 // A three-level tree moved through the reorder endpoint on every database: the rows are read
