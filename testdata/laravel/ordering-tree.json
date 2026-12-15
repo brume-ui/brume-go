@@ -1,0 +1,168 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "分類樹",
+        "gridId": "brume.parity-tree.index",
+        "columns": [
+            {
+                "key": "name",
+                "label": "名稱",
+                "primary": true
+            }
+        ],
+        "rows": [
+            {
+                "id": 1,
+                "name": "Root A",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/1/edit",
+                    "actions": [
+                        "add-child",
+                        "delete"
+                    ],
+                    "parent": null
+                }
+            },
+            {
+                "id": 3,
+                "name": "A1",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/3/edit",
+                    "actions": [
+                        "add-child",
+                        "delete"
+                    ],
+                    "parent": 1
+                }
+            },
+            {
+                "id": 5,
+                "name": "A1a",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/5/edit",
+                    "actions": [
+                        "delete"
+                    ],
+                    "parent": 3
+                }
+            },
+            {
+                "id": 6,
+                "name": "Deep",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/6/edit",
+                    "actions": [
+                        "delete"
+                    ],
+                    "parent": 5
+                }
+            },
+            {
+                "id": 4,
+                "name": "A2",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/4/edit",
+                    "actions": [
+                        "add-child",
+                        "delete"
+                    ],
+                    "parent": 1
+                }
+            },
+            {
+                "id": 2,
+                "name": "Root B",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/2/edit",
+                    "actions": [
+                        "add-child",
+                        "delete"
+                    ],
+                    "parent": null
+                }
+            },
+            {
+                "id": 8,
+                "name": "B1",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/8/edit",
+                    "actions": [
+                        "add-child",
+                        "delete"
+                    ],
+                    "parent": 2
+                }
+            },
+            {
+                "id": 7,
+                "name": "Orphan",
+                "_meta": {
+                    "editUrl": "/admin/parity-tree/7/edit",
+                    "actions": [
+                        "add-child",
+                        "delete"
+                    ],
+                    "parent": null
+                }
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 8,
+            "total": 8,
+            "lastPage": 1
+        },
+        "query": {
+            "perPage": 20,
+            "filters": {}
+        },
+        "perPageOptions": [
+            10,
+            20,
+            50,
+            100
+        ],
+        "appliedFilters": [],
+        "actions": {
+            "row": [
+                {
+                    "key": "add-child",
+                    "label": "新增子項",
+                    "icon": "plus"
+                },
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除這筆資料？",
+                        "description": "刪除後無法復原。",
+                        "confirmLabel": "刪除"
+                    }
+                }
+            ],
+            "batch": [],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-tree/_brume/actions/{action}",
+            "cell": "/admin/parity-tree/_brume/cells/{id}",
+            "options": "/admin/parity-tree/_brume/options/{source}",
+            "reorder": "/admin/parity-tree/_brume/reorder"
+        },
+        "ordering": {
+            "mode": "tree",
+            "column": "position",
+            "direction": "asc",
+            "maxDepth": 3
+        },
+        "resource": {
+            "name": "分類樹",
+            "createUrl": "/admin/parity-tree/create",
+            "editUrl": "/admin/parity-tree/{id}/edit",
+            "presentation": "modal"
+        }
+    }
+}

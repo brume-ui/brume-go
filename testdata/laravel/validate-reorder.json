@@ -1,0 +1,2149 @@
+[
+    {
+        "label": "move after",
+        "grid": "sorted",
+        "payload": {
+            "id": 3,
+            "after": 2
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 3,
+                "before": 6
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 4
+            },
+            {
+                "id": 2,
+                "sort": 1
+            },
+            {
+                "id": 3,
+                "sort": 2
+            },
+            {
+                "id": 4,
+                "sort": 3
+            },
+            {
+                "id": 5,
+                "sort": 6
+            },
+            {
+                "id": 6,
+                "sort": 7
+            },
+            {
+                "id": 7,
+                "sort": 5
+            }
+        ]
+    },
+    {
+        "label": "move before",
+        "grid": "sorted",
+        "payload": {
+            "id": 6,
+            "before": 2
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 6,
+                "after": 5
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 5
+            },
+            {
+                "id": 2,
+                "sort": 2
+            },
+            {
+                "id": 3,
+                "sort": 3
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 7
+            },
+            {
+                "id": 6,
+                "sort": 1
+            },
+            {
+                "id": 7,
+                "sort": 6
+            }
+        ]
+    },
+    {
+        "label": "move to the end",
+        "grid": "sorted",
+        "payload": {
+            "id": 2
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 2,
+                "before": 3
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 4
+            },
+            {
+                "id": 2,
+                "sort": 7
+            },
+            {
+                "id": 3,
+                "sort": 2
+            },
+            {
+                "id": 4,
+                "sort": 3
+            },
+            {
+                "id": 5,
+                "sort": 6
+            },
+            {
+                "id": 6,
+                "sort": 1
+            },
+            {
+                "id": 7,
+                "sort": 5
+            }
+        ]
+    },
+    {
+        "label": "the undo",
+        "grid": "sorted",
+        "payload": {
+            "id": 2,
+            "before": 3
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 2,
+                "after": 5
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 5
+            },
+            {
+                "id": 2,
+                "sort": 2
+            },
+            {
+                "id": 3,
+                "sort": 3
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 7
+            },
+            {
+                "id": 6,
+                "sort": 1
+            },
+            {
+                "id": 7,
+                "sort": 6
+            }
+        ]
+    },
+    {
+        "label": "id \"007\" after \"005\"",
+        "grid": "sorted",
+        "payload": {
+            "id": "007",
+            "after": "005"
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 7,
+                "before": 5
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 5
+            },
+            {
+                "id": 2,
+                "sort": 2
+            },
+            {
+                "id": 3,
+                "sort": 3
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 6
+            },
+            {
+                "id": 6,
+                "sort": 1
+            },
+            {
+                "id": 7,
+                "sort": 7
+            }
+        ]
+    },
+    {
+        "label": "row not in the list",
+        "grid": "sorted",
+        "payload": {
+            "id": 99,
+            "after": 1
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 5
+            },
+            {
+                "id": 2,
+                "sort": 2
+            },
+            {
+                "id": 3,
+                "sort": 3
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 6
+            },
+            {
+                "id": 6,
+                "sort": 1
+            },
+            {
+                "id": 7,
+                "sort": 7
+            }
+        ]
+    },
+    {
+        "label": "anchor not in the list",
+        "grid": "sorted",
+        "payload": {
+            "id": 1,
+            "before": 99
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 5
+            },
+            {
+                "id": 2,
+                "sort": 2
+            },
+            {
+                "id": 3,
+                "sort": 3
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 6
+            },
+            {
+                "id": 6,
+                "sort": 1
+            },
+            {
+                "id": 7,
+                "sort": 7
+            }
+        ]
+    },
+    {
+        "label": "ids",
+        "grid": "sorted",
+        "payload": {
+            "ids": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7
+            ]
+        },
+        "status": 200,
+        "body": {},
+        "stored": [
+            {
+                "id": 1,
+                "sort": 1
+            },
+            {
+                "id": 2,
+                "sort": 2
+            },
+            {
+                "id": 3,
+                "sort": 3
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 5
+            },
+            {
+                "id": 6,
+                "sort": 6
+            },
+            {
+                "id": 7,
+                "sort": 7
+            }
+        ]
+    },
+    {
+        "label": "ids as strings",
+        "grid": "sorted",
+        "payload": {
+            "ids": [
+                "7",
+                "6",
+                "5",
+                "4",
+                "3",
+                "2",
+                "1"
+            ]
+        },
+        "status": 200,
+        "body": {},
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "ids missing a row",
+        "grid": "sorted",
+        "payload": {
+            "ids": [
+                1,
+                2,
+                3
+            ]
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "ids with a duplicate",
+        "grid": "sorted",
+        "payload": {
+            "ids": [
+                1,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6
+            ]
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "ids with an unknown row",
+        "grid": "sorted",
+        "payload": {
+            "ids": [
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                99
+            ]
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "ids empty",
+        "grid": "sorted",
+        "payload": {
+            "ids": []
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "ids on a tree",
+        "grid": "tree",
+        "payload": {
+            "ids": [
+                1,
+                2
+            ]
+        },
+        "status": 422,
+        "body": {
+            "message": "樹狀列表一次只能移動一個項目，不能整批儲存順序。",
+            "errors": {
+                "ids": [
+                    "樹狀列表一次只能移動一個項目，不能整批儲存順序。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 1,
+                "position": 2
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 3
+            },
+            {
+                "id": 8,
+                "parent_id": 2,
+                "position": null
+            }
+        ]
+    },
+    {
+        "label": "ids not a list",
+        "grid": "sorted",
+        "payload": {
+            "ids": "x"
+        },
+        "status": 422,
+        "body": {
+            "message": "ids 必須是這個列表的資料編號清單。",
+            "errors": {
+                "ids": [
+                    "ids 必須是這個列表的資料編號清單。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "ids as an object",
+        "grid": "sorted",
+        "payload": {
+            "ids": {
+                "a": 1
+            }
+        },
+        "status": 422,
+        "body": {
+            "message": "ids 必須是這個列表的資料編號清單。",
+            "errors": {
+                "ids": [
+                    "ids 必須是這個列表的資料編號清單。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "ids null",
+        "grid": "sorted",
+        "payload": {
+            "ids": null
+        },
+        "status": 422,
+        "body": {
+            "message": "ids 必須是這個列表的資料編號清單。",
+            "errors": {
+                "ids": [
+                    "ids 必須是這個列表的資料編號清單。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "an invalid id in ids",
+        "grid": "sorted",
+        "payload": {
+            "ids": [
+                1,
+                "x"
+            ]
+        },
+        "status": 422,
+        "body": {
+            "message": "id 的格式不正確：只能是這個列表的資料編號。",
+            "errors": {
+                "ids": [
+                    "id 的格式不正確：只能是這個列表的資料編號。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "both anchors",
+        "grid": "sorted",
+        "payload": {
+            "id": 1,
+            "before": 2,
+            "after": 3
+        },
+        "status": 422,
+        "body": {
+            "message": "只能指定 before 或 after 其中一個。",
+            "errors": {
+                "before": [
+                    "只能指定 before 或 after 其中一個。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "parent on a list",
+        "grid": "sorted",
+        "payload": {
+            "id": 1,
+            "parent": null
+        },
+        "status": 422,
+        "body": {
+            "message": "這個列表不是樹狀結構，移動時不能指定 parent。",
+            "errors": {
+                "parent": [
+                    "這個列表不是樹狀結構，移動時不能指定 parent。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "no parent on a tree",
+        "grid": "tree",
+        "payload": {
+            "id": 3
+        },
+        "status": 422,
+        "body": {
+            "message": "樹狀列表移動時必須指定 parent（移到最上層時為 null）。",
+            "errors": {
+                "parent": [
+                    "樹狀列表移動時必須指定 parent（移到最上層時為 null）。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 1,
+                "position": 2
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 3
+            },
+            {
+                "id": 8,
+                "parent_id": 2,
+                "position": null
+            }
+        ]
+    },
+    {
+        "label": "no id",
+        "grid": "sorted",
+        "payload": {
+            "after": 1
+        },
+        "status": 422,
+        "body": {
+            "message": "id 的格式不正確：只能是這個列表的資料編號。",
+            "errors": {
+                "id": [
+                    "id 的格式不正確：只能是這個列表的資料編號。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "invalid id",
+        "grid": "sorted",
+        "payload": {
+            "id": "x",
+            "after": 1
+        },
+        "status": 422,
+        "body": {
+            "message": "id 的格式不正確：只能是這個列表的資料編號。",
+            "errors": {
+                "id": [
+                    "id 的格式不正確：只能是這個列表的資料編號。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "id 1.5",
+        "grid": "sorted",
+        "payload": {
+            "id": 1.5
+        },
+        "status": 422,
+        "body": {
+            "message": "id 的格式不正確：只能是這個列表的資料編號。",
+            "errors": {
+                "id": [
+                    "id 的格式不正確：只能是這個列表的資料編號。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "invalid anchor",
+        "grid": "sorted",
+        "payload": {
+            "id": 1,
+            "after": "x"
+        },
+        "status": 422,
+        "body": {
+            "message": "id 的格式不正確：只能是這個列表的資料編號。",
+            "errors": {
+                "after": [
+                    "id 的格式不正確：只能是這個列表的資料編號。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "anchor is the row",
+        "grid": "sorted",
+        "payload": {
+            "id": 1,
+            "before": "001"
+        },
+        "status": 422,
+        "body": {
+            "message": "不能把項目移到自己的前面或後面。",
+            "errors": {
+                "before": [
+                    "不能把項目移到自己的前面或後面。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "sort": 7
+            },
+            {
+                "id": 2,
+                "sort": 6
+            },
+            {
+                "id": 3,
+                "sort": 5
+            },
+            {
+                "id": 4,
+                "sort": 4
+            },
+            {
+                "id": 5,
+                "sort": 3
+            },
+            {
+                "id": 6,
+                "sort": 2
+            },
+            {
+                "id": 7,
+                "sort": 1
+            }
+        ]
+    },
+    {
+        "label": "invalid parent",
+        "grid": "tree",
+        "payload": {
+            "id": 3,
+            "parent": "x"
+        },
+        "status": 422,
+        "body": {
+            "message": "id 的格式不正確：只能是這個列表的資料編號。",
+            "errors": {
+                "parent": [
+                    "id 的格式不正確：只能是這個列表的資料編號。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 1,
+                "position": 2
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 3
+            },
+            {
+                "id": 8,
+                "parent_id": 2,
+                "position": null
+            }
+        ]
+    },
+    {
+        "label": "parent is the row",
+        "grid": "tree",
+        "payload": {
+            "id": 3,
+            "parent": 3
+        },
+        "status": 422,
+        "body": {
+            "message": "不能把項目移到自己或自己的子項底下。",
+            "errors": {
+                "parent": [
+                    "不能把項目移到自己或自己的子項底下。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 1,
+                "position": 2
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 3
+            },
+            {
+                "id": 8,
+                "parent_id": 2,
+                "position": null
+            }
+        ]
+    },
+    {
+        "label": "tree: within siblings",
+        "grid": "tree",
+        "payload": {
+            "id": 4,
+            "parent": 1,
+            "before": 3
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 4,
+                "parent": 1,
+                "after": 3
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 2
+            },
+            {
+                "id": 4,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 3
+            },
+            {
+                "id": 8,
+                "parent_id": 2,
+                "position": null
+            }
+        ]
+    },
+    {
+        "label": "tree: the undo",
+        "grid": "tree",
+        "payload": {
+            "id": 4,
+            "parent": 1,
+            "after": 3
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 4,
+                "parent": 1,
+                "before": 3
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 1,
+                "position": 2
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 3
+            },
+            {
+                "id": 8,
+                "parent_id": 2,
+                "position": null
+            }
+        ]
+    },
+    {
+        "label": "tree: reparent",
+        "grid": "tree",
+        "payload": {
+            "id": 8,
+            "parent": 1,
+            "after": 3
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 8,
+                "parent": 2
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 1,
+                "position": 3
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 3
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: to the top level",
+        "grid": "tree",
+        "payload": {
+            "id": 4,
+            "parent": null,
+            "before": 2
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 4,
+                "parent": 1,
+                "after": 8
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 1
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 4
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: the orphan among the roots",
+        "grid": "tree",
+        "payload": {
+            "id": 7,
+            "parent": null,
+            "before": 1
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 7,
+                "parent": null,
+                "after": 2
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 0,
+                "position": 4
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: a root under another",
+        "grid": "tree",
+        "payload": {
+            "id": 2,
+            "parent": 7
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 2,
+                "parent": null,
+                "after": 4
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: under a descendant",
+        "grid": "tree",
+        "payload": {
+            "id": 1,
+            "parent": 5
+        },
+        "status": 422,
+        "body": {
+            "message": "不能把項目移到自己或自己的子項底下。",
+            "errors": {
+                "parent": [
+                    "不能把項目移到自己或自己的子項底下。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: deeper than maxDepth",
+        "grid": "tree",
+        "payload": {
+            "id": 3,
+            "parent": 2
+        },
+        "status": 422,
+        "body": {
+            "message": "最多只能有 3 層。",
+            "errors": {
+                "parent": [
+                    "最多只能有 3 層。"
+                ]
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: the level-4 row in place",
+        "grid": "tree",
+        "payload": {
+            "id": 6,
+            "parent": 5
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 6,
+                "parent": 5
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 5,
+                "position": 1
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: the level-4 row to the top level",
+        "grid": "tree",
+        "payload": {
+            "id": 6,
+            "parent": null,
+            "after": 1
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 6,
+                "parent": 5
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 4
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: anchor under another parent",
+        "grid": "tree",
+        "payload": {
+            "id": 3,
+            "parent": 1,
+            "before": 5
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 4
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: parent not in the tree",
+        "grid": "tree",
+        "payload": {
+            "id": 3,
+            "parent": 99
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 4
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: row not in the tree",
+        "grid": "tree",
+        "payload": {
+            "id": 99,
+            "parent": null
+        },
+        "status": 409,
+        "body": {
+            "message": "項目已經變動，請重新整理後再調整順序。"
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 1
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 4
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 2
+            }
+        ]
+    },
+    {
+        "label": "tree: ids \"003\" under \"001\"",
+        "grid": "tree",
+        "payload": {
+            "id": "003",
+            "parent": "001"
+        },
+        "status": 200,
+        "body": {
+            "undo": {
+                "id": 3,
+                "parent": 1,
+                "before": 8
+            }
+        },
+        "stored": [
+            {
+                "id": 1,
+                "parent_id": 0,
+                "position": 2
+            },
+            {
+                "id": 2,
+                "parent_id": 7,
+                "position": 1
+            },
+            {
+                "id": 3,
+                "parent_id": 1,
+                "position": 2
+            },
+            {
+                "id": 4,
+                "parent_id": 0,
+                "position": 4
+            },
+            {
+                "id": 5,
+                "parent_id": 3,
+                "position": 1
+            },
+            {
+                "id": 6,
+                "parent_id": 0,
+                "position": 3
+            },
+            {
+                "id": 7,
+                "parent_id": 99,
+                "position": 1
+            },
+            {
+                "id": 8,
+                "parent_id": 1,
+                "position": 1
+            }
+        ]
+    }
+]

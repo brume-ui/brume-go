@@ -1,0 +1,68 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "排序",
+        "gridId": "brume.parity-sorted.index",
+        "columns": [
+            {
+                "key": "name",
+                "label": "名稱",
+                "primary": true
+            },
+            {
+                "key": "sort",
+                "label": "排序"
+            }
+        ],
+        "rows": [
+            {
+                "id": 2,
+                "name": "Beta",
+                "sort": 1
+            },
+            {
+                "id": 4,
+                "name": "Delta",
+                "sort": 2
+            },
+            {
+                "id": 1,
+                "name": "Alpha",
+                "sort": 3
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 3,
+            "total": 7,
+            "lastPage": 3
+        },
+        "query": {
+            "perPage": 3,
+            "filters": {}
+        },
+        "perPageOptions": [
+            3,
+            10,
+            20,
+            50,
+            100
+        ],
+        "appliedFilters": [],
+        "actions": {
+            "row": [],
+            "batch": [],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-sorted/_brume/actions/{action}",
+            "cell": "/admin/parity-sorted/_brume/cells/{id}",
+            "options": "/admin/parity-sorted/_brume/options/{source}"
+        },
+        "resource": {
+            "name": "排序",
+            "presentation": "modal"
+        }
+    }
+}

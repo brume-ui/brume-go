@@ -1,0 +1,98 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "form",
+        "title": "新增分類樹",
+        "formId": "brume.parity-tree",
+        "name": "分類樹",
+        "mode": "create",
+        "form": {
+            "layout": "stacked",
+            "nodes": [
+                {
+                    "type": "field",
+                    "field": {
+                        "rules": [
+                            {
+                                "rule": "required",
+                                "message": "名稱 為必填。"
+                            }
+                        ],
+                        "type": "text",
+                        "name": "name",
+                        "label": "名稱",
+                        "required": true
+                    }
+                },
+                {
+                    "type": "field",
+                    "field": {
+                        "defaultValue": "3",
+                        "type": "select",
+                        "name": "parent_id",
+                        "label": "上層",
+                        "options": [
+                            {
+                                "value": "0",
+                                "label": "（頂層）"
+                            },
+                            {
+                                "value": "1",
+                                "label": "Root A"
+                            },
+                            {
+                                "value": "2",
+                                "label": "Root B"
+                            },
+                            {
+                                "value": "3",
+                                "label": "A1"
+                            },
+                            {
+                                "value": "4",
+                                "label": "A2"
+                            },
+                            {
+                                "value": "5",
+                                "label": "A1a"
+                            },
+                            {
+                                "value": "6",
+                                "label": "Deep"
+                            },
+                            {
+                                "value": "7",
+                                "label": "Orphan"
+                            },
+                            {
+                                "value": "8",
+                                "label": "B1"
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        "values": {
+            "name": null,
+            "parent_id": "3"
+        },
+        "submit": {
+            "method": "post",
+            "url": "/admin/parity-tree",
+            "label": "儲存"
+        },
+        "after": {
+            "options": [
+                "list",
+                "edit",
+                "create"
+            ],
+            "default": "list"
+        },
+        "presentation": "modal",
+        "size": "sm",
+        "uploadUrl": "/admin/parity-tree/_brume/upload",
+        "listUrl": "/admin/parity-tree"
+    }
+}

@@ -1,0 +1,108 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "排序",
+        "gridId": "brume.parity-sorted.index",
+        "columns": [
+            {
+                "key": "name",
+                "label": "名稱",
+                "primary": true
+            },
+            {
+                "key": "sort",
+                "label": "排序"
+            }
+        ],
+        "rows": [
+            {
+                "id": 2,
+                "name": "Beta",
+                "sort": 1,
+                "_meta": {
+                    "editUrl": "/admin/parity-sorted/2/edit"
+                }
+            },
+            {
+                "id": 4,
+                "name": "Delta",
+                "sort": 2,
+                "_meta": {
+                    "editUrl": "/admin/parity-sorted/4/edit"
+                }
+            },
+            {
+                "id": 1,
+                "name": "Alpha",
+                "sort": 3,
+                "_meta": {
+                    "editUrl": "/admin/parity-sorted/1/edit"
+                }
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 3,
+            "total": 7,
+            "lastPage": 3
+        },
+        "query": {
+            "perPage": 3,
+            "filters": {}
+        },
+        "perPageOptions": [
+            3,
+            10,
+            20,
+            50,
+            100
+        ],
+        "appliedFilters": [],
+        "actions": {
+            "row": [
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除這筆資料？",
+                        "description": "刪除後無法復原。",
+                        "confirmLabel": "刪除"
+                    }
+                }
+            ],
+            "batch": [
+                {
+                    "key": "delete",
+                    "label": "刪除",
+                    "icon": "trash-2",
+                    "tone": "danger",
+                    "confirm": {
+                        "title": "刪除所選的 {count} 筆資料？",
+                        "confirmLabel": "刪除 {count} 筆"
+                    }
+                }
+            ],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-sorted/_brume/actions/{action}",
+            "cell": "/admin/parity-sorted/_brume/cells/{id}",
+            "options": "/admin/parity-sorted/_brume/options/{source}",
+            "reorder": "/admin/parity-sorted/_brume/reorder"
+        },
+        "ordering": {
+            "mode": "list",
+            "column": "sort",
+            "direction": "asc"
+        },
+        "resource": {
+            "name": "排序",
+            "createUrl": "/admin/parity-sorted/create",
+            "editUrl": "/admin/parity-sorted/{id}/edit",
+            "presentation": "modal"
+        }
+    }
+}

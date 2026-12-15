@@ -151,6 +151,16 @@ func TestHierarchy(t *testing.T) {
 	if p, _ := hs.parent("007"); p != "r" {
 		t.Errorf("string keys: parent %q", p)
 	}
+
+	// Ruling G5c-P5 (testdata/laravel/README.md): on an integer key a stored parent "007" (a
+	// string column) is row 7, where Laravel compares the text "007" with "7" and shows an orphan.
+	hz := newHierarchy([]source.Record{
+		{"id": int64(7), "parent_id": nil, "position": int64(1)},
+		{"id": int64(8), "parent_id": "007", "position": int64(1)},
+	}, intKey, "parent_id", "position", nil)
+	if p, ok := hz.parent("8"); !ok || p != "7" {
+		t.Errorf("zero-padded parent: parent(8) = %q, %v", p, ok)
+	}
 }
 
 // treeGrid is a TreeView grid over rows, keyed by id, with a name column.

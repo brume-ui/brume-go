@@ -18,6 +18,9 @@ renders for the same declarations, rows and permissions:
 - `form-relations-*.json`, `options-relations.json`, `validate-relations.json`: relation pickers
   and a relation repeater, their pages, their options endpoint and their saves
   (`dbtest/parity_relations_test.go`, see "G5b relations" below).
+- `ordering-*.json`, `form-tree-create-child.json`, `reorder-items.json`, `validate-reorder.json`: an
+  orderable list and a tree, their lists, the 新增子項 create dialog, the 調整順序 items and the reorder
+  endpoint's answers (`dbtest/parity_ordering_test.go`, see "G5c ordering and trees" below).
 
 ## Grids
 
@@ -302,6 +305,75 @@ eligible. Go replays them in order on the same rows and compares the status, a 4
 above and `stored`.
 
 The page masking is the form masking above. Nothing else is masked.
+
+## G5c ordering and trees
+
+- **Source**: brume-laravel `tests/Feature/GoParity/GoParityOrderingTest.php`, commit `61742f6`
+  (branch `feat/go-parity-ordering`, from `main` at `886774d`). The `ordering-*.json`,
+  `form-tree-create-child.json`, `reorder-items.json` and `validate-reorder.json` files here are its
+  `tests/fixtures/go-parity/` files, copied unchanged. The same run leaves every fixture above
+  byte-identical.
+- **Command**: as above; `vendor/bin/pest tests/Feature/GoParity` writes all seven sets.
+- **Setup**: time frozen at `2026-12-01 10:00:00` (UTC), no timestamps on the tables. Two
+  Resources, compared by `dbtest/parity_ordering_test.go`:
+  - `GoParitySortedResource` at `parity-sorted` (排序) over `parity_sorted` (7 rows): columns 名稱
+    (primary) and 排序, `orderable('sort')`, `perPage(3)`. The rows in order are Beta (1), Delta
+    (2), Alpha (3), Eta (4), Epsilon (5), then Gamma and Zeta, whose `sort` is NULL.
+  - `GoParityTreeResource` at `parity-tree` (分類樹) over `parity_tree` (8 rows): column 名稱,
+    `treeView('parent_id', 'position', maxDepth: 3, root: 0)`; its form has a required `name` and a
+    select `parent_id` (上層) over every row plus `0` （頂層）. The rows: Root A and Root B stored
+    with parent 0; A1 and A2 under Root A; A1a under A1; Deep under A1a (level 4, older data deeper
+    than maxDepth); Orphan, parent 99 (no such row, so it shows as a root); B1 under Root B with
+    no position.
+
+  The Go side declares `Deletable()` on both grids (a Laravel Resource offers delete by default).
+
+| File | Request | User |
+| --- | --- | --- |
+| `ordering-list.json` | `/admin/parity-sorted` | super |
+| `ordering-list-readonly.json` | `/admin/parity-sorted` | only `parity-sorted.view` (no `reorder` endpoint) |
+| `ordering-tree.json` | `/admin/parity-tree` | super (新增子項 left off A1a and Deep, at maxDepth) |
+| `ordering-tree-readonly.json` | `/admin/parity-tree` | only `parity-tree.view` |
+| `form-tree-create-child.json` | `/admin/parity-tree/create?_brume_parent=3` with `X-Brume-Form: 1` | super |
+| `reorder-items.json` | `GET /admin/parity-sorted/_brume/reorder` | super |
+| `validate-reorder.json` | `POST /admin/parity-{sorted,tree}/_brume/reorder`, once per case, in order | super |
+
+`validate-reorder.json` is a list of `{label, grid, payload, status, body, stored}`: `grid` is
+`sorted` or `tree`, `payload` the request body, `body` the whole answer (the undo, `{}`, or an
+`ErrorResponse`) and `stored` that grid's rows by id afterwards (`id, sort`, or
+`id, parent_id, position`). Every case starts from what the cases before it stored. The cases:
+list moves (after, before, to the end, the undo, `"007"` after `"005"`), a row and an anchor not in
+the list (409), `{ids}` (in order, as strings, missing a row, a duplicate, an unknown row, empty:
+409), and every 422 of the endpoint in its check order (ids on a tree, ids not a list / an object /
+null, an invalid id in ids, both anchors, parent on a list, no parent on a tree, no id, `"x"`,
+`1.5`, an invalid anchor, the anchor `"001"` equal to the row, an invalid parent, the row as its
+own parent); tree moves (within siblings, its undo, a reparent, to the top level (writes 0), the
+orphan among the roots (keeps 99), a root under the orphan), under a descendant (422), deeper than
+maxDepth (422), the level-4 row in place (200) and to the top level, an anchor under another parent,
+a parent and a row not in the tree (409), and `"003"` under `"001"`. Go replays them in order on the
+same rows and compares the status, the body and `stored`.
+
+The page masking is the form masking above. Nothing else is masked: Go answers every case as
+Laravel does.
+
+Recorded rulings, kept out of the fixtures (each pinned by a Go test):
+
+- **G5c-P3, too many ids.** `Reorderer::MAX_ITEMS` (1000) is a PHP constant the test cannot lower,
+  so the 1001-id `{ids}` save and the 1001-row 調整順序 list (422 `ids`) are not here;
+  `grid/reorder_test.go` (`TestReorderListSave`, `TestReorderItems`) covers them with Laravel's
+  text.
+- **G5c-P4, `ids` as a keyed JSON object.** PHP decodes `{"ids":{"0":1,"1":2}}` to a list and
+  saves it; Go keeps only `{}` as PHP's empty list and answers any other object 422 `ids`, since a
+  Go map loses the key order. Cost: none for the page, which always sends an array; a hand-written
+  client sending keyed objects gets a 422 instead of a save. (`{"ids":{"a":1}}` is a 422 on both
+  sides and is in the fixtures. `TestReorderListSave` pins the keyed object.)
+- **G5c-P5, a stored parent with leading zeros.** On an integer key Go matches a stored parent
+  `"007"` (a string column) to row 7 (`source.NormalizeKey`); Laravel compares the stored text
+  `"007"` with `"7"` and shows the row as an orphan root. The fixtures' parent column is an integer,
+  so they agree; only a string parent column holding zero-padded ids shows the difference
+  (`grid/tree_test.go`, `TestHierarchy`).
+- Laravel writes each reorder to its operation log; Go has none (README "Ordering and trees").
+  Nothing in the answers shows it.
 
 ## Tree canonical cases
 

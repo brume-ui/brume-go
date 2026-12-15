@@ -1,0 +1,110 @@
+{
+    "schemaVersion": "0.4.0",
+    "page": {
+        "type": "list",
+        "title": "分類樹",
+        "gridId": "brume.parity-tree.index",
+        "columns": [
+            {
+                "key": "name",
+                "label": "名稱",
+                "primary": true
+            }
+        ],
+        "rows": [
+            {
+                "id": 1,
+                "name": "Root A",
+                "_meta": {
+                    "parent": null
+                }
+            },
+            {
+                "id": 3,
+                "name": "A1",
+                "_meta": {
+                    "parent": 1
+                }
+            },
+            {
+                "id": 5,
+                "name": "A1a",
+                "_meta": {
+                    "parent": 3
+                }
+            },
+            {
+                "id": 6,
+                "name": "Deep",
+                "_meta": {
+                    "parent": 5
+                }
+            },
+            {
+                "id": 4,
+                "name": "A2",
+                "_meta": {
+                    "parent": 1
+                }
+            },
+            {
+                "id": 2,
+                "name": "Root B",
+                "_meta": {
+                    "parent": null
+                }
+            },
+            {
+                "id": 8,
+                "name": "B1",
+                "_meta": {
+                    "parent": 2
+                }
+            },
+            {
+                "id": 7,
+                "name": "Orphan",
+                "_meta": {
+                    "parent": null
+                }
+            }
+        ],
+        "pagination": {
+            "page": 1,
+            "perPage": 8,
+            "total": 8,
+            "lastPage": 1
+        },
+        "query": {
+            "perPage": 20,
+            "filters": {}
+        },
+        "perPageOptions": [
+            10,
+            20,
+            50,
+            100
+        ],
+        "appliedFilters": [],
+        "actions": {
+            "row": [],
+            "batch": [],
+            "tools": []
+        },
+        "endpoints": {
+            "action": "/admin/parity-tree/_brume/actions/{action}",
+            "cell": "/admin/parity-tree/_brume/cells/{id}",
+            "options": "/admin/parity-tree/_brume/options/{source}"
+        },
+        "ordering": {
+            "mode": "tree",
+            "column": "position",
+            "direction": "asc",
+            "maxDepth": 3
+        },
+        "resource": {
+            "name": "分類樹",
+            "presentation": "modal"
+        }
+    }
+}

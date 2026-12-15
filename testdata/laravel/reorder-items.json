@@ -1,0 +1,32 @@
+{
+    "items": [
+        {
+            "id": 2,
+            "label": "Beta"
+        },
+        {
+            "id": 4,
+            "label": "Delta"
+        },
+        {
+            "id": 1,
+            "label": "Alpha"
+        },
+        {
+            "id": 7,
+            "label": "Eta"
+        },
+        {
+            "id": 5,
+            "label": "Epsilon"
+        },
+        {
+            "id": 3,
+            "label": "Gamma"
+        },
+        {
+            "id": 6,
+            "label": "Zeta"
+        }
+    ]
+}
