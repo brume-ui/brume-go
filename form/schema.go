@@ -79,6 +79,21 @@ func (fld *Field) compiled(src string) *regexp.Regexp {
 func (fld *Field) impliedRules() []ruleSpec {
 	var rules []ruleSpec
 	add := func(name string, params ...string) { rules = append(rules, ruleSpec{name, params}) }
+	if fld.typ == "repeater" {
+		// Repeater::impliedRules: required, the row counts, then array and list (unlike keyValue
+		// and list, the counts come first).
+		if fld.schema.has("required") {
+			add("required")
+		}
+		for _, k := range []string{"min", "max"} {
+			if n, ok := fld.schema.get(k); ok {
+				add(k, strconv.Itoa(n.(int)))
+			}
+		}
+		add("array")
+		add("list")
+		return rules
+	}
 	if fld.isStructural() {
 		// KeyValue and ListField::impliedRules: required first; counts, keys, values and items
 		// are checked after validation (structuralErrors).
@@ -368,9 +383,14 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 		}
 		o.set("remote", remote)
 	}
-	def, err := fld.valueFor(nil)
-	if err != nil {
-		return nil, err
+	// A repeater never has a defaultValue (Field::toSchema).
+	var def any
+	if fld.rows == nil {
+		v, err := fld.valueFor(nil)
+		if err != nil {
+			return nil, err
+		}
+		def = v
 	}
 	if bounds, ok := def.(map[string]any); ok && fld.isPair() {
 		def = newObj().set("start", bounds["start"]).set("end", bounds["end"])
@@ -407,6 +427,14 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 	}
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)
+	}
+	if fld.rows != nil {
+		// Repeater::schemaFor: the row nodes last.
+		nodes, err := fld.rowNodesSchema(r)
+		if err != nil {
+			return nil, err
+		}
+		o.set("nodes", nodes)
 	}
 	if fld.typ == "map" {
 		// Map::toSchema: the map keys after readOnly, those Zoom and Center set kept in place.

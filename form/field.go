@@ -68,6 +68,7 @@ type Field struct {
 	mapNoSearch            bool         // map: WithoutSearch
 	directory              string       // upload
 	extra                  *Form        // upload: the form of each file's extra (Extra), nil without one
+	rows                   *Form        // repeater: the row form (rowForm)
 	images                 editorImages // markdown, richText
 	captchaConfig          string       // captcha: CaptchaConfig, "default" by default
 	hash                   func(string) (string, error)
@@ -259,8 +260,13 @@ func (fld *Field) MaxLength(n int) *Field {
 }
 
 // Min refuses a smaller number (number, decimal, currency, rate, slider). A slider's bounds,
-// once both are declared, must have min below max.
+// once both are declared, must have min below max. On a repeater it is the fewest rows (a whole
+// number, 0 or more).
 func (fld *Field) Min(n float64) *Field {
+	if fld.typ == "repeater" {
+		fld.rowCount("min", n, "Minimum must be nonnegative.")
+		return fld
+	}
 	fld.only("Min", "number", "decimal", "currency", "rate", "slider")
 	fld.min = &n
 	fld.schema.set("min", jsonNumber(n))
@@ -274,8 +280,13 @@ func (fld *Field) Min(n float64) *Field {
 }
 
 // Max refuses a larger number (number, decimal, currency, rate, slider). A slider's bounds, once
-// both are declared, must have min below max.
+// both are declared, must have min below max. On a repeater it is the most rows (a whole number,
+// 0 or more; no upper cap).
 func (fld *Field) Max(n float64) *Field {
+	if fld.typ == "repeater" {
+		fld.rowCount("max", n, "Maximum must be nonnegative.")
+		return fld
+	}
 	fld.only("Max", "number", "decimal", "currency", "rate", "slider")
 	fld.max = &n
 	fld.schema.set("max", jsonNumber(n))

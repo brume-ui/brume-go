@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/phpval"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -45,7 +46,8 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	values, err := r.values(rec, env)
+	snap := r.newSnapshot(rec, env)
+	values, err := snap.values()
 	if err != nil {
 		return nil, err
 	}
@@ -54,9 +56,9 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 		if slices.ContainsFunc(r.fields, func(fld *Field) bool { return fld.typ == "upload" }) {
 			panic("brume: Configure Env.FormID with a stable identity before using uploads.")
 		}
-		if slices.ContainsFunc(r.fields, func(fld *Field) bool { return fld.isEditor() && fld.images.on }) {
-			// Form::toSchema: an editor with images on needs the id its image directory and
-			// upload endpoint use.
+		if slices.ContainsFunc(r.declarations(), func(d declared) bool { return d.fld.isEditor() && d.fld.images.on }) {
+			// Form::toSchema: an editor with images on, at any depth, needs the id its image
+			// directory and upload endpoint use.
 			panic("brume: Configure Env.FormID with a stable identity before using uploads or editor images (or call WithoutImages() on the editor).")
 		}
 		formID = env.SubmitURL
@@ -79,6 +81,9 @@ func (f *Form) Envelope(env Env, mode string) (map[string]any, error) {
 	form := map[string]any{"layout": r.layout, "nodes": nodes}
 	if r.tabs {
 		form["sections"] = "tabs"
+	}
+	if len(snap.rowFields) > 0 {
+		form["rowFields"] = snap.rowFields
 	}
 	page := map[string]any{
 		"type":         "form",
@@ -124,21 +129,22 @@ func recordKey(env Env, rec source.Record) any {
 	return rec[field]
 }
 
-// values is FormPage.values: every field's value at its path (FormSnapshot::values). An upload
-// field of a record is its stored files as {path, url} (uploadValue).
+// values is FormPage.values (snapshot.values).
 func (f *Form) values(rec source.Record, env Env) (map[string]any, error) {
-	out := map[string]any{}
-	for _, fld := range f.root().fields {
-		v, err := fld.valueFor(rec)
-		if err == nil && fld.typ == "upload" && rec != nil {
-			v, err = fld.uploadValue(rec, env)
+	return f.newSnapshot(rec, env).values()
+}
+
+// newSnapshot reads the form's values for rec (nil on create).
+func (f *Form) newSnapshot(rec source.Record, env Env) *snapshot {
+	s := &snapshot{page: f.root(), rec: rec, locale: env.Locale, env: env, contexts: map[string]bool{}}
+	if rec != nil {
+		key := env.RecordKey
+		if key == "" {
+			key = phpval.String(recordKey(env, rec))
 		}
-		if err != nil {
-			return nil, fmt.Errorf("%w (field %s)", err, fld.path())
-		}
-		dataSet(out, fld.path(), v)
+		s.recordKey = &key
 	}
-	return out, nil
+	return s
 }
 
 // dataSet writes v at a dotted path, making the maps on the way.

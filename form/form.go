@@ -25,6 +25,7 @@ type Form struct {
 	nodes   []node
 
 	// Root only.
+	parent       *Form // a repeater row form: the form the repeater is declared on; nil on a page form
 	name         string
 	record       source.Record
 	fields       []*Field
@@ -106,6 +107,18 @@ func (f *Form) root() *Form {
 		return f.top
 	}
 	return f
+}
+
+// isRow reports whether this scope belongs to a repeater row form (Laravel's nested form).
+func (f *Form) isRow() bool { return f.root().parent != nil }
+
+// pageForm is the page form this scope belongs to, through any repeater rows.
+func (f *Form) pageForm() *Form {
+	r := f.root()
+	for r.parent != nil {
+		r = r.parent.root()
+	}
+	return r
 }
 
 // ForRecord makes the form edit rec (nil: create). Set it before the declarations that depend on
@@ -365,23 +378,55 @@ func (f *Form) afterSchema(env Env) map[string]any {
 	return map[string]any{"options": options, "default": def}
 }
 
-// check runs the declaration checks (DeclarationRegistry) and panics on a mistake.
+// check runs the declaration checks (DeclarationRegistry) and panics on a mistake. Repeater rows
+// are checked too, their fields at their templates.
 func (f *Form) check(resource bool) {
 	r := f.root()
-	checkDependencies(r.fields)
+	decls := r.declarations()
+	checkDependencies(decls)
 	checkRemoteDependencies(r.fields)
-	for _, fld := range r.fields {
+	for _, d := range decls {
+		fld := d.fld
 		lo, hasMin := fld.schema.get("min")
 		hi, hasMax := fld.schema.get("max")
 		if fld.typ == "list" && hasMin && hasMax && lo.(int) > hi.(int) {
 			panic("brume: List minimum exceeds maximum.")
 		}
+		if fld.rows != nil {
+			fld.checkRepeater()
+		}
 	}
 	if resource {
-		for _, fld := range r.fields {
-			if fld.typ == "password" && fld.hash == nil {
-				panic(fmt.Sprintf("brume: password field %q needs Hash(...) to store its value", fld.path()))
+		for _, d := range decls {
+			if d.fld.typ == "password" && d.fld.hash == nil {
+				panic(fmt.Sprintf("brume: password field %q needs Hash(...) to store its value", d.template))
 			}
 		}
 	}
+}
+
+// declared is a field of the page with its template (items.*.sku for a row field) and the
+// template prefix of its row ("" at the page's root, "items.*." in a row of items).
+type declared struct {
+	fld      *Field
+	template string
+	prefix   string
+}
+
+// declarations are the form's fields in declaration order, each repeater followed by its row
+// fields (DeclarationRegistry walks rows with the template path.*).
+func (f *Form) declarations() []declared {
+	var out []declared
+	var walk func(form *Form, prefix string)
+	walk = func(form *Form, prefix string) {
+		for _, fld := range form.root().fields {
+			t := prefix + fld.path()
+			out = append(out, declared{fld, t, prefix})
+			if fld.rows != nil {
+				walk(fld.rows, t+".*.")
+			}
+		}
+	}
+	walk(f, "")
+	return out
 }

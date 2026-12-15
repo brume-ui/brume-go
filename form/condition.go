@@ -26,6 +26,16 @@ func Root(path string) Path {
 	return Path{scope: "root", path: path}
 }
 
+// Row is the path of a field of the same repeater row, relative to the row, such as Row("kind").
+// It is valid only in a condition of a field declared inside a repeater row; anywhere else the
+// form panics when it is rendered or validated.
+func Row(path string) Path {
+	if !conditionPathOK(path) {
+		panic("brume: Invalid condition path.")
+	}
+	return Path{scope: "row", path: path}
+}
+
 // MarshalJSON writes the protocol's ConditionPath: {"scope","path"}.
 func (p Path) MarshalJSON() ([]byte, error) {
 	return json.Marshal(struct {
@@ -286,14 +296,16 @@ func combined(cascades []cascade, own *Condition) *Condition {
 // checkDependencies is DeclarationRegistry's check: the when() operands are options of their
 // source, every path a showWhen, an enableWhen or an ExcludeSelectedIn reads names a declared
 // field, a keyValue or list field is only tested by Empty, and no field's activity depends on
-// itself. It panics otherwise.
-func checkDependencies(fields []*Field) {
+// itself. It panics otherwise. decls are every field of the page, row fields at their templates
+// (items.*.sku); a row-scope path resolves against its row's template.
+func checkDependencies(decls []declared) {
 	byPath := map[string]*Field{}
-	for _, f := range fields {
-		byPath[f.path()] = f
+	for _, d := range decls {
+		byPath[d.template] = d.fld
 	}
 	edges := map[string][]string{}
-	for _, f := range fields {
+	for _, d := range decls {
+		f := d.fld
 		// Options may be declared after when(), so the operands are checked again here.
 		f.checkCascadeOperands(f.cascadeChecked)
 		for _, c := range []*Condition{f.effectiveShowWhen(), f.enableWhen} {
@@ -301,8 +313,8 @@ func checkDependencies(fields []*Field) {
 				continue
 			}
 			for _, leaf := range c.leaves() {
-				dep := leaf.field.path
-				target := byPath[dep]
+				dep := d.resolve(leaf.field)
+				target := lookupTemplate(byPath, dep)
 				if target == nil {
 					panic("brume: Unknown declaration dependency: " + dep)
 				}
@@ -310,12 +322,12 @@ func checkDependencies(fields []*Field) {
 				if leaf.op != "empty" && (target.isStructural() || target.typ == "map") {
 					panic("brume: Only an empty condition can test a " + target.typ + " field: " + dep)
 				}
-				edges[f.path()] = append(edges[f.path()], dep)
+				edges[d.template] = append(edges[d.template], dep)
 			}
 		}
 		// Not an activity dependency: no edge.
 		for _, p := range f.exclusions() {
-			if byPath[p.path] == nil {
+			if lookupTemplate(byPath, d.resolve(p)) == nil {
 				panic("brume: Unknown declaration dependency: " + p.path)
 			}
 		}
@@ -336,9 +348,47 @@ func checkDependencies(fields []*Field) {
 		delete(visiting, p)
 		visited[p] = true
 	}
-	for _, f := range fields {
-		visit(f.path())
+	for _, d := range decls {
+		visit(d.template)
 	}
+}
+
+// resolve is the template a condition path of this field reads: a root path as written, a row
+// path under the field's row (ConditionPath::resolve). A row path outside a row panics.
+func (d declared) resolve(p Path) string {
+	if p.scope != "row" {
+		return p.path
+	}
+	if d.prefix == "" {
+		panic("brume: Row condition requires explicit row context.")
+	}
+	return d.prefix + p.path
+}
+
+// lookupTemplate is the field declared at path, where a "*" segment of a template stands for a
+// row index (DeclarationRegistry: [0-9]+ or *). Exact matches win.
+func lookupTemplate(byPath map[string]*Field, path string) *Field {
+	if f := byPath[path]; f != nil {
+		return f
+	}
+	segs := strings.Split(path, ".")
+	for template, f := range byPath {
+		t := strings.Split(template, ".")
+		if len(t) != len(segs) || !strings.Contains(template, "*") {
+			continue
+		}
+		match := true
+		for i := range t {
+			if t[i] != segs[i] && !(t[i] == "*" && (segs[i] == "*" || isDigits(segs[i]))) {
+				match = false
+				break
+			}
+		}
+		if match {
+			return f
+		}
+	}
+	return nil
 }
 
 // When declares fields that exist only while this field equals value: WhenOp("=", value, fields).
@@ -372,7 +422,11 @@ func (fld *Field) WhenOp(op string, value any, fields func(f *Form)) *Field {
 	if !slices.Contains([]string{"=", "!=", "in", "notIn"}, op) {
 		panic(`brume: when() operator "` + op + `" is not supported; use "=", "!=", "in" or "notIn", or declare the field with showWhen(Conditions::...) for anything else.`)
 	}
+	// In a repeater row the branch is judged against the row (ConditionPath::row).
 	path := Root(fld.path())
+	if fld.form != nil && fld.form.isRow() {
+		path = Row(fld.path())
+	}
 	var cond Condition
 	var operands []any
 	switch op {

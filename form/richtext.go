@@ -213,7 +213,7 @@ type richText struct {
 // env.Sanitize (errNoSanitizer otherwise); one without needs nothing.
 func (f *Form) useRichText(env Env) error {
 	r := f.root()
-	if !slices.ContainsFunc(r.fields, func(fld *Field) bool { return fld.typ == "richText" }) {
+	if !slices.ContainsFunc(r.declarations(), func(d declared) bool { return d.fld.typ == "richText" }) {
 		return nil
 	}
 	if env.Sanitize == nil {
@@ -284,7 +284,7 @@ func (fld *Field) richValue(v any) (any, error) {
 	if !ok || s == "" {
 		return nil, nil
 	}
-	rt := fld.form.rich
+	rt := fld.form.pageForm().rich
 	if rt == nil {
 		return nil, errNoSanitizer
 	}

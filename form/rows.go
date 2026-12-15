@@ -1,0 +1,260 @@
+package form
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/brume-ui/brume-go/source"
+)
+
+// rowRef is one link of a row chain (RowContext): the template of the repeater the row sits in
+// and the row's key. A chain lists them outermost first.
+type rowRef struct {
+	Path string `json:"path"`
+	Key  string `json:"key"`
+}
+
+// errStoredJSON, errStoredRows and errStoredIdentity are the stored repeater values Go cannot read, a 500: the
+// stored text itself is never put in the error.
+var (
+	errStoredJSON     = errors.New("brume: stored repeater value is not valid JSON")
+	errStoredRows     = errors.New("brume: stored repeater rows must be objects")
+	errStoredIdentity = errors.New("brume: invalid stored JSON row identity")
+)
+
+// hydrateRows is the stored rows of a JSON repeater, each with its identity (JsonRows::hydrate):
+// stored may be nil (no rows), a JSON string or []byte (decoded keeping key order, ruling
+// G5a-R4), a list of objects, or an object of rows. Each row is a map whose _brume is
+// {"key": K}: the stored key, or for a legacy row without _brume "legacy:" and the hex SHA-256
+// of the JSON of [form name, record key or null, template, ancestors, index] (ruling G5a-R2),
+// form being the page form (or one of its row forms) and template the repeater's template path.
+// A row that is not an object, a malformed or duplicate identity, or undecodable storage is an
+// error.
+func hydrateRows(stored any, form *Form, recordKey *string, template string, ancestors []rowRef) ([]map[string]any, error) {
+	type indexed struct {
+		index any
+		row   any
+	}
+	switch b := stored.(type) {
+	case []byte:
+		stored = string(b)
+	}
+	if s, ok := stored.(string); ok && s == "" {
+		stored = nil // an empty column, as json_decode reads it
+	} else if ok {
+		decoded, err := decodeOrdered(s)
+		if err != nil {
+			return nil, errStoredJSON
+		}
+		stored = decoded
+	}
+	var items []indexed
+	switch x := stored.(type) {
+	case nil:
+	case []any:
+		for i, r := range x {
+			items = append(items, indexed{i, r})
+		}
+	case []map[string]any:
+		for i, r := range x {
+			items = append(items, indexed{i, r})
+		}
+	case *obj:
+		for _, k := range x.keys {
+			items = append(items, indexed{phpKey(k), x.vals[k]})
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			items = append(items, indexed{phpKey(k), x[k]})
+		}
+	default:
+		return nil, errStoredRows
+	}
+	if ancestors == nil {
+		ancestors = []rowRef{}
+	}
+	name := form.pageForm().name
+	rows := make([]map[string]any, 0, len(items))
+	seen := map[string]bool{}
+	for _, it := range items {
+		var row map[string]any
+		switch r := it.row.(type) {
+		case *obj:
+			row = plain(r).(map[string]any)
+		case map[string]any:
+			row = make(map[string]any, len(r))
+			for k, v := range r {
+				row[k] = plain(v)
+			}
+		default:
+			return nil, errStoredRows
+		}
+		var key string
+		switch id := row["_brume"].(type) {
+		case nil:
+			var rk any
+			if recordKey != nil {
+				rk = *recordKey
+			}
+			b, err := json.Marshal([]any{name, rk, template, ancestors, it.index})
+			if err != nil {
+				return nil, err
+			}
+			sum := sha256.Sum256(b)
+			key = "legacy:" + hex.EncodeToString(sum[:])
+		case map[string]any:
+			k, ok := id["key"].(string)
+			if !ok || k == "" || len(id) != 1 {
+				return nil, errStoredIdentity
+			}
+			key = k
+		default:
+			return nil, errStoredIdentity
+		}
+		if seen[key] {
+			return nil, errStoredIdentity
+		}
+		seen[key] = true
+		row["_brume"] = map[string]any{"key": key}
+		rows = append(rows, row)
+	}
+	return rows, nil
+}
+
+// phpKey is an object key as PHP holds it in an array: a decimal integer key is an int.
+func phpKey(k string) any {
+	if n, err := strconv.Atoi(k); err == nil && strconv.Itoa(n) == k {
+		return n
+	}
+	return k
+}
+
+// templateOf is the template of a concrete path: each row index becomes "*"
+// (items.2.lines.0.qty → items.*.lines.*.qty).
+func templateOf(concrete string) string {
+	segs := strings.Split(concrete, ".")
+	for i, s := range segs {
+		if isDigits(s) {
+			segs[i] = "*"
+		}
+	}
+	return strings.Join(segs, ".")
+}
+
+// snapshot reads a form's values and, for every repeater row met, its rowFields entry
+// (FormSnapshot). Row fields' readOnly and rules are judged against the page record.
+type snapshot struct {
+	page      *Form
+	rec       source.Record // the page record, nil on create
+	recordKey *string       // its key, nil on create (the legacy row hash)
+	locale    string
+	env       Env
+	rowFields []any
+	contexts  map[string]bool
+}
+
+// values is the form's values: every field at its path (FormSnapshot::values). An upload field
+// of a record is its stored files as {path, url} (uploadValue); a repeater is its rows.
+func (s *snapshot) values() (map[string]any, error) {
+	out := map[string]any{}
+	for _, fld := range s.page.root().fields {
+		var v any
+		var err error
+		switch {
+		case fld.rows != nil:
+			var stored any
+			if s.rec != nil {
+				if fld.value != nil {
+					stored = fld.value(s.rec)
+				} else {
+					stored = dataGet(s.rec, fld.columnName())
+				}
+			}
+			v, err = s.rows(fld, stored, fld.path(), nil)
+		default:
+			v, err = fld.valueFor(s.rec)
+			if err == nil && fld.typ == "upload" && s.rec != nil {
+				v, err = fld.uploadValue(s.rec, s.env)
+			}
+		}
+		if err != nil {
+			return nil, wrapFieldErr(err, fld.path())
+		}
+		dataSet(out, fld.path(), v)
+	}
+	return out, nil
+}
+
+// rows is a repeater's value: each stored row as {_brume, every row field at its relative path}.
+// template is the repeater's template path and ctx the chain of the row holding it.
+func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) ([]any, error) {
+	rows, err := hydrateRows(stored, s.page, s.recordKey, template, ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := []any{}
+	for _, row := range rows {
+		key := row["_brume"].(map[string]any)["key"].(string)
+		chain := append(slices.Clone(ctx), rowRef{template, key})
+		value := newObj().set("_brume", newObj().set("key", key))
+		caps := newObj()
+		for _, child := range fld.rowForm().fields {
+			rules := []any{}
+			if child.isEditable(s.rec) {
+				rules = append(rules, child.clientRules(s.locale)...)
+			}
+			caps.set(child.path(), newObj().set("readOnly", child.isReadOnly(s.rec)).set("rules", rules))
+			var v any
+			if child.rows != nil {
+				v, err = s.rows(child, dataGet(row, child.columnName()), template+".*."+child.path(), chain)
+			} else {
+				v, err = child.valueFromJSON(row)
+			}
+			if err != nil {
+				return nil, wrapFieldErr(err, child.path())
+			}
+			objSet(value, child.path(), v)
+		}
+		b, err := json.Marshal(chain)
+		if err != nil {
+			return nil, err
+		}
+		if s.contexts[string(b)] {
+			return nil, errors.New("brume: duplicate resolved row context")
+		}
+		s.contexts[string(b)] = true
+		s.rowFields = append(s.rowFields, newObj().set("row", chain).set("fields", caps))
+		out = append(out, value)
+	}
+	return out, nil
+}
+
+// wrapFieldErr names the field a value error came from.
+func wrapFieldErr(err error, path string) error {
+	return fmt.Errorf("%w (field %s)", err, path)
+}
+
+// objSet writes v at a dotted path of o, making ordered objects on the way.
+func objSet(o *obj, path string, v any) {
+	segs := strings.Split(path, ".")
+	for _, s := range segs[:len(segs)-1] {
+		next, ok := o.vals[s].(*obj)
+		if !ok {
+			next = newObj()
+			o.set(s, next)
+		}
+		o = next
+	}
+	o.set(segs[len(segs)-1], v)
+}
