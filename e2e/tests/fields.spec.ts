@@ -2,10 +2,10 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { login, useScheme } from "./support";
 
 // The G4a fields against the demo: brume-laravel's e2e fields-3, fields-4 and fields-5 tests that
-// brume-go has the fields for (no captcha, table, tree, JSON meta block or axe audit). 商品
+// brume-go has the fields for (no captcha or axe audit). 商品
 // label colour: DEMO-008 / DEMO-009 are written here (every test sets the value it checks) and
 // DEMO-002 keeps its seeded #1e88e5 for the screenshots. 欄位示範 (cmd/brume-demo/showcase.go)
-// is only used by this file: items 1-3 keep their seed (screenshots read item 1), items 20 and
+// is only used by this file: items 1-3 keep their seed (screenshots read item 1), items 20, 22 and
 // 30-38 are written here. The messages are brume-go's (brume-laravel's catalog); Laravel's e2e
 // texts come from the workbench's own validation file. Linux baselines come from the CI snapshot
 // dispatch only; run locally with --grep-invert @visual.
@@ -163,13 +163,24 @@ test.describe("colour, telephone and html block (fields-3)", () => {
     const before = await formValues(page, 20);
     const response = await page.request.put(itemPath(20), {
       headers: await csrfHeaders(page),
-      data: { values: { contact_tel: "abc", accent: "red" } },
+      data: { values: { contact_tel: "abc", meta: { color: "teal", accent: "red" } } },
     });
     expect(response.status()).toBe(422);
     const { errors } = await response.json();
-    expect(Object.keys(errors)).toEqual(expect.arrayContaining(["contact_tel", "accent"]));
+    expect(Object.keys(errors)).toEqual(expect.arrayContaining(["contact_tel", "meta.accent"]));
     // Nothing was written.
     expect(await formValues(page, 20)).toEqual(before);
+  });
+
+  test("an alpha colour inside the JSON meta block is saved", async ({ page }) => {
+    await openItem(page, 22);
+    const accent = box(page, "強調色");
+    await accent.fill("#ABCD");
+    await page.keyboard.press("Tab");
+    await expect(accent).toHaveValue("#aabbccdd");
+    expect((await save(page, itemPath(22))).ok()).toBe(true);
+    await openItem(page, 22);
+    await expect(accent).toHaveValue("#aabbccdd");
   });
 
   for (const scheme of ["light", "dark"] as const) {
@@ -419,18 +430,26 @@ test.describe("small fields (fields-4)", () => {
 });
 
 test.describe("structural fields (fields-5)", () => {
+  const SECTION = "結構型欄位";
+  const section = (page: Page) => page.getByRole("region", { name: SECTION, exact: true });
   const EMPTY = {
     specs: [],
     selling_points: [],
+    size_chart: [],
     shipping_method: null,
     delivery_slot: null,
     store_chain: null,
     pickup_note: null,
+    related_categories: [],
     badges: [],
     brand: null,
     internal_code: null,
     warranty_months: null,
   };
+  const row = (key: string, values: Record<string, unknown>) => ({ _brume: { key }, ...values });
+  const tree = (page: Page) => page.getByRole("tree", { name: "相關分類", exact: true });
+  const node = (page: Page, label: string) => tree(page).getByRole("treeitem", { name: label, exact: true });
+  const noPageScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
 
   /** The suggestion options of the 品牌 combobox itself (not the always-visible 商品標章 listbox). */
   async function brandOptions(page: Page) {
@@ -440,6 +459,122 @@ test.describe("structural fields (fields-5)", () => {
     expect(id).toBeTruthy();
     return page.locator(`[id="${id}"]`).getByRole("option");
   }
+
+  test("every structural field is saved on an item and reloaded", async ({ page }) => {
+    await putOk(page, 34, EMPTY);
+    await openItem(page, 34);
+
+    // keyValue: keys are trimmed, an empty value is kept, a blank trailing row is dropped.
+    const specs = page.getByRole("group", { name: "商品規格", exact: true });
+    await specs.getByRole("button", { name: "新增 商品規格", exact: true }).click();
+    await box(page, "項目 1").fill("  顏色  ");
+    await box(page, "內容 1").fill("米白");
+    await specs.getByRole("button", { name: "新增 商品規格", exact: true }).click();
+    await box(page, "項目 2").fill("備註");
+    await specs.getByRole("button", { name: "新增 商品規格", exact: true }).click();
+    await expect(box(page, "項目 3")).toBeVisible();
+
+    // list: a whitespace-only item is dropped, order is kept.
+    const points = page.getByRole("button", { name: "新增 賣點", exact: true });
+    await points.click();
+    await box(page, "賣點 1").fill("手作");
+    await points.click();
+    await box(page, "賣點 2").fill("   ");
+    await points.click();
+    await box(page, "賣點 3").fill("耐用");
+
+    // table: one row; choosing 寬鬆 reveals the cell that only that branch has.
+    await page.getByRole("button", { name: "新增 尺寸表", exact: true }).click();
+    await box(page, "尺寸").fill("L");
+    await box(page, "胸圍").fill("104");
+    await box(page, "衣長").fill("70");
+    await box(page, "肩寬").fill("44");
+    await expect(box(page, "寬鬆說明")).toHaveCount(0);
+    await pickOption(page, "版型", "寬鬆");
+    await box(page, "寬鬆說明").fill("袖口略寬");
+
+    // when(): 超商取貨 shows only its own branch.
+    await expect(combo(page, "配送時段")).toHaveCount(0);
+    await pickOption(page, "運送方式", "超商取貨");
+    await pickOption(page, "取貨超商", "全家");
+    await expect(combo(page, "配送時段")).toHaveCount(0);
+    await expect(box(page, "自取備註")).toHaveCount(0);
+
+    // tree (leaves): checking both children of 餐具 stores the two leaves.
+    await page.getByRole("button", { name: "全部展開" }).click();
+    await node(page, "杯盤").click();
+    await node(page, "桌巾與餐墊").click();
+    await expect(node(page, "居家布品")).toHaveAttribute("aria-checked", "mixed");
+
+    // listbox: pick 新品, move it across.
+    await page
+      .getByRole("listbox", { name: "商品標章 可選", exact: true })
+      .getByRole("option", { name: "新品", exact: true })
+      .click();
+    await page.getByRole("button", { name: "加入選取項目", exact: true }).click();
+    await expect(
+      page.getByRole("listbox", { name: "商品標章 已選", exact: true }).getByRole("option", { name: "新品", exact: true }),
+    ).toBeVisible();
+
+    // autocomplete: free text that matches no suggestion.
+    await combo(page, "品牌").fill("不在清單的品牌");
+
+    // fieldset: starts closed, holds its values once opened.
+    await expect(page.getByRole("button", { name: "進階設定", exact: true })).toHaveAttribute("aria-expanded", "false");
+    await page.getByRole("button", { name: "進階設定", exact: true }).click();
+    await box(page, "內部代碼").fill("A-1");
+    await box(page, "保固月數").fill("24");
+
+    expect((await save(page, itemPath(34))).ok()).toBe(true);
+
+    const stored = await formValues(page, 34);
+    expect(stored.specs).toEqual([
+      { key: "顏色", value: "米白" },
+      { key: "備註", value: "" },
+    ]);
+    expect(stored.selling_points).toEqual(["手作", "耐用"]);
+    expect(
+      (stored.size_chart as Record<string, unknown>[]).map((r) =>
+        Object.fromEntries(Object.entries(r).filter(([k]) => k !== "_brume")),
+      ),
+    ).toEqual([{ size: "L", chest: 104, length: 70, shoulder: 44, fit: "loose", ease: "袖口略寬" }]);
+    expect(stored).toMatchObject({
+      shipping_method: "store",
+      store_chain: "family",
+      delivery_slot: null,
+      pickup_note: null,
+      related_categories: ["3", "7"],
+      badges: ["new"],
+      brand: "不在清單的品牌",
+      internal_code: "A-1",
+      warranty_months: 24,
+    });
+
+    await openItem(page, 34);
+    await expect(box(page, "項目 1")).toHaveValue("顏色");
+    await expect(box(page, "內容 1")).toHaveValue("米白");
+    await expect(box(page, "項目 2")).toHaveValue("備註");
+    await expect(box(page, "內容 2")).toHaveValue("");
+    await expect(box(page, "項目 3")).toHaveCount(0);
+    await expect(box(page, "賣點 1")).toHaveValue("手作");
+    await expect(box(page, "賣點 2")).toHaveValue("耐用");
+    await expect(box(page, "賣點 3")).toHaveCount(0);
+    await expect(box(page, "尺寸")).toHaveValue("L");
+    await expect(box(page, "寬鬆說明")).toHaveValue("袖口略寬");
+    await expect(combo(page, "運送方式")).toContainText("超商取貨");
+    await expect(combo(page, "取貨超商")).toContainText("全家");
+    await page.getByRole("button", { name: "全部展開" }).click();
+    await expect(node(page, "杯盤")).toHaveAttribute("aria-checked", "true");
+    await expect(node(page, "桌巾與餐墊")).toHaveAttribute("aria-checked", "true");
+    await expect(node(page, "刀叉匙")).toHaveAttribute("aria-checked", "false");
+    await expect(
+      page.getByRole("listbox", { name: "商品標章 已選", exact: true }).getByRole("option", { name: "新品", exact: true }),
+    ).toBeVisible();
+    await expect(combo(page, "品牌")).toHaveValue("不在清單的品牌");
+    await page.getByRole("button", { name: "進階設定", exact: true }).click();
+    await expect(box(page, "內部代碼")).toHaveValue("A-1");
+    await expect(box(page, "保固月數")).toHaveValue("24");
+  });
 
   // The stored column is a JSON object string with the keys in submitted order (form unit tests);
   // here the wire value round trips with the same keys in the same order.
@@ -522,6 +657,65 @@ test.describe("structural fields (fields-5)", () => {
         delivery_slot: null,
       });
     });
+
+    test("table rows: two rows on different branches, forged hidden cell ignored, stored one kept", async ({
+      page,
+    }) => {
+      await putOk(page, 38, {
+        ...EMPTY,
+        size_chart: [row("a", { size: "S", fit: "loose", ease: "下擺寬" }), row("b", { size: "M", fit: "loose", ease: "舊說明" })],
+      });
+      // Row b switches to 標準 and a forged 寬鬆說明 comes with it.
+      await putOk(page, 38, {
+        size_chart: [row("a", { size: "S", fit: "loose", ease: "下擺寬" }), row("b", { size: "M", fit: "regular", ease: "forged" })],
+      });
+      const rows = (await formValues(page, 38)).size_chart as Record<string, unknown>[];
+      expect(rows.map((r) => [r.size, r.fit, r.ease])).toEqual([
+        ["S", "loose", "下擺寬"],
+        ["M", "regular", "舊說明"],
+      ]);
+
+      await openItem(page, 38);
+      await expect(box(page, "寬鬆說明")).toHaveCount(1);
+      await expect(box(page, "寬鬆說明")).toHaveValue("下擺寬");
+
+      // 寬鬆說明 is required only where it is visible: a regular row with it empty saves, a loose one does not.
+      await putOk(page, 38, {
+        size_chart: [row("a", { size: "S", fit: "loose", ease: "下擺寬" }), row("b", { size: "M", fit: "regular", ease: null })],
+      });
+      const refused = await putValues(page, 38, {
+        size_chart: [row("a", { size: "S", fit: "loose", ease: "" }), row("b", { size: "M", fit: "regular", ease: null })],
+      });
+      expect(refused.status()).toBe(422);
+      expect(Object.keys((await refused.json()).errors)).toEqual(["size_chart.0.ease"]);
+      const refusedSecond = await putValues(page, 38, {
+        size_chart: [row("a", { size: "S", fit: "regular", ease: null }), row("b", { size: "M", fit: "loose", ease: null })],
+      });
+      expect(refusedSecond.status()).toBe(422);
+      expect(Object.keys((await refusedSecond.json()).errors)).toEqual(["size_chart.1.ease"]);
+    });
+  });
+
+  test("tree canonical value: a parent id expands to its leaves and an unknown id is refused", async ({ page }) => {
+    await putOk(page, 37, { ...EMPTY, related_categories: ["2"] });
+    expect((await formValues(page, 37)).related_categories).toEqual(["3", "4"]);
+    await putOk(page, 37, { related_categories: ["10", "3", "1", "6"] });
+    // Depth-first order, parents expanded to leaves.
+    expect((await formValues(page, 37)).related_categories).toEqual(["3", "4", "5", "7", "8", "10"]);
+    const unknown = await putValues(page, 37, { related_categories: ["3", "99"] });
+    expect(unknown.status()).toBe(422);
+    expect(Object.keys((await unknown.json()).errors)).toEqual(["related_categories"]);
+    expect((await formValues(page, 37)).related_categories).toEqual(["3", "4", "5", "7", "8", "10"]);
+
+    await putOk(page, 37, { related_categories: ["3"] });
+    await openItem(page, 37);
+    await page.getByRole("button", { name: "全部展開" }).click();
+    // Mixed parents are announced as "mixed"; a full parent as checked.
+    await expect(node(page, "餐具")).toHaveAttribute("aria-checked", "mixed");
+    await expect(node(page, "廚房用品")).toHaveAttribute("aria-checked", "mixed");
+    await expect(node(page, "居家布品")).toHaveAttribute("aria-checked", "false");
+    await node(page, "刀叉匙").click();
+    await expect(node(page, "餐具")).toHaveAttribute("aria-checked", "true");
   });
 
   test.describe("list limits", () => {
@@ -592,6 +786,75 @@ test.describe("structural fields (fields-5)", () => {
     expect(Object.keys((await refused.json()).errors)).toEqual(["warranty_months"]);
   });
 
+  test.describe("table layout at 390 px", () => {
+    test("six columns become stacked cards without page scroll; errors stay next to the cell; focus follows add and remove", async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 390, height: 900 });
+      await putOk(page, 34, {
+        ...EMPTY,
+        size_chart: [
+          row("a", { size: "S", chest: 90, length: 60, shoulder: 38, fit: "regular" }),
+          row("b", { size: "M", chest: 96, length: 64, shoulder: 40, fit: "loose", ease: "寬" }),
+        ],
+      });
+      await openItem(page, 34);
+      expect(await noPageScroll(page)).toBe(true);
+      // A card per row: every cell is fully inside the viewport, one under the other.
+      const sizes = page.locator('input[id$="size_chart.0.size"], input[id$="size_chart.1.size"]');
+      await expect(sizes).toHaveCount(2);
+      const first = await box(page, "尺寸").first().boundingBox();
+      const chest = await box(page, "胸圍").first().boundingBox();
+      expect(first && chest && chest.y > first.y).toBe(true);
+      for (const control of await page.locator('[id*="size_chart.0."]').all()) {
+        const b = await control.boundingBox();
+        expect(b).not.toBeNull();
+        expect((b?.x ?? 0) + (b?.width ?? 0)).toBeLessThanOrEqual(390);
+      }
+
+      // An empty required cell reports next to that cell, not in a far-away summary only.
+      await box(page, "尺寸").first().fill("");
+      await page.getByRole("button", { name: "儲存", exact: true }).click();
+      const cell = box(page, "尺寸").first();
+      await expect(cell).toHaveAttribute("aria-invalid", "true");
+      const described = await cell.getAttribute("aria-describedby");
+      expect(described).toBeTruthy();
+      await expect(page.locator(`[id="${described}"]`)).toBeVisible();
+      // The cell's own aria-describedby resolves to the error element, inside the same row card.
+      const errorEl = page.locator(`[id="${described}"]`);
+      await expect(errorEl).not.toHaveText("");
+      expect(
+        await errorEl.evaluate(
+          (el, id) => el.closest("[data-field-layout]") === document.getElementById(id)?.closest("[data-field-layout]"),
+          (await cell.getAttribute("id")) ?? "",
+        ),
+      ).toBe(true);
+      await cell.fill("S");
+
+      // Add: focus stays on the add button (a new row is appended below the cards); remove: it stays on a sensible control in the card list.
+      await page.getByRole("button", { name: "新增 尺寸表", exact: true }).click();
+      await expect(page.locator('input[id$="size_chart.2.size"]')).toHaveCount(1);
+      await expect(page.getByRole("button", { name: "新增 尺寸表", exact: true })).toBeFocused();
+      // Moving row 1 (尺寸 S) down keeps focus on that moved row (the client focuses the row element itself).
+      await page.getByRole("button", { name: "下移 尺寸表 1", exact: true }).click();
+      const focusedRowSize = () =>
+        page.evaluate(() => {
+          const el = document.activeElement;
+          return el?.tagName === "TR"
+            ? ((el.querySelector('input[id$=".size"]') as HTMLInputElement | null)?.value ?? "")
+            : `not a row: ${el?.tagName}`;
+        });
+      await expect.poll(focusedRowSize).toBe("S");
+      // Removing the new blank third row leaves focus on a row of the list, not on the page body.
+      await page.getByRole("button", { name: "移除 尺寸表 3", exact: true }).click();
+      await expect(page.locator('input[id$="size_chart.2.size"]')).toHaveCount(0);
+      await expect
+        .poll(() => page.evaluate(() => document.activeElement?.closest('[data-field-path="size_chart"]') !== null))
+        .toBe(true);
+      expect(await noPageScroll(page)).toBe(true);
+    });
+  });
+
   test.describe("autocomplete", () => {
     test("free text is saved as typed, blank is null, suggestions are offered", async ({ page }) => {
       await putOk(page, 37, { ...EMPTY, brand: "舊品牌" });
@@ -647,12 +910,23 @@ test.describe("structural fields (fields-5)", () => {
         values: { specs: Array.from({ length: 21 }, (_, i) => ({ key: `k${i}`, value: "v" })) },
         keys: ["specs"],
       },
+      { label: "tree as string", values: { related_categories: "x" }, keys: ["related_categories"] },
       { label: "badges unknown option", values: { badges: ["nope"] }, keys: ["badges.0"] },
       // An invalid source keeps its branches conservatively active, so their required fields report too.
       {
         label: "shipping unknown option",
         values: { shipping_method: "drone" },
         keys: ["delivery_slot", "shipping_method", "store_chain"],
+      },
+      {
+        label: "table cell too long",
+        values: { size_chart: [row("a", { size: "x".repeat(11), fit: "regular" })] },
+        keys: ["size_chart.0.size"],
+      },
+      {
+        label: "table row missing its required cell",
+        values: { size_chart: [row("a", { size: "", fit: "regular" })] },
+        keys: ["size_chart.0.size"],
       },
       { label: "brand over 100", values: { brand: "b".repeat(101) }, keys: ["brand"] },
     ];
@@ -663,4 +937,22 @@ test.describe("structural fields (fields-5)", () => {
     }
     expect(await formValues(page, 37)).toEqual(before);
   });
+
+  // Linux baselines are generated in CI.
+  for (const scheme of ["light", "dark"] as const) {
+    for (const width of scheme === "light" ? [1440] : [390]) {
+      test(`structural section ${scheme} ${width}: screenshot`, { tag: "@visual" }, async ({ page }) => {
+        await useScheme(page, scheme);
+        await page.setViewportSize({ width, height: 900 });
+        await openItem(page, 1);
+        await page.getByRole("button", { name: "全部展開" }).click();
+        await page.evaluate(() => document.fonts.ready);
+        expect(await noPageScroll(page)).toBe(true);
+        await section(page).scrollIntoViewIfNeeded();
+        await expect(section(page)).toHaveScreenshot(`fields-5-structural-${scheme}-${width}.png`, {
+          animations: "disabled",
+        });
+      });
+    }
+  }
 });

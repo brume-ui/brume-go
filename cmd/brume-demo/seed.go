@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -42,6 +43,7 @@ var catalogSchema = []string{
 		category_id  INTEGER REFERENCES product_categories (id),
 		label_color       TEXT,
 		erp_note          TEXT,
+		faqs              TEXT,
 		description       TEXT,
 		cover             TEXT,
 		gallery           TEXT,
@@ -58,8 +60,9 @@ var catalogSchema = []string{
 	)`,
 	// showcase_items is 欄位示範. Its value columns hold what the fields store: month and year as
 	// integers, the rate and range bounds as decimal strings, times as "HH:mm:ss", key-value pairs
-	// as a JSON object string, lists, list boxes and uploads as JSON array strings, and the map
-	// point as two REAL columns (null for no point).
+	// as a JSON object string, lists, list boxes, uploads, the table rows and the tree's ids as JSON
+	// array strings, the 附加資訊 block as a JSON object string (meta: the workbench model's default
+	// {"color":"teal"}), and the map point as two REAL columns (null for no point).
 	`CREATE TABLE IF NOT EXISTS showcase_items (
 		id              INTEGER PRIMARY KEY AUTOINCREMENT,
 		name            TEXT NOT NULL,
@@ -81,10 +84,12 @@ var catalogSchema = []string{
 		timezone        TEXT,
 		specs           TEXT,
 		selling_points  TEXT,
+		size_chart      TEXT,
 		shipping_method TEXT,
 		delivery_slot   TEXT,
 		store_chain     TEXT,
 		pickup_note     TEXT,
+		related_categories TEXT,
 		badges          TEXT,
 		brand           TEXT,
 		internal_code   TEXT,
@@ -92,7 +97,7 @@ var catalogSchema = []string{
 		contact_email   TEXT,
 		contact_mobile  TEXT,
 		contact_tel     TEXT,
-		accent          TEXT,
+		meta            TEXT NOT NULL DEFAULT '{"color":"teal"}',
 		description_md  TEXT,
 		store_lat       REAL,
 		store_lng       REAL,
@@ -217,17 +222,19 @@ const showcaseItems = 40
 var showcaseNames = []string{"霧面馬克杯", "亞麻餐墊", "木柄湯匙", "帆布托特包", "玻璃水瓶", "陶瓷小碟", "筆記本", "黃銅書籤", "棉麻抱枕", "桌燈", "香氛蠟燭", "竹製砧板"}
 
 // showcaseFixed are the values DatabaseSeeder::seedShowcaseItems writes on Grid 示範 items 1 to 3:
-// the telephones, the small fields, the structural fields and the Markdown and map values
-// (item 3 has no document and no point).
+// the telephones, the small fields, the structural fields (the table rows without row keys, as the
+// workbench writes them) and the Markdown and map values (item 3 has no document and no point).
 var showcaseFixed = []map[string]any{
 	{
 		"contact_tel": "02-2345-6789#123",
 		"server_ip":   "192.168.10.21", "discount_rate": "12.50", "volume": 35, "weight_min": "1.25", "weight_max": "3.50",
 		"icon": "package", "opens_at": "09:00:00", "closes_at": "18:30:00", "reminder_at": "08:45:00",
 		"birth_month": 3, "founded_year": 1998, "timezone": "Asia/Taipei",
-		"specs":           `{"材質":"陶瓷","容量":"350 毫升","產地":"台灣"}`,
-		"selling_points":  `["霧面釉不留指紋","可微波、可洗碗機","附贈木質杯墊"]`,
-		"shipping_method": "home", "delivery_slot": "afternoon",
+		"specs":              `{"材質":"陶瓷","容量":"350 毫升","產地":"台灣"}`,
+		"selling_points":     `["霧面釉不留指紋","可微波、可洗碗機","附贈木質杯墊"]`,
+		"size_chart":         `[{"size":"S","chest":92,"length":64,"shoulder":40,"fit":"regular"},{"size":"M","chest":98,"length":67,"shoulder":42,"fit":"loose","ease":"下擺略寬"}]`,
+		"related_categories": `["3","4"]`,
+		"shipping_method":    "home", "delivery_slot": "afternoon",
 		"badges": `["hot","gift"]`, "brand": "霧島生活", "internal_code": "K-0301", "warranty_months": 12,
 		"description_md": showcaseMarkdown, "store_lat": 25.0339, "store_lng": 121.5645,
 	},
@@ -236,9 +243,11 @@ var showcaseFixed = []map[string]any{
 		"server_ip":   "2001:db8::8a2e:370:7334", "discount_rate": "5.00", "volume": 70, "weight_min": "0.50", "weight_max": "0.50",
 		"icon": "lamp", "opens_at": "22:00:00", "closes_at": "06:00:00", "reminder_at": "21:30:00",
 		"birth_month": 11, "founded_year": 2005, "timezone": "Europe/Berlin",
-		"specs":           `{"材質":"亞麻","尺寸":"45 × 30 公分"}`,
-		"selling_points":  `["天然纖維","耐洗不縮水"]`,
-		"shipping_method": "store", "store_chain": "family",
+		"specs":              `{"材質":"亞麻","尺寸":"45 × 30 公分"}`,
+		"selling_points":     `["天然纖維","耐洗不縮水"]`,
+		"size_chart":         `[{"size":"F","chest":0,"length":45,"shoulder":0,"fit":"regular"}]`,
+		"related_categories": `["7"]`,
+		"shipping_method":    "store", "store_chain": "family",
 		"badges": `["eco"]`, "brand": "織田布行",
 		"description_md": "亞麻桌巾，**天然纖維**，可機洗。\n", "store_lat": 22.6273, "store_lng": 120.3014,
 	},
@@ -247,7 +256,7 @@ var showcaseFixed = []map[string]any{
 		"server_ip":   "10.0.0.5", "discount_rate": "0.00", "volume": 0, "weight_min": "10.00", "weight_max": "25.75",
 		"icon": "coffee", "opens_at": "07:30:00", "closes_at": "15:00:00", "reminder_at": "07:00:00",
 		"birth_month": 12, "founded_year": 2020, "timezone": "America/New_York",
-		"specs": `{}`, "selling_points": `[]`,
+		"specs": `{}`, "selling_points": `[]`, "size_chart": `[]`, "related_categories": `[]`,
 		"shipping_method": "pickup", "pickup_note": "週末下午到店",
 		"badges": `[]`,
 	},
@@ -257,12 +266,12 @@ var showcaseFixed = []map[string]any{
 var showcaseColumns = []string{
 	"contact_tel", "server_ip", "discount_rate", "volume", "weight_min", "weight_max", "icon", "opens_at",
 	"closes_at", "reminder_at", "birth_month", "founded_year", "timezone", "specs", "selling_points",
-	"shipping_method", "delivery_slot", "store_chain", "pickup_note", "badges", "brand", "internal_code",
+	"size_chart", "shipping_method", "delivery_slot", "store_chain", "pickup_note", "related_categories", "badges", "brand", "internal_code",
 	"warranty_months", "description_md", "store_lat", "store_lng",
 }
 
 // seedCatalog creates the demo tables and fills each empty one with the demo rows, so a kept
-// database (-db) is not seeded twice. A database kept from before G4a lacks columns of the 商品
+// database (-db) is not seeded twice. A database kept from before G5a lacks columns of the 商品
 // form and the 欄位示範 table: delete it and let the demo create it again.
 func seedCatalog(ctx context.Context, db *sql.DB) error {
 	for _, stmt := range catalogSchema {
@@ -326,13 +335,13 @@ func seedCatalog(ctx context.Context, db *sql.DB) error {
 			if c, ok := labelColors[i]; ok {
 				labelColor = c
 			}
-			description, erpNote := productRichText(i)
+			description, faqs, erpNote := productRichText(i)
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO products (identifier, name, label_color, description, erp_note, price, stock, barcode,
+				`INSERT INTO products (identifier, name, label_color, description, faqs, erp_note, price, stock, barcode,
 					is_published, is_bundle, category_id, is_preorder, preorder_ships_at, preorder_note,
 					per_order_limit, total_limit, remaining_limit, sold_count, erp_updated_at, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				fmt.Sprintf("DEMO-%03d", i), fmt.Sprintf("示範商品 %03d", i), labelColor, description, erpNote, 50+i*15, 100-i,
+				 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				fmt.Sprintf("DEMO-%03d", i), fmt.Sprintf("示範商品 %03d", i), labelColor, description, faqs, erpNote, 50+i*15, 100-i,
 				fmt.Sprintf("471000%07d", i), i%4 != 0, i == demoProducts, category,
 				i%10 == 0, shipsAt, preorderNote, perOrder, total, remaining, sold, erpAt, at, at); err != nil {
 				return fmt.Errorf("seed product %d: %w", i, err)
@@ -400,17 +409,33 @@ var storefrontSampleFile string
 // storefrontSample is the sample without its trailing newline, as CatalogSeeder::storefrontSample.
 func storefrontSample() string { return strings.TrimRight(storefrontSampleFile, " \t\r\n") }
 
-// productRichText is DEMO-<i>'s seeded 商品說明 and ERP 備註 (CatalogSeeder::richText without the
-// FAQ rows): the storefront sample on DEMO-001, 002 and 005, an ERP note on the ERP rows 003 and
-// 005. Both are written unsanitised; the form cleans them when it reads them.
-func productRichText(i int) (description, erpNote any) {
+// productRichText is DEMO-<i>'s seeded 商品說明, 常見問題 and ERP 備註 (CatalogSeeder::richText): the
+// storefront sample on DEMO-001, 002 and 005, two FAQ rows (keys faq-<i>-1 and faq-<i>-2) on 001 and
+// 002, an ERP note on the ERP rows 003 and 005. All are written unsanitised; the form cleans them
+// when it reads them.
+func productRichText(i int) (description, faqs, erpNote any) {
 	switch i {
 	case 1, 2, 5:
 		description = storefrontSample()
 	}
 	switch i {
+	case 1, 2:
+		faqs = fmt.Sprintf(`[{"_brume":{"key":"faq-%[1]d-1"},"question":%[2]s,"answer":%[3]s},{"_brume":{"key":"faq-%[1]d-2"},"question":%[4]s,"answer":%[5]s}]`,
+			i, jsonString("敏感肌可以使用嗎？"), jsonString("<p>可以。配方<strong>不含香精與色素</strong>，第一次使用建議先在耳後試擦。</p>"),
+			jsonString("開封後可以放多久？"), jsonString("<p>開封後請於&nbsp;<b>六個月</b>&nbsp;內用完：</p>\n<ul>\n<li>放在陰涼處</li>\n<li>避免陽光直射</li>\n</ul>"))
+	}
+	switch i {
 	case 3, 5:
 		erpNote = "<p class=\"font_lv5\"><strong>ERP 出貨備註</strong>：本品由中央倉出貨。</p>\n<ul>\n<li>每箱 24 入</li>\n<li>效期標示於盒底</li>\n</ul>"
 	}
-	return description, erpNote
+	return description, faqs, erpNote
+}
+
+// jsonString is s as a JSON string literal, with <, > and & kept as they are.
+func jsonString(s string) string {
+	var b strings.Builder
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	_ = enc.Encode(s)
+	return strings.TrimSuffix(b.String(), "\n")
 }

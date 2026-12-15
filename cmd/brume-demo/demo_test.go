@@ -3,12 +3,18 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
+	"encoding/json"
+	"fmt"
 	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/go-chi/chi/v5"
 )
 
 // The README's bluemonday policy is compiled here word for word: a change to one must be made to
@@ -159,5 +165,93 @@ func TestDemoWritesNeedJSON(t *testing.T) {
 		if rec.Code != want || called != (want == 200) {
 			t.Errorf("Content-Type %q: %d (called %v), want %d", ct, rec.Code, called, want)
 		}
+	}
+}
+
+// The seeded 常見問題 rows and the 欄位示範 table, tree and 附加資訊 columns are the workbench's
+// (CatalogSeeder::richText, DatabaseSeeder::seedShowcaseItems, ShowcaseItem's meta default), and the
+// e2e raw route answers the FAQ rows decoded; reset puts them back.
+func TestSeededRowsAndRawFAQs(t *testing.T) {
+	ctx := context.Background()
+	db, err := sql.Open("sqlite", "file::memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	db.SetMaxOpenConns(1)
+	if err := seedCatalog(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+
+	r := chi.NewRouter()
+	mountE2E(r, "/admin", db, func(s string) string { return s })
+	raw := func(id int) map[string]any {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, fmt.Sprintf("/admin/_demo/rich-text/raw/%d", id), nil))
+		if rec.Code != 200 {
+			t.Fatalf("raw %d: %d %s", id, rec.Code, rec.Body)
+		}
+		var body map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	wantFAQs := func(i int) []any {
+		return []any{
+			map[string]any{"_brume": map[string]any{"key": fmt.Sprintf("faq-%d-1", i)}, "question": "敏感肌可以使用嗎？",
+				"answer": "<p>可以。配方<strong>不含香精與色素</strong>，第一次使用建議先在耳後試擦。</p>"},
+			map[string]any{"_brume": map[string]any{"key": fmt.Sprintf("faq-%d-2", i)}, "question": "開封後可以放多久？",
+				"answer": "<p>開封後請於&nbsp;<b>六個月</b>&nbsp;內用完：</p>\n<ul>\n<li>放在陰涼處</li>\n<li>避免陽光直射</li>\n</ul>"},
+		}
+	}
+	for _, i := range []int{1, 2} {
+		if got := raw(i)["faqs"]; !reflect.DeepEqual(got, wantFAQs(i)) {
+			t.Errorf("product %d faqs: %#v", i, got)
+		}
+	}
+	if got, ok := raw(3)["faqs"]; !ok || got != nil {
+		t.Errorf("product 3 faqs: %#v (present %v), want null", got, ok)
+	}
+
+	if _, err := db.ExecContext(ctx, `UPDATE products SET faqs = '[]' WHERE id = 1`); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/admin/_demo/rich-text/reset", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	r.ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("reset: %d %s", rec.Code, rec.Body)
+	}
+	if got := raw(1)["faqs"]; !reflect.DeepEqual(got, wantFAQs(1)) {
+		t.Errorf("faqs after reset: %#v", got)
+	}
+
+	want := map[int][3]string{
+		1: {`[{"size":"S","chest":92,"length":64,"shoulder":40,"fit":"regular"},{"size":"M","chest":98,"length":67,"shoulder":42,"fit":"loose","ease":"下擺略寬"}]`, `["3","4"]`, `{"color":"teal"}`},
+		2: {`[{"size":"F","chest":0,"length":45,"shoulder":0,"fit":"regular"}]`, `["7"]`, `{"color":"teal"}`},
+		3: {`[]`, `[]`, `{"color":"teal"}`},
+	}
+	for id, w := range want {
+		var sizeChart, related sql.NullString
+		var meta string
+		if err := db.QueryRowContext(ctx, `SELECT size_chart, related_categories, meta FROM showcase_items WHERE id = ?`, id).
+			Scan(&sizeChart, &related, &meta); err != nil {
+			t.Fatal(err)
+		}
+		if got := [3]string{sizeChart.String, related.String, meta}; got != w {
+			t.Errorf("showcase item %d: %q, want %q", id, got, w)
+		}
+	}
+	var sizeChart, related sql.NullString
+	var meta string
+	if err := db.QueryRowContext(ctx, `SELECT size_chart, related_categories, meta FROM showcase_items WHERE id = 4`).
+		Scan(&sizeChart, &related, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if sizeChart.Valid || related.Valid || meta != `{"color":"teal"}` {
+		t.Errorf("showcase item 4: %v %v %q", sizeChart, related, meta)
 	}
 }

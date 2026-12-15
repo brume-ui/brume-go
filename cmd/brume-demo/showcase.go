@@ -15,8 +15,7 @@ import (
 )
 
 // showcaseResource is 欄位示範: the fields of brume-laravel's workbench Grid 示範 form
-// (GridShowcaseController) that brume-go has, under the same section titles. The table, tree and
-// JSON meta fields of that form are later features.
+// (GridShowcaseController) that brume-go has, under the same section titles.
 type showcaseResource struct{ db *sql.DB }
 
 // The choices of the showcase's selects, as the workbench's ShowcaseItem constants.
@@ -26,7 +25,24 @@ var (
 	storeChains     = []form.Option{{Value: "seven", Label: "7-ELEVEN"}, {Value: "family", Label: "全家"}, {Value: "hilife", Label: "萊爾富"}, {Value: "ok", Label: "OK mart"}}
 	showcaseBadges  = []form.Option{{Value: "new", Label: "新品"}, {Value: "hot", Label: "熱銷"}, {Value: "limited", Label: "限量"}, {Value: "eco", Label: "環保標章"}, {Value: "handmade", Label: "職人手作"}, {Value: "gift", Label: "送禮首選"}}
 	showcaseBrands  = []string{"霧島生活", "森野工房", "白川器物", "港町雜貨", "山居日常", "半畝設計", "澄光燈飾", "織田布行"}
+	showcaseFits    = []form.Option{{Value: "regular", Label: "標準"}, {Value: "loose", Label: "寬鬆"}}
+	showcaseColors  = []form.Option{{Value: "teal", Label: "青"}, {Value: "sand", Label: "沙"}, {Value: "slate", Label: "灰"}, {Value: "rose", Label: "玫瑰"}}
 )
+
+// showcaseCategoryTree is the 相關分類 tree, ShowcaseItem::CATEGORY_TREE: id, name and parent_id (0
+// for the top level).
+var showcaseCategoryTree = []map[string]any{
+	{"id": 1, "name": "廚房用品", "parent_id": 0},
+	{"id": 2, "name": "餐具", "parent_id": 1},
+	{"id": 3, "name": "杯盤", "parent_id": 2},
+	{"id": 4, "name": "刀叉匙", "parent_id": 2},
+	{"id": 5, "name": "烹調器具", "parent_id": 1},
+	{"id": 6, "name": "居家布品", "parent_id": 0},
+	{"id": 7, "name": "桌巾與餐墊", "parent_id": 6},
+	{"id": 8, "name": "抱枕與毯子", "parent_id": 6},
+	{"id": 9, "name": "文具", "parent_id": 0},
+	{"id": 10, "name": "燈具", "parent_id": 0},
+}
 
 func (s showcaseResource) Source(*http.Request) source.DataSource {
 	return sqlsource.New(s.db, sqlsource.SQLite, "showcase_items")
@@ -78,10 +94,19 @@ func (showcaseResource) Form(_ *http.Request, f *form.Form) error {
 		f.KeyValue("specs", "商品規格").KeyLabel("項目").ValueLabel("內容").MaxPairs(20).
 			Help("例如材質、尺寸、產地；項目不可重複。")
 		f.List("selling_points", "賣點").MaxItems(6).MaxLength(40).Help("每行一個賣點，空白行會被略過。")
+		f.Table("size_chart", "尺寸表", func(f *form.Form) {
+			f.Text("size", "尺寸").Required().MaxLength(10)
+			f.Number("chest", "胸圍").Min(0)
+			f.Number("length", "衣長").Min(0)
+			f.Number("shoulder", "肩寬").Min(0)
+			f.Select("fit", "版型").Options(showcaseFits...).Default("regular").
+				When("loose", func(f *form.Form) { f.Text("ease", "寬鬆說明").Required().MaxLength(30) })
+		}).Max(8)
 		f.Select("shipping_method", "運送方式").Options(shippingMethods...).
 			When("home", func(f *form.Form) { f.Select("delivery_slot", "配送時段").Options(deliverySlots...).Required() }).
 			When("store", func(f *form.Form) { f.Select("store_chain", "取貨超商").Options(storeChains...).Required() }).
 			When("pickup", func(f *form.Form) { f.Text("pickup_note", "自取備註").MaxLength(30) })
+		f.Tree("related_categories", "相關分類").Nodes(showcaseCategoryTree).Expand(false)
 		f.Listbox("badges", "商品標章").Options(showcaseBadges...)
 		f.Autocomplete("brand", "品牌").Suggestions(showcaseBrands...).MaxLength(100)
 		f.Fieldset("進階設定", func(f *form.Form) {
@@ -98,7 +123,11 @@ func (showcaseResource) Form(_ *http.Request, f *form.Form) error {
 		f.Email("contact_email", "聯絡信箱")
 		f.Mobile("contact_mobile", "聯絡手機")
 		f.Tel("contact_tel", "聯絡電話").Help("市話可加分機，例如 02-2345-6789#123。")
-		f.Color("accent", "強調色").Alpha(true)
+		f.Embeds("meta", "附加資訊", func(f *form.Form) {
+			f.Select("color", "顏色").Options(showcaseColors...).Default("teal")
+			f.Textarea("note", "附註").MaxLength(500)
+			f.Color("accent", "強調色").Alpha(true)
+		})
 	})
 	f.Saving(func(_ context.Context, rec source.Record, _ map[string]any) (*page.Feedback, error) {
 		at := now()

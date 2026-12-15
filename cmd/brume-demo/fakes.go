@@ -55,7 +55,7 @@ func (fakeGeocoder) Search(_ context.Context, query, _ string) ([]geocode.Result
 }
 
 // mountE2E registers the e2e-only routes under prefix: the map tiles and the 商品 rich text
-// routes. reset puts every product's seeded 商品說明 and ERP 備註 back, legacy writes HTML
+// routes. reset puts every product's seeded 商品說明, 常見問題 and ERP 備註 back, legacy writes HTML
 // straight into the database (as a migration from an older system would, skipping the
 // sanitiser) and raw answers what is stored, with the seeded sample raw and sanitised.
 func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) string) {
@@ -67,9 +67,9 @@ func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) str
 
 	r.Post(prefix+"/_demo/rich-text/reset", jsonOnly(func(w http.ResponseWriter, r *http.Request) {
 		for i := 1; i <= demoProducts; i++ {
-			description, erpNote := productRichText(i)
-			if _, err := db.ExecContext(r.Context(), `UPDATE products SET description = ?, erp_note = ? WHERE identifier = ?`,
-				description, erpNote, fmt.Sprintf("DEMO-%03d", i)); err != nil {
+			description, faqs, erpNote := productRichText(i)
+			if _, err := db.ExecContext(r.Context(), `UPDATE products SET description = ?, faqs = ?, erp_note = ? WHERE identifier = ?`,
+				description, faqs, erpNote, fmt.Sprintf("DEMO-%03d", i)); err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
@@ -98,8 +98,8 @@ func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) str
 	}))
 
 	r.Get(prefix+"/_demo/rich-text/raw/{id:[0-9]+}", func(w http.ResponseWriter, r *http.Request) {
-		var description sql.NullString
-		err := db.QueryRowContext(r.Context(), `SELECT description FROM products WHERE id = ?`, chi.URLParam(r, "id")).Scan(&description)
+		var description, faqs sql.NullString
+		err := db.QueryRowContext(r.Context(), `SELECT description, faqs FROM products WHERE id = ?`, chi.URLParam(r, "id")).Scan(&description, &faqs)
 		if err == sql.ErrNoRows {
 			http.NotFound(w, r)
 			return
@@ -111,10 +111,18 @@ func mountE2E(r chi.Router, prefix string, db *sql.DB, sanitize func(string) str
 		if description.Valid {
 			stored = description.String
 		}
+		// The FAQ rows decoded, as the workbench's array cast returns them (null when there are none).
+		var rows any
+		if faqs.Valid {
+			if err := json.Unmarshal([]byte(faqs.String), &rows); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
+		}
 		sample := storefrontSample()
 		writeJSON(w, map[string]any{
 			"description": stored,
-			"faqs":        nil, // the FAQ repeater is a later feature
+			"faqs":        rows,
 			"sample":      sample,
 			// The seeded sample as the sanitiser cleans it: what an untouched save must store.
 			"sanitisedSample": sanitize(sample),

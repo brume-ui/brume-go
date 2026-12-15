@@ -2,7 +2,7 @@ import { test as base, expect, type Frame, type Locator, type Page } from "@play
 import { login, useScheme } from "./support";
 
 // The G4b fields against the demo: brume-laravel's e2e fields-6 (Markdown 與地圖 on 欄位示範),
-// rich-text (商品說明 and ERP 備註 on 商品, without the FAQ repeater) and the captcha tests of
+// rich-text (商品說明, the 常見問題 rows and ERP 備註 on 商品) and the captcha tests of
 // fields-4 (驗證碼示範), with the same assertions. 欄位示範 items 1-3 keep their seed (the
 // screenshot reads item 1, the empty point is item 3); items 39, 40 and 21 stand in for
 // Laravel's 44, 45 and 46. The demo runs with -e2e: map tiles come from its own route, the
@@ -472,7 +472,12 @@ richTest.describe("rich text (rich-text)", () => {
     const response = await page.request.post(`/admin/_demo/rich-text/${path}`, { headers: await csrfHeaders(page), data });
     expect(response.status()).toBe(200);
   }
-  type Raw = { description: string | null; sample: string; sanitisedSample: string };
+  type Raw = {
+    description: string | null;
+    faqs: { question: string; answer: string | null }[] | null;
+    sample: string;
+    sanitisedSample: string;
+  };
   async function raw(page: Page, id: number): Promise<Raw> {
     const response = await page.request.get(`/admin/_demo/rich-text/raw/${id}`, { headers: { Accept: "application/json" } });
     expect(response.status()).toBe(200);
@@ -493,6 +498,7 @@ richTest.describe("rich text (rich-text)", () => {
       .filter({ has: page.locator(`iframe[title="${label}"]`) })
       .nth(index);
   const description = (page: Page) => editor(page, "商品說明");
+  const answer = (page: Page, row: number) => editor(page, "回答", row);
 
   /** The lazy chunk loaded, Jodit is ready and the component set a valid <html lang> in the editing document. */
   async function editorReady(root: Locator) {
@@ -625,9 +631,9 @@ richTest.describe("rich text (rich-text)", () => {
     expect(await root.locator(".jodit-toolbar__box").evaluate((el) => getComputedStyle(el).display)).not.toBe("inline");
     expect(await bold.locator("svg").evaluate((el) => (el as SVGElement).getBoundingClientRect().width)).toBeGreaterThan(8);
 
-    // The description is the only editor (no FAQ repeater in Go yet; the ERP note of a non-ERP
-    // product is empty).
-    await expect(page.locator(".br-rich-text")).toHaveCount(1);
+    // The FAQ answers are editors too; the ERP note of a non-ERP product is empty.
+    await expect(page.locator(".br-rich-text")).toHaveCount(3);
+    await expect((await frameOf(answer(page, 0))).locator("strong")).toHaveText("不含香精與色素");
   });
 
   test("saving untouched stores the sanitised seed, and a second save changes nothing", async ({ page }) => {
@@ -786,6 +792,51 @@ richTest.describe("rich text (rich-text)", () => {
     expect(await page.evaluate(() => (window as { __xss?: number }).__xss)).toBeUndefined();
   });
 
+  test("an emptied required FAQ answer blocks the save with the standard message", async ({ page }) => {
+    await openProduct(page, 1);
+    let writes = 0;
+    page.on("request", (r) => {
+      if (r.method() === "PUT" && new URL(r.url()).pathname === "/admin/products/1") writes++;
+    });
+    const root = answer(page, 0);
+    await (await frameOf(root)).locator("body").focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Backspace");
+    await page.getByRole("button", { name: "儲存", exact: true }).click();
+    await expect(page.getByText("回答 為必填。").first()).toBeVisible();
+    await expect(root.locator("iframe.jodit-wysiwyg_iframe")).toHaveAttribute("aria-invalid", "true");
+    await page.waitForTimeout(300);
+    expect(writes).toBe(0);
+    expect((await raw(page, 1)).faqs?.[0].answer).toContain("不含香精與色素");
+  });
+
+  test("FAQ row editors are independent, save cleaned HTML per row and refuse images", async ({ page }) => {
+    await openProduct(page, 1);
+    const first = answer(page, 0);
+    const second = answer(page, 1);
+    await caretAt(page, first, "p");
+    await page.keyboard.type("（甲）");
+    await expect
+      .poll(async () => (await frameOf(second)).evaluate(() => document.body.innerHTML))
+      .not.toContain("（甲）");
+
+    await caretAt(page, second, "li");
+    await paste(second, [{ name: "row.png", type: "image/png", bytes: PNG }]);
+    const toast = page.getByRole("status").filter({ hasText: "這個欄位不能貼上或拖放圖片檔。" });
+    await expect(toast).toBeVisible();
+    expect(await imgCount(second)).toBe(0);
+    await toast.getByRole("button", { name: "關閉", exact: true }).click();
+
+    const seeded = (await raw(page, 1)).faqs!;
+    await continueEditing(page);
+    await save(page, 1);
+    const faqs = (await raw(page, 1)).faqs!;
+    expect(faqs.map((f) => f.question)).toEqual(["敏感肌可以使用嗎？", "開封後可以放多久？"]);
+    expect(faqs[0].answer).toBe("<p>可以。配方（甲）<strong>不含香精與色素</strong>，第一次使用建議先在耳後試擦。</p>");
+    // The untouched row is stored as the sanitiser cleans it (&nbsp; becomes U+00A0), nothing else.
+    expect(faqs[1].answer).toBe(seeded[1].answer!.replaceAll("&nbsp;", "\u00a0"));
+  });
+
   test("the ERP note is a read-only view: sandboxed, no editor, styled by the storefront sheet", async ({ page }) => {
     await page.goto("/admin/products/3/edit");
     await expect(page.getByRole("heading", { name: "編輯商品", exact: true })).toBeVisible();
@@ -800,7 +851,7 @@ richTest.describe("rich text (rich-text)", () => {
     await expect
       .poll(() => frame!.evaluate(() => getComputedStyle(document.querySelector(".font_lv5")!).fontSize))
       .toBe("15px");
-    // Only the description is an editor here; the view loads none.
+    // Only the description is an editor here (DEMO-003 has no FAQ rows); the view loads none.
     await editorReady(description(page));
     await expect(page.locator(".jodit-container")).toHaveCount(1);
     await expect(page.locator('iframe[title="ERP 備註"].jodit-wysiwyg_iframe')).toHaveCount(0);
@@ -809,7 +860,7 @@ richTest.describe("rich text (rich-text)", () => {
   // Linux baselines are generated in CI.
   for (const scheme of ["light", "dark"] as const) {
     for (const width of [1440, 390]) {
-      test(`rich-text product editors ${scheme} ${width}: geometry, screenshot`, { tag: "@visual" }, async ({ page }) => {
+      test(`rich-text product editors ${scheme} ${width}: geometry, screenshots`, { tag: "@visual" }, async ({ page }) => {
         const errors: string[] = [];
         page.on("pageerror", (error) => errors.push(error.message));
         await useScheme(page, scheme);
@@ -827,19 +878,25 @@ richTest.describe("rich text (rich-text)", () => {
         });
         expect(fit.inside).toBe(true);
         expect(fit.work).toBeGreaterThan(300);
-        await (await frameOf(root)).evaluate(() => {
-          (document.activeElement as HTMLElement | null)?.blur();
-          getSelection()?.removeAllRanges();
-        });
+        for (const editorRoot of [root, answer(page, 0), answer(page, 1)])
+          await (await frameOf(editorRoot)).evaluate(() => {
+            (document.activeElement as HTMLElement | null)?.blur();
+            getSelection()?.removeAllRanges();
+          });
         await page.evaluate(() => document.fonts.ready);
-        // A viewport shot with the block at the top, below the sticky top bar, so the editor is seen
+        // Viewport shots with the block at the top, below the sticky top bar, so the editor is seen
         // in the form (the sticky save bar stays at the bottom, below it).
-        await page.getByRole("region", { name: "商品介紹", exact: true }).evaluate((el) => {
-          el.scrollIntoView({ block: "start" });
-          window.scrollBy(0, -72);
-        });
-        await page.waitForTimeout(100);
+        const atTop = async (target: Locator) => {
+          await target.evaluate((el) => {
+            el.scrollIntoView({ block: "start" });
+            window.scrollBy(0, -72);
+          });
+          await page.waitForTimeout(100);
+        };
+        await atTop(page.getByRole("region", { name: "商品介紹", exact: true }));
         await expect(page).toHaveScreenshot(`rich-text-description-${scheme}-${width}.png`, { animations: "disabled" });
+        await atTop(page.getByRole("list", { name: "常見問題", exact: true }).getByRole("listitem").first());
+        await expect(page).toHaveScreenshot(`rich-text-faq-${scheme}-${width}.png`, { animations: "disabled" });
         expect(errors).toEqual([]);
       });
     }

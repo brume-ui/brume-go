@@ -1475,16 +1475,18 @@ workbench seeds:
   `Saving` hook refuses a 總限購 below what was sold and updates 剩餘可售) and 組合內容. 基本資料
   ends with a read-only 「ERP 備註」 rich text view (set on the ERP rows) and 商品介紹 holds the
   「商品說明」 rich text editor (images up to 2 MB); both render with a made-up storefront stylesheet
-  served at `/storefront/`, and DEMO-001, 002 and 005 carry its layout sample. The demo's
-  sanitiser is the README's bluemonday policy. Its FAQ and bundle-component fields are later
-  features.
+  served at `/storefront/`, and DEMO-001, 002 and 005 carry its layout sample. 商品介紹 ends with
+  a 常見問題 repeater (at most 6 rows of a 問題 and a required 回答 editor without images); DEMO-001
+  and 002 carry two rows each. The demo's sanitiser is the README's bluemonday policy. Its
+  bundle-component field is a later feature (G5b).
 - 欄位示範 (`showcase.go`): 40 items with the G4a fields, in the section titles of the workbench's
   Grid 示範 form: 基本資料 (with the id), 媒體 (cover, a gallery with a 連結 per image, documents),
   其他欄位 (ip, rate, slider, range, icon, time range, time, month, year, time zone and a
-  查看商品列表 button), 結構型欄位 (key-value, list, the 運送方式 select with three `When`
-  branches, listbox, autocomplete and a collapsed 進階設定 fieldset), Markdown 與地圖 (a Markdown
-  商品介紹 with image uploads and a 門市位置 map) and 其他 (e-mail, mobile, telephone and an alpha
-  colour). Items 1 to 3 hold the workbench's fixed values (item 3 has no document and no point).
+  查看商品列表 button), 結構型欄位 (key-value, list, a 尺寸表 table whose 版型 shows 寬鬆說明 when 寬鬆, the
+  運送方式 select with three `When` branches, a 相關分類 tree, listbox, autocomplete and a collapsed
+  進階設定 fieldset), Markdown 與地圖 (a Markdown 商品介紹 with image uploads and a 門市位置 map) and 其他
+  (e-mail, mobile, telephone and a 附加資訊 `Embeds` block in the JSON `meta` column: 顏色, 附註 and an
+  alpha 強調色). Items 1 to 3 hold the workbench's fixed values (item 3 has no document and no point).
 
 驗證碼示範 (`/admin/captcha-demos`, `captcha.go`) is a one-field form with a captcha, kept out of the
 menu as in the workbench. Its provider draws `7777` every time (with one-shot ids): a demo
@@ -1495,14 +1497,15 @@ The 本月 scope means the month of the newest order, so the seeded data never l
 Uploaded images and files are stored in `uploads/` next to the database and served at
 `/uploads/`; a ticker runs `CleanUploads` every hour.
 
-A database kept with `-db` from before G4b lacks the 商品 form's rich text columns, the 欄位示範
-Markdown and map columns (or, from before G4a, the whole 欄位示範 table): delete the file and let
+A database kept with `-db` from before G5a lacks the 商品 `faqs` column and the 欄位示範 `size_chart`,
+`related_categories` and `meta` columns (from before G4b, also the rich text, Markdown and map
+columns; from before G4a, the whole 欄位示範 table): delete the file and let
 the demo create it again. The demo creates missing tables but never adds columns to a kept one.
 
 The Playwright suite in `e2e/` builds and starts the demo itself with `-e2e`: map tiles come from the
 demo's own `/admin/_demo/tile/…` route, a fake geocoder answers the address search (with
 throttled, failing and empty queries), and `/admin/_demo/rich-text/…` routes reset and read the
-商品 rich text, so no request leaves the machine. Its `_demo` routes overwrite data and do not ask
+商品 rich text and FAQ rows, so no request leaves the machine. Its `_demo` routes overwrite data and do not ask
 anyone to sign in, so the demo refuses `-e2e` without `-demo` or with `-db`: it only runs on a fresh
 temporary database. The write routes take JSON only (415 otherwise).
 
