@@ -52,6 +52,7 @@ const (
 	panicRelationInJSONRow    = "brume: An Eloquent relation requires a model owner, not a JSON row."
 	panicNestedRelations      = "brume: nested relations are not supported yet"
 	panicExtrasOnSourceRows   = "brume: extras on a BelongsTo or Direct picker are not supported yet"
+	panicRelationAttributes   = "brume: Relation identity and ordering attributes cannot be editable row fields."
 	panicRelationRowFieldType = "brume: %s fields inside relation rows are not supported yet"
 )
 
@@ -140,13 +141,17 @@ func (fld *Field) setRelation(kind relationKind, store source.ChildStore, method
 }
 
 // OrderColumn writes each selection's 0-based position to column on its link row and reads the
-// selections in that order: a relation picker with Multiple(true) and Pivot. The column may be
+// selections in that order: a relation picker with Multiple(true) and Pivot, or a HasMany
+// repeater, whose rows then are sortable and get their 0-based position there. The column may be
 // neither the store's identity nor an Extra field's column. Any other use panics when the form
 // is checked, whatever the order of the builder calls.
 func (fld *Field) OrderColumn(column string) *Field {
 	fld.only("OrderColumn", "relation", "repeater")
 	assertRelationColumn(column)
 	fld.order = column
+	if fld.typ == "repeater" {
+		fld.schema.set("sortable", true)
+	}
 	return fld
 }
 
@@ -201,25 +206,28 @@ func (fld *Field) checkPicker() {
 			}
 		}
 	}
-	var walk func(f *Form)
-	walk = func(f *Form) {
-		for _, c := range f.root().fields {
-			switch {
-			case c.typ == "relation":
-				continue // its own check refuses it
-			case c.typ == "upload":
-				panic(fmt.Sprintf(panicRelationRowFieldType, "upload"))
-			case c.isEditor() && c.images.on:
-				panic(fmt.Sprintf(panicRelationRowFieldType, c.typ))
-			case c.remote != nil:
-				panic(fmt.Sprintf(panicRelationRowFieldType, "remote"))
-			}
-			if rf := c.rowForm(); rf != nil {
-				walk(rf)
-			}
+	checkRelationRowTypes(fld.selection)
+}
+
+// checkRelationRowTypes refuses what relation rows (a repeater's or a picker's extras) cannot
+// hold yet: uploads, editor images and remote fields, at any depth (ruling G5b-R2). A relation
+// container inside is refused by its own check.
+func checkRelationRowTypes(form *Form) {
+	for _, c := range form.root().fields {
+		switch {
+		case c.typ == "relation" || c.relation() == relRepeater:
+			continue
+		case c.typ == "upload":
+			panic(fmt.Sprintf(panicRelationRowFieldType, "upload"))
+		case c.isEditor() && c.images.on:
+			panic(fmt.Sprintf(panicRelationRowFieldType, c.typ))
+		case c.remote != nil:
+			panic(fmt.Sprintf(panicRelationRowFieldType, "remote"))
+		}
+		if rf := c.rowForm(); rf != nil {
+			checkRelationRowTypes(rf)
 		}
 	}
-	walk(fld.selection)
 }
 
 // checkOrderColumn is the OrderColumn check (ruling P1): a relation picker needs Multiple(true)
@@ -233,7 +241,7 @@ func (fld *Field) checkOrderColumn() {
 		if fld.relation() != relRepeater {
 			panic("brume: OrderColumn requires a HasMany repeater or a multiple Pivot picker (" + fld.name + ").")
 		}
-		return
+		return // its row fields are checked with the repeater (checkRelationRepeater)
 	}
 	if fld.relKind != relPivot || !fld.pickerMultiple() {
 		panic(panicPickerOrdering)

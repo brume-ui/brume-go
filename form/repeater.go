@@ -58,6 +58,29 @@ func (fld *Field) Table() *Field {
 	return fld
 }
 
+// HasMany makes a repeater's rows the child rows of the record in store (sqlsource.HasMany for
+// a SQL table), as brume-laravel's relation(): each row is saved as a child, found again by its
+// _brume.id, and a row removed from the list is removed from the store. The rows are sortable
+// only with OrderColumn. The repeater must be declared on the page form with a plain name, its
+// rows may not hold another relation, an upload, an editor with images or a remote field, and
+// no row field may be the order column or one the store identifies rows by. A repeater without
+// HasMany keeps its rows in its own JSON column.
+func (fld *Field) HasMany(store source.ChildStore) *Field {
+	fld.only("HasMany", "repeater")
+	if strings.Contains(fld.name, ".") {
+		panic("brume: Declare nested relations at their own row.")
+	}
+	if store == nil {
+		panic("brume: HasMany needs a child store (" + fld.name + ").")
+	}
+	if fld.relKind != relJSON {
+		panic("brume: A repeater takes one HasMany store (" + fld.name + ").")
+	}
+	fld.relKind, fld.store = relRepeater, store
+	fld.schema.set("mode", "relation").set("sortable", fld.order != "")
+	return fld
+}
+
 // Distinct refuses two rows with the same value at path, a row field's path (dotted for a field
 // in an embeds block). It may be called for several paths.
 func (fld *Field) Distinct(path string) *Field {
@@ -128,6 +151,7 @@ func withoutGroups(nodes []node) []node {
 // distinct path a row field (DeclarationRegistry).
 func (fld *Field) checkRepeater() {
 	fld.assertTableColumns()
+	fld.checkRelationRepeater()
 	lo, hasMin := fld.schema.get("min")
 	hi, hasMax := fld.schema.get("max")
 	if hasMin && hasMax && lo.(int) > hi.(int) {
@@ -140,6 +164,28 @@ func (fld *Field) checkRepeater() {
 			panic("brume: Unknown distinct declaration: " + p)
 		}
 	}
+}
+
+// checkRelationRepeater is the check of a HasMany repeater (G5b-R2 and Repeater::relation): it
+// sits on the page form, its rows hold no relation, upload, editor image or remote field, and
+// none of its row fields is the order column or an identity column of its store.
+func (fld *Field) checkRelationRepeater() {
+	if fld.relation() != relRepeater {
+		return
+	}
+	if owner := fld.form.owner; owner != nil {
+		if owner.typ == "repeater" && owner.relation() == relJSON {
+			panic(panicRelationInJSONRow)
+		}
+		panic(panicNestedRelations)
+	}
+	identity := fld.identityColumns()
+	for _, col := range fld.extraColumns() {
+		if col == fld.order || slices.Contains(identity, col) {
+			panic(panicRelationAttributes)
+		}
+	}
+	checkRelationRowTypes(fld.rows)
 }
 
 // assertReservedFields panics on a row field whose path starts with _brume, the row identity
@@ -160,6 +206,10 @@ func (f *Form) assertReserved(names ...string) {
 // repeater gets none (Repeater::schemaFor).
 func (fld *Field) rowNodesSchema(r render) ([]any, error) {
 	fld.assertTableColumns()
+	if fld.relation() == relRepeater {
+		// New relation rows get no defaults from the stored record (Repeater::schemaFor).
+		r.rec, r.edit = nil, false
+	}
 	r.prefix += fld.path() + ".*."
 	nodes, err := nodesSchema(fld.rows.nodes, r)
 	if err != nil {

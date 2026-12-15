@@ -1,6 +1,7 @@
 package form
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -198,6 +199,8 @@ func (s *snapshot) values() (map[string]any, error) {
 		switch {
 		case fld.typ == "relation":
 			v, err = s.picker(fld)
+		case fld.relation() == relRepeater:
+			v, err = s.relationRows(fld)
 		case fld.rows != nil:
 			var stored any
 			if s.rec != nil {
@@ -250,6 +253,63 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef) (
 			}
 			if err != nil {
 				return nil, wrapFieldErr(err, child.path())
+			}
+			objSet(value, child.path(), v)
+		}
+		b, err := json.Marshal(chain)
+		if err != nil {
+			return nil, err
+		}
+		if s.contexts[string(b)] {
+			return nil, duplicateRowContext{}
+		}
+		s.contexts[string(b)] = true
+		s.rowFields = append(s.rowFields, newObj().set("row", chain).set("fields", caps))
+		out = append(out, value)
+	}
+	return out, nil
+}
+
+// relationRows is a HasMany repeater's value: each child of the record, in the order column's
+// order, as {_brume: {key: "record:<id>", id}, every row field read from the child's columns}
+// with a rowFields entry per row (FormSnapshot::value). A new record has no rows and its store
+// is not read.
+func (s *snapshot) relationRows(fld *Field) ([]any, error) {
+	out := []any{}
+	if s.rec == nil {
+		return out, nil
+	}
+	ctx := s.env.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	children, err := fld.childStore().Children(ctx, *s.recordKey, fld.orderColumn())
+	if err != nil {
+		return nil, err
+	}
+	template := fld.path()
+	for _, c := range children {
+		rec := c.Values
+		if rec == nil {
+			rec = source.Record{}
+		}
+		chain := []rowRef{{Path: template, Key: "record:" + c.ID, ID: c.ID}}
+		value := newObj().set("_brume", newObj().set("key", "record:"+c.ID).set("id", c.ID))
+		caps := newObj()
+		for _, child := range fld.rowForm().fields {
+			rules := []any{}
+			if child.isEditable(rec) {
+				rules = append(rules, child.clientRules(s.locale)...)
+			}
+			caps.set(child.path(), newObj().set("readOnly", child.isReadOnly(rec)).set("rules", rules))
+			var v any
+			if child.rows != nil {
+				v, err = s.rows(child, recordGet(rec, child.columnName()), template+".*."+child.path(), chain)
+			} else {
+				v, err = child.valueFor(rec)
+			}
+			if err != nil {
+				return nil, wrapFieldErr(err, template+"."+child.path())
 			}
 			objSet(value, child.path(), v)
 		}

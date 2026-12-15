@@ -117,8 +117,8 @@ func (f *Form) rowAt(d declared, chain []chainLink, recordKey *string) (*obj, bo
 			return nil, false, ErrInvalidRowContext
 		}
 		container := declaredAt(decls, parent)
-		if container.typ == "relation" {
-			// A selection's row context (remote fields in picker extras) is not supported yet.
+		if container.typ == "relation" || container.relation() == relRepeater {
+			// A selection's or relation row's row context (remote fields in picker extras) is not supported yet.
 			return nil, false, ErrInvalidRowContext
 		}
 		locked = locked || !container.isEditable(r.record)

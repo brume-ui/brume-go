@@ -78,6 +78,12 @@ func (f *Form) ValidateSave(ctx context.Context, env Env, values map[string]any)
 	// An earlier run's plan is dropped, and this run's kept only once it passes: Fill and Archive
 	// never read the plan of a refused save.
 	r.rowPlan, r.rowSources = nil, nil
+	for _, d := range r.declarations() {
+		if d.fld.relation() == relRepeater {
+			// Relation repeaters are validated and saved by the relation planner (G5b Tasks 4 and 5).
+			return nil, errors.New("brume: relation repeaters cannot be saved yet (" + d.template + ")")
+		}
+	}
 	vd, err := r.newValidation(ctx, env, values, true)
 	if err != nil {
 		return nil, f.orTreeFailure(err)
