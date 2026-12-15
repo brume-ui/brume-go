@@ -241,9 +241,10 @@ func (a *Action) schema(env Env) actionDef {
 	return def
 }
 
-// actionsOf is target's actions: the declared ones in order, then Deletable's delete. A tree has
-// no selection, so no batch actions.
-func (g *Grid) actionsOf(locale, target string) []*Action {
+// actionsOf is target's actions: the declared ones in order, then a Resource tree's 新增子項
+// (row actions only; see addChildAction), then Deletable's delete. A tree has no selection, so
+// no batch actions. ctx is the request's: 新增子項's visibility reads the tree with it.
+func (g *Grid) actionsOf(ctx context.Context, env Env, target string) []*Action {
 	if g.tree != nil && target == targetBatch {
 		return nil
 	}
@@ -253,15 +254,20 @@ func (g *Grid) actionsOf(locale, target string) []*Action {
 			out = append(out, a)
 		}
 	}
+	if target == targetRow {
+		if a := g.addChildAction(ctx, env); a != nil {
+			out = append(out, a)
+		}
+	}
 	if g.deletable && target != targetTool {
-		out = append(out, deleteAction(locale, target))
+		out = append(out, deleteAction(env.Locale, target))
 	}
 	return out
 }
 
-// findAction is target's action keyed key, Deletable's delete included; nil when none.
-func (g *Grid) findAction(locale, target, key string) *Action {
-	for _, a := range g.actionsOf(locale, target) {
+// findAction is target's action keyed key, the built-in ones included; nil when none.
+func (g *Grid) findAction(ctx context.Context, env Env, target, key string) *Action {
+	for _, a := range g.actionsOf(ctx, env, target) {
 		if a.key == key {
 			return a
 		}
@@ -270,9 +276,9 @@ func (g *Grid) findAction(locale, target, key string) *Action {
 }
 
 // allowedActions is target's actions the user may run, in order.
-func (g *Grid) allowedActions(env Env, target string) []*Action {
+func (g *Grid) allowedActions(ctx context.Context, env Env, target string) []*Action {
 	var out []*Action
-	for _, a := range g.actionsOf(env.Locale, target) {
+	for _, a := range g.actionsOf(ctx, env, target) {
 		if env.may(a) {
 			out = append(out, a)
 		}
@@ -285,12 +291,12 @@ func (env Env) may(a *Action) bool { return env.Can == nil || env.Can(a.required
 
 // actionsSchema is the envelope's actions key: what the user may run, by target; nothing
 // without the endpoint that would run it.
-func (g *Grid) actionsSchema(env Env, withEndpoint bool) map[string]any {
+func (g *Grid) actionsSchema(ctx context.Context, env Env, withEndpoint bool) map[string]any {
 	out := map[string]any{}
 	for _, target := range actionTargets {
 		defs := []actionDef{}
 		if withEndpoint {
-			for _, a := range g.allowedActions(env, target) {
+			for _, a := range g.allowedActions(ctx, env, target) {
 				defs = append(defs, a.schema(env))
 			}
 		}
@@ -318,8 +324,9 @@ func rowActionKeys(rowActions []*Action, r source.Record) []string {
 	return keys
 }
 
-// hasActions reports whether the grid declares row, batch or tool actions, or Deletable.
-func (g *Grid) hasActions() bool { return len(g.actions) > 0 || g.deletable }
+// hasActions reports whether the grid may have actions: declared row, batch or tool actions,
+// Deletable, or a TreeView (a Resource's tree offers 新增子項).
+func (g *Grid) hasActions() bool { return len(g.actions) > 0 || g.deletable || g.tree != nil }
 
 // checkActions panics on an action declared without Handle, as declaration mistakes do.
 func (g *Grid) checkActions() {

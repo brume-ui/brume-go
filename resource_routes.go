@@ -196,15 +196,20 @@ func (a *Admin) resourceLinks(w http.ResponseWriter, r *http.Request, rt *route)
 		return nil, false
 	}
 	env := a.gridEnv(r, rt)
-	u := a.resourceURLs(rt)
-	links := &grid.ResourceLinks{Name: rt.res.name, Presentation: f.ResolvedPresentation()}
-	if rt.res.creatable(r) && env.Can("create") {
-		links.CreateURL = u.create()
-	}
+	links := &grid.ResourceLinks{Name: rt.res.name, CreateURL: a.resourceCreateURL(r, rt, env), Presentation: f.ResolvedPresentation()}
 	if env.Can("update") && rt.res.editableRows(r) == nil {
-		links.EditURL = u.base + "/{id}/edit"
+		links.EditURL = a.resourceURLs(rt).base + "/{id}/edit"
 	}
 	return links, true
+}
+
+// resourceCreateURL is rt's create form when the Resource is creatable and the user may create,
+// else "".
+func (a *Admin) resourceCreateURL(r *http.Request, rt *route, env grid.Env) string {
+	if rt.res.creatable(r) && env.Can("create") {
+		return a.resourceURLs(rt).create()
+	}
+	return ""
 }
 
 // failBuild answers a Resource callback's error as Admin.Page answers a build error.
@@ -267,6 +272,8 @@ func (a *Admin) serveForm(w *sessionWriter, r *http.Request, rt *route, src sour
 	mode := "create"
 	if rec != nil {
 		mode = "edit"
+	} else {
+		a.prefillParent(r, rt, src, f)
 	}
 	pg, err := f.Envelope(a.formEnv(r, rt, src, id), mode)
 	if err != nil {
@@ -285,6 +292,46 @@ func (a *Admin) serveForm(w *sessionWriter, r *http.Request, rt *route, src sour
 		return
 	}
 	writeJSONBytes(w, http.StatusOK, body)
+}
+
+// parentParam is the create form's query parameter a tree's 新增子項 opens it with (grid's
+// add-child action).
+const parentParam = "_brume_parent"
+
+// prefillParent is Laravel's Resource::prefillParent: with ?_brume_parent=<id>, when the
+// Resource's list is a tree and its form has a field at the tree's parent column, that field
+// defaults to the id of the row the Resource's Source finds for it (an int64 for an integer key,
+// else a string). Anything else (no tree, no such field, an id that is not a key, no such row, an
+// error) leaves the form as it is; a Source error is logged. Nothing on save checks the parent.
+func (a *Admin) prefillParent(r *http.Request, rt *route, src source.DataSource, f *form.Form) {
+	q := r.URL.Query()
+	if !q.Has(parentParam) {
+		return
+	}
+	g := grid.New(rt.title).Source(src)
+	if err := rt.res.res.Grid(r, g); err != nil {
+		return
+	}
+	column := g.TreeParent()
+	if column == "" {
+		return
+	}
+	k := src.Key()
+	id, ok := source.NormalizeKey(k, q.Get(parentParam))
+	if !ok {
+		return
+	}
+	rec, err := src.Find(r.Context(), id)
+	if err != nil {
+		if !errors.Is(err, source.ErrNotFound) {
+			a.logger.Error("brume: resource parent prefill", "err", err, "path", r.URL.Path)
+		}
+		return
+	}
+	if found, ok := source.NormalizeKey(k, rec[k.Field]); ok {
+		id = found
+	}
+	f.SetDefault(column, keyValue(k, id))
 }
 
 // writeJSONBytes writes an encoded JSON body.

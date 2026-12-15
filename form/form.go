@@ -150,6 +150,21 @@ func (f *Form) ForRecord(rec source.Record) *Form {
 	return f
 }
 
+// SetDefault sets the default (Default) of the field declared at path in the form itself, not in
+// a repeater or relation row, and reports whether there is one.
+//
+// Plumbing used by brume.Admin.Resource (a tree's ?_brume_parent prefill); hosts declare forms
+// through the builder methods only. These may change before v0.2.
+func (f *Form) SetDefault(path string, v any) bool {
+	for _, fld := range f.root().fields {
+		if fld.path() == path {
+			fld.def = v
+			return true
+		}
+	}
+	return false
+}
+
 // Record is the record being edited, or nil on create.
 func (f *Form) Record() source.Record { return f.root().record }
 

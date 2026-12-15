@@ -152,7 +152,7 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 	g.checkActions()
 	var found []*Action
 	for _, target := range actionTargets {
-		if a := g.findAction(env.Locale, target, key); a != nil {
+		if a := g.findAction(ctx, env, target, key); a != nil {
 			found = append(found, a)
 		}
 	}
@@ -178,7 +178,7 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		errs.write(w)
 		return
 	}
-	action := g.findAction(env.Locale, req.target, key)
+	action := g.findAction(ctx, env, req.target, key)
 	if action == nil {
 		g.unavailable(env, w)
 		return

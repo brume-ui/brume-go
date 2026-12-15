@@ -166,7 +166,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 	// Without the endpoint nothing could run them, so no actions are offered.
 	var rowActions []*Action
 	if ep != nil {
-		rowActions = g.allowedActions(env, targetRow)
+		rowActions = g.allowedActions(ctx, env, targetRow)
 	}
 	var rows []map[string]any
 	var pagination map[string]any
@@ -219,7 +219,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		"query":          stateQuery(st),
 		"perPageOptions": g.perPageChoices(),
 		"appliedFilters": g.appliedFilters(ctx, env, st),
-		"actions":        g.actionsSchema(env, ep != nil),
+		"actions":        g.actionsSchema(ctx, env, ep != nil),
 	}
 	if g.description != "" {
 		page["description"] = g.description

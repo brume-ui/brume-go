@@ -271,6 +271,10 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 		failJSON(w, r, a.ForbiddenPage(r))
 		return true
 	}
+	if rt.res != nil {
+		// What the endpoints use of ListPage.resource: the create form, which 新增子項 opens.
+		env.Resource = &grid.ResourceLinks{Name: rt.res.name, CreateURL: a.resourceCreateURL(r, rt, env)}
+	}
 	g := a.buildGrid(w, r, rt, true)
 	if g == nil {
 		return true

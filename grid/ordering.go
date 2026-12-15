@@ -3,7 +3,10 @@ package grid
 import (
 	"context"
 	"fmt"
+	"net/url"
+	"strings"
 
+	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -214,4 +217,69 @@ func (o *orderingSpec) schema() map[string]any {
 		out["maxDepth"] = o.maxDepth
 	}
 	return out
+}
+
+// TreeParent is the tree's parent field, "" without TreeView.
+//
+// Plumbing used by brume.Admin.Resource (the create form's ?_brume_parent prefill); hosts declare
+// grids through the builder methods only. These may change before v0.2.
+func (g *Grid) TreeParent() string {
+	if g.tree == nil {
+		return ""
+	}
+	return g.tree.parent
+}
+
+// addChildKey is the key of a Resource tree's 新增子項 row action; addChildParam the create
+// form's query parameter it opens the form with (package brume reads it).
+const (
+	addChildKey   = "add-child"
+	addChildParam = "_brume_parent"
+)
+
+// addChildAction is 新增子項 on a TreeView grid of a Resource whose create form the user may
+// open (env.Resource.CreateURL), unless NoAddChild; nil otherwise (Laravel's addChildAction). It
+// needs "update", as every row action, and redirects to the create form with
+// ?_brume_parent=<id>. With MaxDepth or AddChild it is visible only on a node AddChild allows
+// that is above the last level, which the tree read with ctx tells. A declared row action keyed
+// add-child panics.
+func (g *Grid) addChildAction(ctx context.Context, env Env) *Action {
+	if g.tree == nil || g.tree.opts.NoAddChild || env.Resource == nil || env.Resource.CreateURL == "" {
+		return nil
+	}
+	if g.findDeclared(targetRow, addChildKey) != nil {
+		panic("brume: 樹狀列表的「新增子項」操作使用 key「" + addChildKey + "」，請把同 key 的列操作換一個 key，或用 TreeOptions{NoAddChild: true} 關掉新增子項。")
+	}
+	createURL := env.Resource.CreateURL
+	a := &Action{key: addChildKey, label: i18n.T(env.Locale, "grid.tree.add_child", nil), target: targetRow, icon: "plus"}
+	a.handler = func(_ context.Context, c *ActionCall) (*Feedback, error) {
+		sep := "?"
+		if strings.Contains(createURL, "?") {
+			sep = "&"
+		}
+		return (&Feedback{}).Redirect(createURL + sep + addChildParam + "=" + url.QueryEscape(c.Keys[0])), nil
+	}
+	maxDepth, rule := g.tree.opts.MaxDepth, g.tree.opts.AddChild
+	if maxDepth > 0 || rule != nil {
+		a.visible = func(row source.Record) bool {
+			if rule != nil && !rule(row) {
+				return false
+			}
+			if maxDepth == 0 {
+				return true
+			}
+			id, ok := source.NormalizeKey(g.src.Key(), row[g.src.Key().Field])
+			if !ok {
+				return false
+			}
+			h, err := g.treeRows(ctx, false)
+			if err != nil {
+				// The envelope has read the tree already; an action request answers 403.
+				env.logger().Error("brume: grid tree for add-child", "err", err)
+				return false
+			}
+			return h.has(id) && h.depth(id) < maxDepth
+		}
+	}
+	return a
 }

@@ -104,3 +104,21 @@ func TestSettingsOnNestedScopeReachRoot(t *testing.T) {
 		t.Errorf("settings stayed in the section scope")
 	}
 }
+
+func TestSetDefault(t *testing.T) {
+	f := New("選單")
+	f.Text("name", "名稱")
+	f.Embeds("meta", "Meta", func(e *Form) { e.Number("parent_id", "上層") })
+	f.Repeater("items", "Items", func(r *Form) { r.Number("sku", "SKU") })
+	if !f.SetDefault("name", "x") || f.root().fields[0].def != "x" {
+		t.Error("root field")
+	}
+	if !f.SetDefault("meta.parent_id", int64(2)) {
+		t.Error("a field in embeds is at the form's root")
+	}
+	for _, path := range []string{"sku", "items.*.sku", "items.sku", "missing", "meta"} {
+		if f.SetDefault(path, 1) {
+			t.Errorf("%q: set", path)
+		}
+	}
+}
