@@ -33,13 +33,14 @@ import (
 
 // Source is a source.DataSource over one table.
 type Source struct {
-	db         *sql.DB
-	dialect    Dialect
-	table      string // quoted
-	key        source.Key
-	columns    []string // as given; nil = "*"
-	selectList string
-	scope      func(*Select)
+	db           *sql.DB
+	dialect      Dialect
+	table        string // quoted
+	key          source.Key
+	columns      []string // as given; nil = "*"
+	selectList   string
+	scope        func(*Select)
+	stringParent bool // children helpers: the parent column holds strings
 }
 
 var _ source.DataSource = (*Source)(nil)

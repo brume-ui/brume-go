@@ -18,3 +18,23 @@ func (s *Source) BuildUpdate(key string, values source.Record) (string, []any) {
 
 // BuildDelete is the DELETE statement Delete runs for keys.
 func (s *Source) BuildDelete(keys []string) (string, []any) { return s.buildDelete(keys) }
+
+// BuildChildrenSelect is the query Children runs for an integer parent.
+func (c *Children) BuildChildrenSelect(parent any, order string, lock bool) (string, []any) {
+	return c.buildSelect(parent, order, lock)
+}
+
+// BuildChildrenRemove is the statement Save runs for the removed ids.
+func (c *Children) BuildChildrenRemove(parent any, ids []string) (string, []any) {
+	return c.buildRemove(parent, ids)
+}
+
+// BuildChildrenUpdate is the UPDATE Save runs for an existing row.
+func (c *Children) BuildChildrenUpdate(parent any, w source.ChildWrite) (string, []any) {
+	return c.buildUpdate(parent, w)
+}
+
+// BuildChildrenInsert is the INSERT Save runs for a new row.
+func (c *Children) BuildChildrenInsert(parent any, w source.ChildWrite) (string, []any, error) {
+	return c.buildInsert(parent, w)
+}
