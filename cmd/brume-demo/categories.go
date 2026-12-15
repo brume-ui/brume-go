@@ -16,17 +16,37 @@ import (
 )
 
 // categoryResource is 商品分類: brume-laravel's workbench ProductCategoryController, its 分類名稱 and
-// 商品數 list (the tree indent and the row tools wait for G5c and later) and its form.
+// 商品數 list in tree order with the indent (the row tools are a later feature) and its form.
 type categoryResource struct{ db *sql.DB }
+
+// categoryTreeResource is 分類排序: brume-laravel's workbench ProductCategoryTreeController, the same
+// categories as 商品分類 (its Source, form and delete), put in order and moved between parents by
+// dragging. The product_category_tree view computes tree_path, so the 商品分類 list follows a move
+// without the workbench's orderSaved refresh.
+type categoryTreeResource struct{ categoryResource }
+
+// Grid is the 分類排序 tree: at most three levels, siblings in position.
+func (c categoryTreeResource) Grid(_ *http.Request, g *grid.Grid) error {
+	g.Description("拖曳調整分類的順序與層級（最多三層）。")
+	g.Column("name", "分類名稱").Primary()
+	g.Column("products_count", "商品數").Numeric()
+	g.TreeView("parent_id", "position", grid.TreeOptions{MaxDepth: 3}).Deletable()
+	return nil
+}
 
 func (c categoryResource) Source(*http.Request) source.DataSource {
 	return productCounts{Source: sqlsource.New(c.db, sqlsource.SQLite, "product_categories"), db: c.db}
 }
 
-// Grid is the 商品分類 list.
+// Grid is the 商品分類 list: the rows in tree order (each parent right before its children), from
+// the product_category_tree view, which also gives each row's depth for the indent. Find, save and
+// delete keep using product_categories, the Resource's Source.
 func (c categoryResource) Grid(_ *http.Request, g *grid.Grid) error {
-	g.Description("分類以樹狀顯示層級；在編輯頁指定分類底下的商品。要調整順序請到「分類排序」。").Deletable()
-	g.Column("name", "分類名稱").Primary()
+	g.Source(productCounts{Source: sqlsource.New(c.db, sqlsource.SQLite, "product_category_tree"), db: c.db}).
+		Description("分類以樹狀顯示層級；在編輯頁指定分類底下的商品。要調整順序請到「分類排序」。").
+		DefaultSort("tree_path", false).
+		Deletable()
+	g.Column("name", "分類名稱").Primary().Tree("depth")
 	g.Column("products_count", "商品數").Numeric()
 	return nil
 }

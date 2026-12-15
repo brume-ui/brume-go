@@ -3,9 +3,9 @@ import { login, settle, useScheme } from "./support";
 
 // The 商品 and 商品分類 pages (cmd/brume-demo/products.go, categories.go) as brume-laravel's
 // e2e/tests/catalog.spec.ts checks them. Its page matrix screenshots each page light and dark,
-// 1440 and 390 wide (no axe audit: this suite has none; the 商品分類 list waits for G5c's tree
-// indent). Linux baselines come from the CI snapshot dispatch only; run locally with
-// --grep-invert @visual.
+// 1440 and 390 wide, the 商品分類 list with its tree indent (no axe audit here; only
+// ordering.spec.ts runs axe). Linux baselines come from the CI snapshot dispatch only; run
+// locally with --grep-invert @visual.
 // The 商品分類 test below moves products out of 服飾 and 家居 and puts them back when it ends,
 // so these checks see the seeded data in any order, retries included.
 for (const scheme of ["light", "dark"] as const) {
@@ -14,6 +14,7 @@ for (const scheme of ["light", "dark"] as const) {
       ["products", "/admin/products", "商品"],
       ["product-create", "/admin/products/create", "新增商品"],
       ["product-edit", "/admin/products/30/edit", "編輯商品"],
+      ["categories", "/admin/product-categories", "商品分類"],
       ["category-edit", "/admin/product-categories/1/edit", "編輯商品分類"],
     ] as const) {
       test(`catalog ${name} ${scheme} ${width}: geometry, screenshot`, { tag: "@visual" }, async ({ page }) => {

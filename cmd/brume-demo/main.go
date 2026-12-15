@@ -198,6 +198,9 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 	admin.Resource("/orders", "訂單", orderResource{db: db}, brume.PermissionKey("orders"))
 	admin.Resource("/products", "商品", productResource{db: db}, brume.PermissionKey("products"))
 	admin.Resource("/product-categories", "商品分類", categoryResource{db: db}, brume.PermissionKey("product-categories"))
+	admin.Resource("/nav-menus", "網站選單", navMenuResource{db: db}, brume.PermissionKey("nav-menus"))
+	admin.Resource("/home-banners", "首頁橫幅", bannerResource{db: db}, brume.PermissionKey("home-banners"))
+	admin.Resource("/product-category-tree", "分類排序", categoryTreeResource{categoryResource{db: db}}, brume.PermissionKey("product-category-tree"))
 	admin.Resource("/field-showcase", "欄位示範", showcaseResource{db: db}, brume.PermissionKey("field-showcase"))
 	// 驗證碼示範 is not in the menu, as in the workbench.
 	admin.Resource("/captcha-demos", "驗證碼示範", captchaDemoResource{db: db}, brume.PermissionKey("captcha-demos"))
@@ -209,6 +212,11 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 			{Title: "商品", Icon: "package", URL: "/products"},
 			{Title: "商品分類", Icon: "folder-tree", URL: "/product-categories"},
 			{Title: "欄位示範", Icon: "list-checks", URL: "/field-showcase"},
+		}},
+		brume.MenuItem{Title: "排序示範", Icon: "arrow-down-up", Children: []brume.MenuItem{
+			{Title: "網站選單", Icon: "menu", URL: "/nav-menus"},
+			{Title: "首頁橫幅", Icon: "image", URL: "/home-banners"},
+			{Title: "分類排序", Icon: "list-tree", URL: "/product-category-tree"},
 		}},
 		brume.MenuItem{Title: "示範頁", Icon: "sparkles", Children: []brume.MenuItem{
 			{Title: "Hello", Icon: "hand", URL: "/hello"},

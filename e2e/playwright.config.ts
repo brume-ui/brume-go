@@ -19,6 +19,20 @@ export default defineConfig({
     {
       name: "chromium",
       use: { ...devices["Desktop Chrome"] },
+      testIgnore: "ordering.spec.ts",
+    },
+    {
+      // ordering.spec.ts moves 外套 between parents (which catalog.spec.ts screenshots), so on CI it
+      // runs alone after every other spec, one test at a time (brume-laravel's ordering project).
+      // A dependency project ignores --grep-invert, so a local run (--grep-invert @visual) has no
+      // dependency; it skips the screenshots the moves could disturb. Its baselines keep the
+      // -chromium- name of every other baseline.
+      name: "ordering",
+      use: { ...devices["Desktop Chrome"] },
+      testMatch: "ordering.spec.ts",
+      dependencies: process.env.CI ? ["chromium"] : [],
+      fullyParallel: false,
+      snapshotPathTemplate: "{snapshotDir}/{testFileDir}/{testFileName}-snapshots/{arg}-chromium{-snapshotSuffix}{ext}",
     },
   ],
   webServer: {

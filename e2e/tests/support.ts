@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
 export const ADMIN = { username: "admin", password: "admin-password" };
@@ -37,4 +38,16 @@ export async function settle(page: Page): Promise<void> {
         .map((a) => a.finished.catch(() => undefined)),
     ),
   );
+}
+
+/** axe on the settled page, as { url, id, help, nodes } per violation (brume-laravel's helper). */
+export async function axeViolations(page: Page): Promise<unknown[]> {
+  await settle(page);
+  const { violations } = await new AxeBuilder({ page }).analyze();
+  return violations.map((v) => ({
+    url: new URL(page.url()).pathname,
+    id: v.id,
+    help: v.help,
+    nodes: v.nodes.map((n) => `${n.target.join(" ")} — ${n.failureSummary}`),
+  }));
 }

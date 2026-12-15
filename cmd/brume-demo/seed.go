@@ -10,9 +10,9 @@ import (
 	"time"
 )
 
-// The 訂單, 商品 and 欄位示範 tables and their demo rows: the values brume-laravel's workbench
-// seeds (DatabaseSeeder::seedOrders, seedShowcaseItems and CatalogSeeder), so the two demos show
-// the same lists.
+// The 訂單, 商品, 欄位示範, 網站選單 and 首頁橫幅 tables and their demo rows: the values brume-laravel's
+// workbench seeds (DatabaseSeeder::seedOrders, seedShowcaseItems, CatalogSeeder and
+// OrderingSeeder), so the two demos show the same lists.
 var catalogSchema = []string{
 	`CREATE TABLE IF NOT EXISTS orders (
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -121,6 +121,25 @@ var catalogSchema = []string{
 		message    TEXT NOT NULL,
 		created_at TIMESTAMP NOT NULL,
 		updated_at TIMESTAMP NOT NULL
+	)`,
+	// 網站選單 and 首頁橫幅 (the workbench's nav_menus and home_banners). A NULL "order" or sort
+	// lists last and is numbered on the first save.
+	`CREATE TABLE IF NOT EXISTS nav_menus (
+		id        INTEGER PRIMARY KEY AUTOINCREMENT,
+		parent_id INTEGER REFERENCES nav_menus (id),
+		name      TEXT NOT NULL,
+		url       TEXT,
+		enabled   INTEGER NOT NULL DEFAULT 1,
+		"order"   INTEGER
+	)`,
+	`CREATE TABLE IF NOT EXISTS home_banners (
+		id         INTEGER PRIMARY KEY AUTOINCREMENT,
+		title      TEXT NOT NULL,
+		link       TEXT,
+		is_active  INTEGER NOT NULL DEFAULT 0,
+		sort       INTEGER,
+		created_at TIMESTAMP,
+		updated_at TIMESTAMP
 	)`,
 	// order_customers is one row per customer (its first order), for the 客戶 filter's choices.
 	`CREATE VIEW IF NOT EXISTS order_customers AS
@@ -387,7 +406,96 @@ func seedCatalog(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 	}
+
+	if empty, err := isEmpty(ctx, tx, "nav_menus"); err != nil {
+		return err
+	} else if empty {
+		if err := seedNavMenus(ctx, tx); err != nil {
+			return err
+		}
+	}
+
+	if empty, err := isEmpty(ctx, tx, "home_banners"); err != nil {
+		return err
+	} else if empty {
+		if err := seedHomeBanners(ctx, tx); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+// navMenuTree is OrderingSeeder::seedNavMenus's tree: five roots, each with its sub-menus (name and
+// address; "" is no address).
+var navMenuTree = []struct {
+	name, url string
+	children  [][2]string
+}{
+	{"關於我們", "", [][2]string{{"品牌故事", "/about/story"}, {"團隊介紹", "/about/team"}, {"聯絡我們", "/contact"}}},
+	{"商品專區", "/shop", [][2]string{{"新品上市", "/shop/new"}, {"熱銷排行", "/shop/best"}, {"限時特價", "/shop/sale"}}},
+	{"會員服務", "", [][2]string{{"會員登入", "/member/login"}, {"訂單查詢", "/member/orders"}, {"常見問題", "/help/faq"}}},
+	{"最新消息", "/news", [][2]string{{"活動公告", "/news/events"}, {"媒體報導", "/news/press"}}},
+	{"門市據點", "/stores", [][2]string{{"台北門市", "/stores/taipei"}, {"舊版門市地圖", ""}}},
+}
+
+// seedNavMenus writes the 18 menus: the roots take ids 1-5, their sub-menus follow from 6; the
+// sub-menu without an address is the one switched off.
+func seedNavMenus(ctx context.Context, tx *sql.Tx) error {
+	orNull := func(s string) any {
+		if s == "" {
+			return nil
+		}
+		return s
+	}
+	childID := len(navMenuTree)
+	for i, root := range navMenuTree {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO nav_menus (id, parent_id, name, url, enabled, "order") VALUES (?, NULL, ?, ?, 1, ?)`,
+			i+1, root.name, orNull(root.url), i+1); err != nil {
+			return fmt.Errorf("seed nav menu %s: %w", root.name, err)
+		}
+		for pos, child := range root.children {
+			childID++
+			if _, err := tx.ExecContext(ctx, `INSERT INTO nav_menus (id, parent_id, name, url, enabled, "order") VALUES (?, ?, ?, ?, ?, ?)`,
+				childID, i+1, child[0], orNull(child[1]), child[1] != "", pos+1); err != nil {
+				return fmt.Errorf("seed nav menu %s: %w", child[0], err)
+			}
+		}
+	}
+	return nil
+}
+
+// homeBanners and firstUnsortedBanner are OrderingSeeder's: 45 banners, and from the 41st on
+// they have no sort value yet (they list last).
+const (
+	homeBanners         = 45
+	firstUnsortedBanner = 41
+)
+
+// seedHomeBanners writes OrderingSeeder::seedHomeBanners's banners: 15 campaigns in three slots,
+// every sixth without a link and every fourth taken down.
+func seedHomeBanners(ctx context.Context, tx *sql.Tx) error {
+	campaigns := []string{
+		"雙 11 購物節", "週年慶全館 85 折", "新會員首購禮", "秋冬新品上市", "滿額免運專案",
+		"會員日雙倍點數", "聖誕禮物提案", "跨年倒數特賣", "春季換季大會", "母親節感恩回饋",
+		"夏日清涼特輯", "開學季精選", "黑色星期五", "年終出清", "品牌聯名限定",
+	}
+	slots := []string{"主視覺", "手機版", "側邊推薦"}
+	const at = "2026-10-27 12:00:00"
+	for i := 1; i <= homeBanners; i++ {
+		var link, sort any
+		if i%6 != 0 {
+			link = fmt.Sprintf("https://shop.example.test/campaigns/%03d", i)
+		}
+		if i < firstUnsortedBanner {
+			sort = i
+		}
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO home_banners (id, title, link, is_active, sort, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+			i, campaigns[(i-1)%len(campaigns)]+"｜"+slots[(i-1)/len(campaigns)], link, i%4 != 0, sort, at, at); err != nil {
+			return fmt.Errorf("seed home banner %d: %w", i, err)
+		}
+	}
+	return nil
 }
 
 // seedShowcase writes the 欄位示範 items: a name, a SKU-nnnnn and a contact e-mail each (one a day

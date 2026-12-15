@@ -18,6 +18,7 @@ import (
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/source"
+	"github.com/brume-ui/brume-go/source/sqlsource"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -538,5 +539,110 @@ func TestDemoCategories(t *testing.T) {
 	}
 	if got := choices(componentOptions(db), nil, "DEMO-03"); !reflect.DeepEqual(got, []string{"示範商品 030"}) {
 		t.Errorf("a new product is offered %v", got)
+	}
+}
+
+// 網站選單 and 首頁橫幅 hold OrderingSeeder's rows: 18 menus (only the sub-menu without an address
+// is switched off) and 45 banners, 41 to 45 without a sort value. 上層選單 offers the root menus but
+// the edited one, and none to a menu with sub-menus; such a menu cannot be deleted.
+func TestDemoOrderingPages(t *testing.T) {
+	ctx := context.Background()
+	db := demoDB(t)
+	var menus, disabled, roots int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), SUM(enabled = 0), SUM(parent_id IS NULL) FROM nav_menus`).Scan(&menus, &disabled, &roots); err != nil {
+		t.Fatal(err)
+	}
+	var off string
+	if err := db.QueryRowContext(ctx, `SELECT name FROM nav_menus WHERE enabled = 0`).Scan(&off); err != nil {
+		t.Fatal(err)
+	}
+	if menus != 18 || disabled != 1 || roots != 5 || off != "舊版門市地圖" {
+		t.Errorf("nav menus: %d rows, %d disabled (%s), %d roots", menus, disabled, off, roots)
+	}
+	var banners, unsorted, minUnsorted, inactive int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*), SUM(sort IS NULL), MIN(CASE WHEN sort IS NULL THEN id END), SUM(is_active = 0) FROM home_banners`).
+		Scan(&banners, &unsorted, &minUnsorted, &inactive); err != nil {
+		t.Fatal(err)
+	}
+	if banners != 45 || unsorted != 5 || minUnsorted != 41 || inactive != 11 {
+		t.Errorf("banners: %d rows, %d unsorted from %d, %d inactive", banners, unsorted, minUnsorted, inactive)
+	}
+	var title string
+	if err := db.QueryRowContext(ctx, `SELECT title FROM home_banners WHERE id = 16`).Scan(&title); err != nil || title != "雙 11 購物節｜手機版" {
+		t.Errorf("banner 16: %q %v", title, err)
+	}
+
+	choices := func(id any) []string {
+		t.Helper()
+		var rec source.Record
+		if id != nil {
+			rec = source.Record{"id": id}
+		}
+		set, err := navMenuParentOptions(db).Open(ctx, source.OptionContext{Record: rec})
+		if err != nil {
+			t.Fatal(err)
+		}
+		items, _, err := set.Page(ctx, "", 1, 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var labels []string
+		for _, it := range items {
+			labels = append(labels, it.Label)
+		}
+		return labels
+	}
+	all := []string{"關於我們", "商品專區", "會員服務", "最新消息", "門市據點"}
+	if got := choices(nil); !reflect.DeepEqual(got, all) {
+		t.Errorf("上層選單 of a new menu: %v", got)
+	}
+	if got := choices(int64(6)); !reflect.DeepEqual(got, all) {
+		t.Errorf("上層選單 of a sub-menu: %v", got)
+	}
+	if got := choices(int64(1)); got != nil {
+		t.Errorf("上層選單 of a menu with sub-menus: %v", got)
+	}
+	if _, err := db.ExecContext(ctx, `INSERT INTO nav_menus (id, name, "order") VALUES (19, '空選單', 6)`); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := choices(int64(19)), all; !reflect.DeepEqual(got, want) {
+		t.Errorf("上層選單 of a root without sub-menus: %v", got)
+	}
+
+	f := form.New("網站選單")
+	if err := (navMenuResource{db: db}).Form(httptest.NewRequest(http.MethodGet, "/admin/nav-menus/1/edit", nil), f); err != nil {
+		t.Fatal(err)
+	}
+	fb, err := f.FireDeleting(ctx, source.Record{"id": int64(1), "name": "關於我們"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := feedbackJSON(t, fb), `{"toast":{"type":"error","message":"「關於我們」底下還有子項，請先刪除或移走子項。"}}`; got != want {
+		t.Errorf("deleting a parent: %s, want %s", got, want)
+	}
+	if fb, err := f.FireDeleting(ctx, source.Record{"id": int64(6), "name": "品牌故事"}); err != nil || fb != nil {
+		t.Errorf("deleting a leaf: %v %v, want no refusal", fb, err)
+	}
+}
+
+// The 商品分類 list's source (the product_category_tree view, sorted by tree_path) reads the
+// categories in tree order with each one's depth and 商品數.
+func TestDemoCategoryListTreeOrder(t *testing.T) {
+	ctx := context.Background()
+	db := demoDB(t)
+	if _, err := db.ExecContext(ctx, `INSERT INTO product_categories (id, parent_id, name, position) VALUES (4, 3, '空分類', 1)`); err != nil {
+		t.Fatal(err)
+	}
+	list, err := productCounts{Source: sqlsource.New(db, sqlsource.SQLite, "product_category_tree"), db: db}.
+		Query(ctx, source.Query{Sort: []source.Order{{Field: "tree_path"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, row := range list.Rows {
+		got = append(got, fmt.Sprintf("%v/%v/%v", row["name"], row["depth"], row["products_count"]))
+	}
+	if want := []string{"服飾/0/8", "外套/1/8", "空分類/2/0", "家居/0/7"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("tree order %v, want %v", got, want)
 	}
 }

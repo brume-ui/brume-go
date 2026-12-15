@@ -1833,10 +1833,11 @@ workbench seeds:
   a bundle still uses cannot be deleted (a `Deleting` toast names the bundle); a deleted bundle
   takes its component rows with it.
 - 商品分類 (`categories.go`): the workbench's three categories (服飾 with its child 外套, and 家居). The
-  list shows 分類名稱 and 商品數, which a wrapping DataSource adds with one grouped query per page;
-  the tree indent and the row tools are later features. The form has 分類名稱, a remote 上層分類
-  select in tree order without the category itself and its descendants (clearable, 無（頂層）), and
-  a Direct 商品 picker: a save moves the chosen products into the category and leaves the
+  list shows 分類名稱, indented by level with each parent right before its children (from the
+  `product_category_tree` view, which `Column.Tree` reads the depth from), and 商品數, which a
+  wrapping DataSource adds with one grouped query per page; the row tools are a later feature.
+  The form has 分類名稱, a remote 上層分類 select in tree order without the category itself and its
+  descendants (clearable, 無（頂層）), and a Direct 商品 picker: a save moves the chosen products into the category and leaves the
   deselected ones uncategorised. A category with sub-categories cannot be deleted; a deleted one
   leaves its products uncategorised.
 - 欄位示範 (`showcase.go`): 40 items with the G4a fields, in the section titles of the workbench's
@@ -1847,6 +1848,17 @@ workbench seeds:
   進階設定 fieldset), Markdown 與地圖 (a Markdown 商品介紹 with image uploads and a 門市位置 map) and 其他
   (e-mail, mobile, telephone and a 附加資訊 `Embeds` block in the JSON `meta` column: 顏色, 附註 and an
   alpha 強調色). Items 1 to 3 hold the workbench's fixed values (item 3 has no document and no point).
+
+The 排序示範 group has the workbench's three drag-to-order pages (G5c):
+
+- 網站選單 (`navmenus.go`, `/nav-menus`): 18 menus in two levels, a `TreeView` with `MaxDepth: 2`.
+  The 上層選單 select offers the root menus (none to a menu that has sub-menus); a menu with
+  sub-menus cannot be deleted.
+- 首頁橫幅 (`banners.go`, `/home-banners`): 45 banners, 20 a page, `Orderable("sort", false)`, with a
+  title search and a 上架狀態 filter. Banners 41 to 45 have no sort value yet and list last.
+- 分類排序 (`/product-category-tree`, in `categories.go`): the 商品分類 categories as a `TreeView` with
+  `MaxDepth: 3`, with 商品分類's form and delete. The 商品分類 list follows a move at once, because
+  its view computes the order.
 
 驗證碼示範 (`/admin/captcha-demos`, `captcha.go`) is a one-field form with a captcha, kept out of the
 menu as in the workbench. Its provider draws `7777` every time (with one-shot ids): a demo
@@ -1875,7 +1887,9 @@ pnpm --dir e2e exec playwright test --grep-invert @visual
 ```
 
 Screenshot tests (`@visual`) compare against Linux baselines. Those are generated only by the CI
-workflow's `update-snapshots` dispatch.
+workflow's `update-snapshots` dispatch. `ordering.spec.ts` (the 排序示範 pages, with an axe audit of
+each) runs in its own Playwright project; on CI it waits for every other spec, since its moves
+would show in their screenshots.
 
 ## Security notes
 
