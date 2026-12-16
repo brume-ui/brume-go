@@ -40,8 +40,9 @@ type Config struct {
 	Locales            []string // default zh_TW, en, zh_CN
 
 	// Secret keys the session cookie; at least 32 bytes.
-	Secret        []byte
-	SecureCookies bool
+	Secret            []byte
+	SecureCookies     bool
+	SessionCookieName string // optional, default brume_session
 
 	// Exactly one of Auth (built-in login) and CurrentUser (the host signs
 	// admins in; LoginURL is then required) must be set.
@@ -272,7 +273,7 @@ func New(cfg Config) (*Admin, error) {
 	if cookiePath == "" {
 		cookiePath = "/"
 	}
-	store, err := session.NewStore(cfg.Secret, session.Options{Path: cookiePath, Secure: cfg.SecureCookies, Logger: cfg.Logger})
+	store, err := session.NewStore(cfg.Secret, session.Options{CookieName: cfg.SessionCookieName, Path: cookiePath, Secure: cfg.SecureCookies, Logger: cfg.Logger})
 	if err != nil {
 		return nil, err
 	}
@@ -616,4 +617,27 @@ func (a *Admin) renderComponent(w http.ResponseWriter, r *http.Request, componen
 		inertia.Page{Component: component, Props: props, URL: r.URL.RequestURI(), Version: a.frontend.Version()},
 		inertia.Shell{Lang: toFrontend(st.locale), Accent: a.cfg.Accent, Title: a.cfg.AppName, AssetTags: tags, Nonce: nonce},
 		status)
+}
+
+// RequireUser guards a read-only JSON endpoint with the same session as the UI.
+// The host checks resource permissions. This handler never refreshes the cookie.
+func (a *Admin) RequireUser(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "private, no-store")
+		if r.Method != http.MethodGet {
+			w.Header().Set("Allow", "GET")
+			w.WriteHeader(http.StatusMethodNotAllowed)
+			return
+		}
+		u, err := a.resolveUser(r, a.store.Load(r))
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		if u == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), u)))
+	})
 }
