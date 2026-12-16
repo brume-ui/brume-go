@@ -61,7 +61,7 @@ func (a *Admin) visibleItems(ctx context.Context, u auth.User, locale string, it
 			if absoluteURL.MatchString(it.URL) {
 				node["url"] = it.URL
 			} else {
-				if rt := a.routes[routeKey(it.URL)]; rt != nil && rt.permission != "" && !a.authorizer.Can(ctx, u, rt.permission, "view") {
+				if rt := a.pageAt(routeKey(it.URL)); rt != nil && rt.permission != "" && !a.authorizer.Can(ctx, u, rt.permission, "view") {
 					continue
 				}
 				node["url"] = a.url(it.URL)
@@ -166,7 +166,7 @@ func (a *Admin) pageTitle(path string) string {
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	if rt := a.routes[normalizeURI(rest)]; rt != nil {
+	if rt := a.pageAt(normalizeURI(rest)); rt != nil {
 		return rt.title
 	}
 	return ""

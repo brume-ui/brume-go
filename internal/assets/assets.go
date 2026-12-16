@@ -26,16 +26,16 @@ const Entry = "src/app.tsx"
 
 const manifestPath = ".vite/manifest.json"
 
-// holder is one Use: the filesystem plus what Tags and Version need from its manifest, read and
+// Bundle holds the filesystem plus what Tags and Version need from its manifest, read and
 // parsed once.
-type holder struct {
+type Bundle struct {
 	fsys    fs.FS
 	entry   manifestEntry
 	err     error  // why the manifest or its entry is unusable; Tags returns it
 	version string // hex MD5 of the manifest bytes, "" without a manifest
 }
 
-var current atomic.Pointer[holder]
+var current atomic.Pointer[Bundle]
 
 // Use sets the filesystem that holds the build output, rooted at the dist directory, and reads
 // its manifest once. A nil fsys removes it.
@@ -44,12 +44,37 @@ func Use(fsys fs.FS) {
 		current.Store(nil)
 		return
 	}
-	h := &holder{fsys: fsys}
+	current.Store(parse(fsys))
+}
+
+// Open returns an isolated bundle, or the embedded default for a nil filesystem.
+func Open(fsys fs.FS) (*Bundle, error) {
+	if fsys == nil {
+		return load()
+	}
+	h := parse(fsys)
+	if h.err != nil {
+		return nil, h.err
+	}
+	for _, name := range append([]string{h.entry.File}, h.entry.CSS...) {
+		clean, ok := cleanName(name)
+		if !ok || clean != name {
+			return nil, fmt.Errorf("brume: invalid frontend file %q", name)
+		}
+		info, err := fs.Stat(fsys, name)
+		if err != nil || info.IsDir() {
+			return nil, fmt.Errorf("brume: missing frontend file %q", name)
+		}
+	}
+	return h, nil
+}
+
+func parse(fsys fs.FS) *Bundle {
+	h := &Bundle{fsys: fsys}
 	raw, err := fs.ReadFile(fsys, manifestPath)
 	if err != nil {
 		h.err = fmt.Errorf("brume: cannot read the frontend manifest %s: %w", manifestPath, err)
-		current.Store(h)
-		return
+		return h
 	}
 	sum := md5.Sum(raw)
 	h.version = hex.EncodeToString(sum[:])
@@ -61,10 +86,10 @@ func Use(fsys fs.FS) {
 	} else {
 		h.entry = entry
 	}
-	current.Store(h)
+	return h
 }
 
-func load() (*holder, error) {
+func load() (*Bundle, error) {
 	h := current.Load()
 	if h == nil {
 		return nil, errors.New("brume: the precompiled frontend is not available (assets.Use was never called)")
@@ -84,6 +109,10 @@ func Tags(base string, nonce string) (template.HTML, error) {
 	if err != nil {
 		return "", err
 	}
+	return h.Tags(base, nonce)
+}
+
+func (h *Bundle) Tags(base, nonce string) (template.HTML, error) {
 	if h.err != nil {
 		return "", h.err
 	}
@@ -110,8 +139,10 @@ func Version() string {
 	if err != nil {
 		return ""
 	}
-	return h.version
+	return h.Version()
 }
+
+func (h *Bundle) Version() string { return h.version }
 
 // Handler serves the build output by path relative to the dist root. Hashed files under assets/
 // are immutable; everything else (licence notices) is served without a long cache. The manifest,
@@ -121,6 +152,15 @@ func Handler() http.Handler {
 }
 
 func serve(w http.ResponseWriter, r *http.Request) {
+	h, err := load()
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	h.ServeHTTP(w, r)
+}
+
+func (h *Bundle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -128,11 +168,6 @@ func serve(w http.ResponseWriter, r *http.Request) {
 	}
 	name, ok := cleanName(r.URL.Path)
 	if !ok {
-		http.NotFound(w, r)
-		return
-	}
-	h, err := load()
-	if err != nil {
 		http.NotFound(w, r)
 		return
 	}

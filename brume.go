@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -27,6 +28,7 @@ import (
 
 // Config configures an Admin. Zero values take the documented defaults.
 type Config struct {
+	Frontend           fs.FS  // optional Vite dist root, including .vite/manifest.json
 	Prefix             string // default "/admin"; "/" mounts at the root
 	AppName            string // default "Brume"
 	LogoURL            string
@@ -124,6 +126,7 @@ type Admin struct {
 	throttle   auth.Throttle
 	logger     *slog.Logger
 	store      *session.Store
+	frontend   *assets.Bundle
 	assets     http.Handler
 	uploads    *upload.Uploads
 	// uploadThrottle limits uploads to 60 a minute per user and route.
@@ -133,9 +136,10 @@ type Admin struct {
 	sweepMu         sync.Mutex
 	lastSweep       time.Time // the last opportunistic temp-file sweep
 
-	mu     sync.RWMutex
-	routes map[string]*route
-	menu   []MenuItem
+	mu      sync.RWMutex
+	routes  map[string]*route
+	details map[string]*route
+	menu    []MenuItem
 
 	// serveEndpoint answers a grid endpoint; tests replace it to see the dispatch.
 	serveEndpoint func(g *grid.Grid, ctx context.Context, env grid.Env, w http.ResponseWriter, r *http.Request, ep grid.Endpoint, param string)
@@ -143,6 +147,7 @@ type Admin struct {
 
 // route is a page registered with Page (build), Grid (grid, uri) or Resource (grid, uri, res).
 type route struct {
+	param      string
 	title      string
 	permission string
 	build      func(*http.Request) (PageNode, error)
@@ -271,15 +276,21 @@ func New(cfg Config) (*Admin, error) {
 	if err != nil {
 		return nil, err
 	}
+	frontend, err := assets.Open(cfg.Frontend)
+	if err != nil {
+		return nil, err
+	}
 	a := &Admin{
+		frontend:   frontend,
 		cfg:        cfg,
 		prefix:     prefix,
 		locales:    slices.Clone(cfg.Locales),
 		authorizer: cfg.Authorizer,
 		logger:     cfg.Logger,
 		store:      store,
-		assets:     http.StripPrefix(prefix+assetsPath, assets.Handler()),
+		assets:     http.StripPrefix(prefix+assetsPath, frontend),
 		routes:     map[string]*route{},
+		details:    map[string]*route{},
 		menu:       []MenuItem{{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"}},
 
 		serveEndpoint: (*grid.Grid).ServeEndpoint,
@@ -486,7 +497,7 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	st := a.state(r)
-	if inertia.VersionMismatch(r, assets.Version()) {
+	if inertia.VersionMismatch(r, a.frontend.Version()) {
 		// The client reloads the page: keep the flash for that request.
 		st.sess.Reflash()
 		inertia.Location(w, r, r.URL.RequestURI())
@@ -525,13 +536,17 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 		return
 	}
 	a.mu.RLock()
-	rt := a.routes[rest]
+	rt := a.pageAt(rest)
 	a.mu.RUnlock()
-	if rt == nil {
-		if !a.serveGridEndpoint(w, r) && !a.serveResourcePath(w, r, esc) {
-			a.fail(w, r, a.NotFoundPage(r))
+	if rt == nil || rt.param != "" {
+		if a.serveGridEndpoint(w, r) || a.serveResourcePath(w, r, esc) {
+			return
 		}
-		return
+		if rt == nil || strings.Contains(strings.ToLower(esc), "%2f") {
+			a.fail(w, r, a.NotFoundPage(r))
+			return
+		}
+		r.SetPathValue(rt.param, rest[strings.LastIndexByte(rest, '/')+1:])
 	}
 	if rt.res != nil {
 		a.serveResourceList(w, r, rt)
@@ -593,12 +608,12 @@ func (a *Admin) renderComponent(w http.ResponseWriter, r *http.Request, componen
 	if a.cfg.CSPNonce != nil && !st.degraded {
 		nonce = a.cfg.CSPNonce(r)
 	}
-	tags, err := assets.Tags(a.prefix+assetsPath, nonce)
+	tags, err := a.frontend.Tags(a.prefix+assetsPath, nonce)
 	if err != nil {
 		a.logger.Error("brume: asset tags", "err", err)
 	}
 	inertia.Render(w, r,
-		inertia.Page{Component: component, Props: props, URL: r.URL.RequestURI(), Version: assets.Version()},
+		inertia.Page{Component: component, Props: props, URL: r.URL.RequestURI(), Version: a.frontend.Version()},
 		inertia.Shell{Lang: toFrontend(st.locale), Accent: a.cfg.Accent, Title: a.cfg.AppName, AssetTags: tags, Nonce: nonce},
 		status)
 }

@@ -201,7 +201,7 @@ admin.Menu(
 )
 ```
 
-- Page URIs are relative to the prefix and match exactly, without parameters.
+- Page URIs are relative to the prefix. `Page` matches exactly. Use `PagePattern` for a detail page.
 - The build func returns the page or an error. Return `brume.ErrNotFound` for the 404 page and
   `brume.ErrForbidden` for the 403 page (wrapped errors count too, e.g.
   `fmt.Errorf("order %d: %w", id, brume.ErrNotFound)`). Any other error is logged and answered
@@ -213,6 +213,46 @@ admin.Menu(
 - Any other path under the prefix shows the 404 page inside the shell.
 - A panic in a page shows the 500 page and is logged.
 - `auth.UserFrom(r.Context())` returns the signed-in user inside a build func.
+
+### Custom reports and detail pages
+
+Import `github.com/brume-ui/brume-go/page` alongside `brume`. This example uses the default prefix.
+
+```go
+admin.Page("/reports", "Reports", func(r *http.Request) (brume.PageNode, error) {
+    return brume.CustomPage("Reports",
+        page.Row(
+            page.Column(4, page.Stat("total", "Total", 12)),
+            page.Column(8, page.Line("trend", "Trend", "day",
+                []page.Series{{Key: "count", Label: "Count"}},
+                []map[string]any{{"day": "Mon", "count": 5}, {"day": "Tue", "count": 7}}))),
+        page.Table([]page.Header{{Key: "report", Label: "Report"}},
+            []map[string]any{{"report": page.Link("Weekly", "/admin/reports/week")}}),
+    ), nil
+}, brume.PermissionKey("reports"))
+
+admin.PagePattern("/reports/{id}", "Report", func(r *http.Request) (brume.PageNode, error) {
+    if r.PathValue("id") != "week" {
+        return nil, brume.ErrNotFound
+    }
+    return brume.CustomPage("Weekly", page.Stat("weekly", "Weekly", 12)), nil
+}, brume.PermissionKey("reports"))
+```
+
+A pattern ends with one named segment following a literal prefix. Two patterns with the
+same prefix are ambiguous and registration panics. Literal paths and built-in endpoints
+take precedence. Authorize each detail page independently. Use a unique lowercase metric
+key per page (letters, digits and hyphens). Use `page.MetricError("stat", "total", "Total")`
+to display a failed card while keeping the rest of the page available.
+
+### Per-admin frontend
+
+To use `page.Component("History", props)`, register History in your own copy of
+`frontend/src/components.ts`. Build that frontend with the pinned lockfile, keeping the
+Vite entry `src/app.tsx`. Supply only the public build output to `Config.Frontend`.
+For example, use `//go:embed all:dist` on an `embed.FS` and pass the result of
+`fs.Sub(files, "dist")`. The all: prefix includes `.vite/manifest.json`. Each Admin uses
+its own asset files, tags and Inertia version. Leaving Frontend nil uses the bundled UI.
 
 ## Grids
 
