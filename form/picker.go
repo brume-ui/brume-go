@@ -52,7 +52,7 @@ const (
 	panicBelongsToMultiple    = "brume: BelongsTo picker requires multiple(false)."
 	panicRelationInJSONRow    = "brume: An Eloquent relation requires a model owner, not a JSON row."
 	panicNestedRelations      = "brume: nested relations are not supported yet"
-	panicExtrasOnSourceRows   = "brume: extras on a BelongsTo or Direct picker are not supported yet"
+	panicExtrasOnSourceRows   = "brume: BelongsTo extras require an explicit writable source"
 	panicRelationAttributes   = "brume: Relation identity and ordering attributes cannot be editable row fields."
 	panicRelationRowFieldType = "brume: %s fields inside relation rows are not supported yet"
 )
@@ -70,7 +70,7 @@ const (
 //     OrderColumn when one is declared;
 //   - Direct(store): the selected rows themselves point at the record.
 //
-// Extra declares fields edited per selection (JSON and Pivot pickers only); they may not be
+// Extra declares fields edited per selection (BelongsTo needs a scoped writable source); they may not be
 // named id or _brume, nor hold uploads, editor images, remote options or another picker. A
 // relation picker is declared on the page form, not inside repeater rows, and cannot be in an
 // action form or quick create.
@@ -105,8 +105,14 @@ func assertRelationColumn(column string) {
 }
 
 // BelongsTo stores a relation picker's selection in column, a column of the record holding the
-// selected row's key (a belongsTo relation). It needs Multiple(false) and takes no Extra.
-func (fld *Field) BelongsTo(column string) *Field {
+// selected row's key (a belongsTo relation). It needs Multiple(false). For Extra pass a scoped writable source sharing the save transaction.
+func (fld *Field) BelongsTo(column string, writable ...source.DataSource) *Field {
+	if len(writable) > 1 {
+		panic("brume: expected one writable source")
+	}
+	if len(writable) == 1 {
+		fld.relatedSource = writable[0]
+	}
 	fld.only("BelongsTo", "relation")
 	assertRelationColumn(column)
 	fld.setRelation(relBelongsTo, nil, "BelongsTo")
@@ -124,7 +130,7 @@ func (fld *Field) Pivot(store source.ChildStore) *Field {
 }
 
 // Direct stores a relation picker's selections in the selected rows themselves (sqlsource.Direct:
-// a foreign key to the record), moving a selected row from any other parent. It takes no Extra.
+// a foreign key to the record), moving a selected row from any other parent. Extras cannot write identity columns.
 func (fld *Field) Direct(store source.ChildStore) *Field {
 	fld.only("Direct", "relation")
 	fld.setRelation(relDirect, store, "Direct")
@@ -192,7 +198,9 @@ func (fld *Field) checkPicker() {
 		if owner.typ == "repeater" && owner.relation() == relJSON && fld.relKind != relJSON {
 			panic(panicRelationInJSONRow)
 		}
-		panic(panicNestedRelations)
+		if _, ok := owner.childStore().(source.ChildIDStore); owner.relation() != relRepeater || !ok || (fld.relKind != relPivot && fld.relKind != relDirect) {
+			panic(panicNestedRelations)
+		}
 	}
 	if fld.relKind != relJSON && strings.Contains(fld.path(), ".") {
 		// In an Embeds block (or under a dotted name) the picker's value sits in a JSON object.
@@ -202,12 +210,22 @@ func (fld *Field) checkPicker() {
 		panic(panicBelongsToMultiple)
 	}
 	extras := fld.selection.root().fields
-	if (fld.relKind == relBelongsTo || fld.relKind == relDirect) && len(extras) > 0 {
-		panic(panicExtrasOnSourceRows)
+	if fld.relKind == relBelongsTo && len(extras) > 0 {
+		if fld.relatedSource == nil {
+			panic(panicExtrasOnSourceRows)
+		}
+		for _, col := range fld.extraColumns() {
+			if col == fld.relatedSource.Key().Field || col == "id" {
+				panic(panicRelationAttributes)
+			}
+		}
 	}
-	if fld.relKind == relPivot {
+	if fld.relKind == relPivot || fld.relKind == relDirect {
 		identity := fld.identityColumns()
 		for _, col := range fld.extraColumns() {
+			if fld.relKind == relDirect && (len(identity) == 0 || col == "id" || slices.Contains(identity, col)) {
+				panic(panicRelationAttributes)
+			}
 			if slices.Contains(identity, col) {
 				panic(panicPivotIdentity)
 			}
@@ -223,18 +241,18 @@ func (fld *Field) checkPicker() {
 }
 
 // checkRelationRowTypes refuses what relation rows (a repeater's or a picker's extras) cannot
-// hold yet: uploads, editor images, remote fields and Unique fields, at any depth (ruling G5b-R2). A relation
+// hold. Upload and remote support depend on the owning relation type. A relation
 // container inside is refused by its own check.
 func checkRelationRowTypes(form *Form) {
 	for _, c := range form.root().fields {
 		switch {
 		case c.typ == "relation" || c.relation() == relRepeater:
 			continue
-		case c.typ == "upload":
+		case c.typ == "upload" && (form.owner == nil || form.owner.relation() != relRepeater):
 			panic(fmt.Sprintf(panicRelationRowFieldType, "upload"))
 		case c.isEditor() && c.images.on:
 			panic(fmt.Sprintf(panicRelationRowFieldType, c.typ))
-		case c.remote != nil:
+		case c.remote != nil && (form.owner == nil || form.owner.relation() == relJSON):
 			panic(fmt.Sprintf(panicRelationRowFieldType, "remote"))
 		case c.unique:
 			// Unique looks in the page's source, not the relation's table (fix round 1).
@@ -389,7 +407,19 @@ func (s *snapshot) storedSelections(fld *Field) ([]pickerSelection, error) {
 		if v == nil || v == "" {
 			return nil, nil
 		}
-		return []pickerSelection{{id: phpval.String(v)}}, nil
+		sel := pickerSelection{id: phpval.String(v)}
+		if fld.relatedSource != nil && len(fld.extraColumns()) > 0 {
+			ctx := s.env.Context
+			if ctx == nil {
+				ctx = context.Background()
+			}
+			rec, err := fld.relatedSource.Find(ctx, sel.id)
+			if err != nil {
+				return nil, err
+			}
+			sel.rec = rec
+		}
+		return []pickerSelection{sel}, nil
 	case relPivot, relDirect:
 		ctx := s.env.Context
 		if ctx == nil {
@@ -466,7 +496,10 @@ func (s *snapshot) picker(fld *Field) (any, error) {
 // is not stored), judged against that row.
 func (s *snapshot) selection(fld *Field, sel pickerSelection) (*obj, error) {
 	template := fld.path()
-	chain := []rowRef{{Path: template, Key: sel.id, ID: sel.id}}
+	if s.pickerPath != "" {
+		template = s.pickerPath
+	}
+	chain := append(slices.Clone(s.pickerParents), rowRef{Path: template, Key: sel.id, ID: sel.id})
 	childTemplate := template + "."
 	if fld.pickerMultiple() {
 		childTemplate = template + ".*."
@@ -523,9 +556,16 @@ func (s *snapshot) selection(fld *Field, sel pickerSelection) (*obj, error) {
 // pickerResponse is the options answer of a relation picker (OptionSource::response with
 // $picker): each item with its Column values and the top-level columns, when the source declares
 // any; a lookup of a picker with Extra fields gives each item its authority.
-func (f *Form) pickerResponse(ctx context.Context, env Env, fld *Field, items []source.OptionItem, pg, perPage int, more, lookup bool) (map[string]any, error) {
+func (f *Form) pickerResponse(ctx context.Context, env Env, fld *Field, items []source.OptionItem, pg, perPage int, more bool, owner *snapshot) (map[string]any, error) {
 	out := optionsResponse(items, pg, perPage, more)
 	data := out["data"].([]map[string]any)
+	if sections := fld.remote.Sections(); len(sections) > 0 {
+		list := make([]map[string]string, len(sections))
+		for i, s := range sections {
+			list[i] = map[string]string{"key": s.Field, "label": s.Label}
+		}
+		out["sections"] = list
+	}
 	if columns := fld.remote.Columns(); len(columns) > 0 {
 		list := make([]map[string]any, len(columns))
 		for i, c := range columns {
@@ -536,10 +576,10 @@ func (f *Form) pickerResponse(ctx context.Context, env Env, fld *Field, items []
 			data[i]["columns"] = it.Columns
 		}
 	}
-	if !lookup || len(fld.selection.root().fields) == 0 {
+	if owner == nil || len(fld.selection.root().fields) == 0 {
 		return out, nil
 	}
-	authority, err := f.pickerAuthority(ctx, env, fld, items)
+	authority, err := f.pickerAuthority(ctx, owner, fld, items)
 	if err != nil {
 		return nil, err
 	}
@@ -552,10 +592,9 @@ func (f *Form) pickerResponse(ctx context.Context, env Env, fld *Field, items []
 // pickerAuthority is each looked-up item's authority (FormOptionContext::pickerAuthority):
 // {values, rowFields} of the selection it would be, the stored one when the item is a current
 // selection of the form's record, else a new one (the Extra fields' defaults).
-func (f *Form) pickerAuthority(ctx context.Context, env Env, fld *Field, items []source.OptionItem) ([]*obj, error) {
-	r := f.root()
-	env.Context = ctx
-	stored, err := r.newSnapshot(r.record, env).storedSelections(fld)
+func (f *Form) pickerAuthority(ctx context.Context, owner *snapshot, fld *Field, items []source.OptionItem) ([]*obj, error) {
+	owner.env.Context = ctx
+	stored, err := owner.storedSelections(fld)
 	if err != nil {
 		return nil, wrapFieldErr(err, fld.path())
 	}
@@ -570,8 +609,14 @@ func (f *Form) pickerAuthority(ctx context.Context, env Env, fld *Field, items [
 		sel, ok := byID[it.Value]
 		if !ok {
 			sel = pickerSelection{id: it.Value}
+			if fld.relatedSource != nil {
+				sel.rec, err = fld.relatedSource.Find(ctx, it.Value)
+				if err != nil {
+					return nil, err
+				}
+			}
 		}
-		snap := r.newSnapshot(r.record, env)
+		snap := *owner
 		values, err := snap.selection(fld, sel)
 		if err != nil {
 			return nil, err

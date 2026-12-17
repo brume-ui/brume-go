@@ -175,13 +175,15 @@ func templateOf(concrete string) string {
 // snapshot reads a form's values and, for every repeater row met, its rowFields entry
 // (FormSnapshot). Row fields' readOnly and rules are judged against the page record.
 type snapshot struct {
-	page      *Form
-	rec       source.Record // the page record, nil on create
-	recordKey *string       // its key, nil on create (the legacy row hash)
-	locale    string
-	env       Env
-	rowFields []any
-	contexts  map[string]bool
+	pickerPath    string
+	pickerParents []rowRef
+	page          *Form
+	rec           source.Record // the page record, nil on create
+	recordKey     *string       // its key, nil on create (the legacy row hash)
+	locale        string
+	env           Env
+	rowFields     []any
+	contexts      map[string]bool
 }
 
 // values is the form's values: every field at its path (FormSnapshot::values). An upload field
@@ -267,22 +269,25 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef, o
 // with a rowFields entry per row (FormSnapshot::value). A new record has no rows and its store
 // is not read.
 func (s *snapshot) relationRows(fld *Field) ([]any, error) {
+	return s.childRows(fld, s.recordKey, fld.path(), nil)
+}
+func (s *snapshot) childRows(fld *Field, parent *string, template string, ancestors []rowRef) ([]any, error) {
 	out := []any{}
 	if s.rec == nil {
 		return out, nil
 	}
-	if s.recordKey == nil {
+	if parent == nil {
 		return nil, errors.New("brume: a relation repeater needs the record's key")
 	}
 	ctx := s.env.Context
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	children, err := fld.childStore().Children(ctx, *s.recordKey, fld.orderColumn())
+	children, err := fld.childStore().Children(ctx, *parent, fld.orderColumn())
 	if err != nil {
 		return nil, err
 	}
-	template := fld.path()
+
 	seen := map[string]bool{}
 	for _, c := range children {
 		// A store answering an empty or repeated id is a 500, never rendered.
@@ -294,16 +299,28 @@ func (s *snapshot) relationRows(fld *Field) ([]any, error) {
 		if rec == nil {
 			rec = source.Record{}
 		}
-		chain := []rowRef{{Path: template, Key: "record:" + c.ID, ID: c.ID}}
+		chain := append(slices.Clone(ancestors), rowRef{Path: template, Key: "record:" + c.ID, ID: c.ID})
 		value := newObj().set("_brume", newObj().set("key", "record:"+c.ID).set("id", c.ID))
 		caps := newObj()
 		for _, child := range fld.rowForm().fields {
 			caps.set(child.path(), s.capability(child, rec))
 			var v any
-			if child.rows != nil {
+			if child.typ == "relation" {
+				sub := *s
+				sub.rec, sub.recordKey = rec, &c.ID
+				sub.pickerPath, sub.pickerParents = template+".*."+child.path(), chain
+				v, err = sub.picker(child)
+				s.rowFields = sub.rowFields
+			} else if child.relation() == relRepeater {
+				v, err = s.childRows(child, &c.ID, template+".*."+child.path(), chain)
+			} else if child.rows != nil {
 				v, err = s.rows(child, recordGet(rec, child.columnName()), template+".*."+child.path(), chain, rec)
 			} else {
-				v, err = child.valueFor(rec)
+				if child.typ == "upload" {
+					v, err = child.uploadValue(rec, s.env)
+				} else {
+					v, err = child.valueFor(rec)
+				}
 			}
 			if err != nil {
 				return nil, wrapFieldErr(err, template+"."+child.path())

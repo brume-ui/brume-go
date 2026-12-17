@@ -103,6 +103,21 @@ func (f *Form) envelope(env Env, mode string) (map[string]any, error) {
 		"presentation": r.resolvedPresentation(),
 		"size":         r.resolvedSize(),
 	}
+	if r.steps {
+		if env.StepURL == "" {
+			return nil, errors.New("brume: steps require a step URL")
+		}
+		form["sections"] = "steps"
+		page["stepUrl"] = env.StepURL
+		if r.drafts {
+			if env.DraftURL == "" {
+				return nil, errors.New("brume: drafts require a draft URL")
+			}
+			form["drafts"] = true
+			page["draftUrl"] = env.DraftURL
+			page["draft"] = env.Draft
+		}
+	}
 	if !r.noSubmit {
 		page["submit"] = map[string]any{"method": choice(method, "post", "put"), "url": env.SubmitURL, "label": i18n.T(env.Locale, "form.save", nil)}
 	}

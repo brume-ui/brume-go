@@ -167,7 +167,7 @@ func (fld *Field) checkRepeater() {
 }
 
 // checkRelationRepeater is the check of a HasMany repeater (G5b-R2 and Repeater::relation): it
-// sits on the page form, outside Embeds blocks, its rows hold no relation, upload, editor image or remote field, and
+// sits outside Embeds blocks, a nested parent must return saved child IDs, and
 // none of its row fields is the order column or an identity column of its store.
 func (fld *Field) checkRelationRepeater() {
 	if fld.relation() != relRepeater {
@@ -177,7 +177,9 @@ func (fld *Field) checkRelationRepeater() {
 		if owner.typ == "repeater" && owner.relation() == relJSON {
 			panic(panicRelationInJSONRow)
 		}
-		panic(panicNestedRelations)
+		if _, ok := owner.childStore().(source.ChildIDStore); owner.relation() != relRepeater || !ok {
+			panic(panicNestedRelations)
+		}
 	}
 	if strings.Contains(fld.path(), ".") {
 		// In an Embeds block the rows would sit in a JSON object.

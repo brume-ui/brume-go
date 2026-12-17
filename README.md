@@ -4,7 +4,7 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release, batch G3 (forms). It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.47`).
+Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.47`).
 
 ## Install
 
@@ -1468,10 +1468,10 @@ repeaters above it, or a key over 512 bytes is a 422 `rowContext: Invalid option
 token for row A submitted in row B, or a kept `{path}` that is not one of that same row's stored
 files, is a 422 at that path. Tokens issued before G5a carry no chain and stay valid at the root.
 
-`ancestorSources` belongs to relation rows inside relations (G5d); until then it must be absent or empty, as
-brume-laravel answers each endpoint:
+The endpoints check `ancestorSources` against the declared owner.
 
-- options: anything but an empty list is a 422 `ancestorSources: Invalid options context.`;
+- options: a remote picker extra accepts the matching parent path, row context and dependencies.
+  An unrelated or duplicate ancestor is a 422 `ancestorSources: Invalid options context.`.
 - upload: a non-empty list is a 422 `ancestorSources: Invalid options context.`; a value that is
   not a JSON list is a 422 `rowContext: Invalid upload context.` (UploadController's shared
   check); invalid JSON or a value over 64 KiB is a 422 `ancestorSources: Invalid upload context.`.
@@ -1551,7 +1551,7 @@ The grid's tree view, reordering and child-adding are in "Ordering and trees" be
 ### Relations
 
 G5b adds relation pickers (choose rows of another table) and relation-mode repeaters (rows kept
-in another table). They work on the page form of a Resource, one level deep. The snippets compile
+in another table). They work on the page form of a Resource. The snippets compile
 in `example_g5b_test.go`.
 
 #### Pickers
@@ -1590,17 +1590,18 @@ on the mode:
 | Mode | Declared with | Stored |
 | --- | --- | --- |
 | JSON | nothing | The field's own column, a JSON list (one object with `Multiple(false)`). Extras allowed. |
-| BelongsTo | `BelongsTo(column)` | The id in `column` of the record. `Multiple(false)` only. No extras. |
+| BelongsTo | `BelongsTo(column)` | The id in `column` of the record. `Multiple(false)` only. Pass a writable source for extras. |
 | Pivot | `Pivot(store)` | One link row per selection. Extras and `OrderColumn` allowed. |
-| Direct | `Direct(store)` | The chosen rows themselves point at the record. No extras. |
+| Direct | `Direct(store)` | The chosen rows point at the record. Extras are stored on the selected rows. |
 
 Laravel's `associateBy` is covered by `sqlsource.Pivot`: give the association attribute as the
 related column. The helper needs no key of its own on the link table, so it works with or
 without a primary key.
 
-A picker takes one of `BelongsTo`, `Pivot` and `Direct`. There is no HasOne picker. `Extra` on a
-BelongsTo or Direct picker panics (`extras on a BelongsTo or Direct picker are not supported
-yet`). An extra may not be named `id` or `_brume`.
+A picker takes one of `BelongsTo`, `Pivot` and `Direct`. An extra may not be named `id` or
+`_brume`. To update selected rows, use `BelongsTo("owner_id", writableSource)` with an
+explicitly scoped data source sharing the save transaction, or `Direct(store)` with a store
+that declares its identity columns. Authorize writes to the selected record in the host.
 
 `Column(field, label)` on the option source (repeatable, in order) adds columns to each choice in
 the picker; the search answer carries them as `columns`. Other remote fields ignore them. A
@@ -1747,12 +1748,11 @@ func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
 
 #### Limits
 
-- Relation containers are declared on the page form, one level deep. A Pivot, Direct or
-  BelongsTo picker, or a HasMany repeater, inside a JSON repeater row panics with `An Eloquent
-  relation requires a model owner, not a JSON row.`. A JSON picker there panics with `nested
-  relations are not supported yet`, as does any relation inside a relation row or picker extras.
-- Not supported inside relation rows or picker extras (the declaration panics): `Unique`
-  fields, uploads, editor images and remote fields, and nested relations.
+- A HasMany row can hold nested HasMany repeaters and Pivot or Direct pickers. Its store
+  must implement `source.ChildIDStore` so the framework can associate newly created rows.
+  Configure foreign keys for child deletion. See `cmd/brume-demo/advanced.go`.
+- HasMany rows support remote fields and uploads. Pivot, Direct and BelongsTo extras can load remote options using the parent picker context.
+  Picker extras exclude uploads and nested relations. Relation rows exclude editor images and Unique checks.
 - A JSON picker inside a JSON repeater row is not supported (the declaration panics).
 - A Pivot, Direct or BelongsTo picker, or a HasMany repeater, inside an `Embeds` block panics
   `An Eloquent relation requires a model owner, not a JSON row.`.
@@ -1838,7 +1838,7 @@ g.Column("title", "Title").Primary()
 - G5c-R6: `Column.Tree` takes a field name only (Laravel also takes a closure).
 - A tree reads every row once per request; keep it to a few thousand rows. A list's 調整順序
   dialog loads at most 1000 rows, and a list with more answers a 422.
-- The custom page with a tree grid (`/category-board`) is G6.
+- See the custom page with a tree grid at `/category-board`.
 
 ## Demo
 
@@ -1969,23 +1969,41 @@ would show in their screenshots.
 - **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in
   lasts as long as the session.
 
-## Not built yet
+## Custom pages, forms and integrations
 
-G4a adds the remaining small and structural fields, `when()` branches, `enableWhen`,
-`excludeSelectedIn`, the `block`, `html` and `button` nodes, upload `extra` sub-forms and
-per-row edit refusal, G4b the rich text, markdown, map and captcha fields with editor images
-and address search, G5a the JSON repeater, `embeds` blocks and the tree field, G5b relation
-pickers and relation repeaters, and G5c grid ordering and trees, to G3's forms, G2's grids and G1's foundation (shell, menu, sign-in, permissions, dashboards and error
-pages). Not built yet (each is a later batch, on request); there is no declaration for any of
-these in the Go API:
+- Use `brume.CustomPage` with `page.Row`, `Column`, `Tabs`, `Card`, `Text`, `Table`,
+  `Alert`, `Callout`, `Markdown`, `Code`, `Modal`, `LazyModal`, `DialogForm`, `DialogTable`
+  and `Form`. Register lazy content with `Admin.Fragment`. A `brume.GridLayout` takes exactly
+  one `page.Grid()`. The demo's `/category-board` combines a category tree and a metric.
+- Wrap a stat, line, bar, donut or radial metric in `page.Ranged` to load just the requested
+  card on a range change. Give each card a distinct key. See `metrics_test.go`.
+- Use `Form.Widget` for alert, callout, markdown, code and table content.
+  `SelectTable` and `MultipleSelectTable` are grid filter inputs. For relation picker search,
+  declare `OptionSource.Section(key, label)` and apply `OptionContext.Section` in the query.
+  A lookup without a section searches across tabs. Apply authorization on every query.
+- `grid.CheckboxEditor` and `grid.TagsEditor` store JSON lists. `Column.SwitchGroup`
+  writes the declared booleans. `grid.CustomEditor` accepts a custom validation rule.
+- `sqlsource.Pivot(...).SoftDelete("deleted_at").RestoreRemoved()` restores removed links.
+  Give each parent and selection pair a unique key. Use a nullable timestamp column.
+- Call `f.Steps()` before declaring top-level sections. Set `Config.DraftDir` to a private
+  directory per application or use `f.Steps(false)` to opt out. Drafts are scoped to the
+  signed-in user, URL prefix, resource and record. They expire in 30 days and exclude
+  passwords, captchas and uploads. Schedule `Admin.CleanDrafts(ctx)` to reclaim disk space.
+  Use a single writer process per directory. The demo's `/promotions` uses these features.
+- Use `form.Form.Component` with a server rule and register React components in
+  `frontend/src/components.ts` under fields, displays or components. Rebuild the frontend.
+- `gormsource.New(db, sqlsource.SQLite, "products")` borrows the SQL pool via `DB()`.
+  Specify scopes explicitly. The adapter runs SQL directly without GORM hooks or model defaults.
+- Run `go run ./cmd/brume-make admin Products name:text price:number` to print a resource.
+  Pass each editable field explicitly. Supported types are text, number, email, bool, date and
+  textarea. Supply the generated resource's Open function before registering it.
 
-- G5d: nested relations (a relation inside a relation row), soft delete and `restoreRemoved`,
-  extras on BelongsTo and Direct pickers, uploads and remote fields in relation rows, picker
-  `sections` and `rowContext`/`ancestorSources`, and the promotions and compositions pages;
-- G6: form `widget()` nodes, `selectTable` grid filters, the extra grid editors, widgets and
-  custom widget pages, metrics;
-- G7: steps forms and drafts;
-- G8: custom (`component()`) fields, a GORM source, the code generator and the custom React mode.
+## Remaining scope
+
+The demos cover the core workflows. Picker-in-picker declarations and embedded editor
+images in relation rows remain open. SQL HasMany removes owned uploads after commit for permanent
+deletions. Custom child stores can opt in with `PurgesChildren() bool`. Use this only when the
+store and its foreign key cascades permanently remove the rows and files are exclusive to them.
 
 Not planned: Show/view pages (`after('view')`, `viewUrl`), and the built-in admin tables
 (users, roles, the `permissions` field, the database menu and the operation log); Brume asks the
@@ -1996,7 +2014,6 @@ Also not built yet, from G2's list:
 - Toolbar widgets and row tools.
 - Column groups and combined headers; filters in column headers.
 - Callback filters (`where`, `whereBetween`); `day`, `month`, `year`, `findInSet` and `json` filters.
-- Checkbox, tags, switch-group and custom inline editors (G6).
 - Remember-me logins.
 
 ## Licence

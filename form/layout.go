@@ -2,7 +2,10 @@ package form
 
 import (
 	"fmt"
+	"github.com/brume-ui/brume-go/page"
 	"log/slog"
+	"maps"
+	"slices"
 
 	"github.com/brume-ui/brume-go/source"
 )
@@ -14,6 +17,7 @@ type node any
 // group (a when() branch).
 type layoutNode struct {
 	kind        string
+	widget      *obj
 	key         string
 	title       string
 	description string
@@ -240,6 +244,8 @@ func nodesSchema(nodes []node, r render) ([]any, error) {
 
 func (n *layoutNode) schema(r render) (*obj, error) {
 	switch n.kind {
+	case "widget":
+		return n.widget, nil
 	case "divider":
 		o := newObj().set("type", "divider")
 		if n.label != "" {
@@ -307,4 +313,24 @@ func (n *layoutNode) schema(r render) (*obj, error) {
 		o.set("collapsed", true)
 	}
 	return o.set("children", children), nil
+}
+
+// Widget adds a display-only node. It never participates in validation or persistence.
+func (f *Form) Widget(w page.Node) *Form {
+	if f.context == "row" || f.context == "columns" {
+		panic("brume: Widget cannot be used here.")
+	}
+	switch w["type"] {
+	case "alert", "callout", "markdown", "code", "table":
+	default:
+		panic("brume: expected an alert, callout, markdown, code or table widget")
+	}
+	o := newObj().set("type", w["type"])
+	for _, k := range slices.Sorted(maps.Keys(w)) {
+		if k != "type" {
+			o.set(k, w[k])
+		}
+	}
+	f.nodes = append(f.nodes, &layoutNode{kind: "widget", widget: o})
+	return f
 }

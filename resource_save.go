@@ -52,7 +52,8 @@ func quickForm(rt *route, fields func(f *form.Form)) formBuilder {
 // persist runs in one transaction. A 200 FormSubmitResponse is written after the commit. Quick
 // create runs it too, with build its quickForm.
 func (a *Admin) saveResource(w http.ResponseWriter, r *http.Request, rt *route, src source.DataSource, id string, rec source.Record, build formBuilder) {
-	if _, err := build(r, rec); err != nil {
+	declared, buildErr := build(r, rec)
+	if err := buildErr; err != nil {
 		a.answerSaveError(w, r, err)
 		return
 	}
@@ -75,6 +76,15 @@ func (a *Admin) saveResource(w http.ResponseWriter, r *http.Request, rt *route, 
 	if err != nil {
 		a.answerSaveError(w, r, err)
 		return
+	}
+	if declared.HasDrafts() {
+		path, err := a.draftPath(r, rt, id)
+		if err == nil {
+			err = removeDraft(path)
+		}
+		if err != nil {
+			a.logger.Error("brume: discard submitted draft", "err", err)
+		}
 	}
 	writeJSONValue(w, http.StatusOK, result)
 }

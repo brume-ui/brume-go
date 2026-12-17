@@ -72,11 +72,11 @@ func (f *Form) UploadSlot(env Env, path string, chain []upload.RowRef) (UploadSl
 		if fld.typ != "upload" && !fld.isEditor() || !concreteTemplate(d.template, path) {
 			continue
 		}
-		_, locked, err := r.rowAt(d, linksOf(chain), r.formRecordKey(env))
+		_, rec, locked, err := r.rowAt(env.Context, d, linksOf(chain), r.formRecordKey(env))
 		if err != nil {
 			return UploadSlot{}, err
 		}
-		slot := UploadSlot{Path: d.template, Editable: !locked && fld.isEditable(r.record), fld: fld}
+		slot := UploadSlot{Path: d.template, Editable: !locked && fld.isEditable(rec), fld: fld}
 		if len(chain) > 0 {
 			slot.Row = slices.Clone(chain)
 		}
@@ -238,6 +238,7 @@ func (fld *Field) uploadValue(rec source.Record, env Env) (any, error) {
 // files the value no longer keeps. values and at are where the archived value goes: the clean
 // values of the field's scope (the page's, or a clean row's) and the field's path in them.
 type archivePlan struct {
+	writes  map[string]any
 	fld     *Field
 	items   []archiveItem
 	deleted []string
@@ -258,6 +259,8 @@ type archiveItem struct {
 // (items.0.photo), its template (items.*.photo), the chain of the row holding it (nil at the
 // root) and the files that row (or the record) stores for it.
 type uploadSlotAt struct {
+	owner    source.Record
+	writes   map[string]any
 	fld      *Field
 	path     string
 	template string
@@ -301,18 +304,22 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 	var plans []archivePlan
 	used := map[string]bool{}
 	err := r.eachUpload(clean, func(s uploadSlotAt, values map[string]any, at string, input any) error {
-		plan, err := s.fld.archivePlan(ctx, env, r.record, s, input, used)
+		plan, err := s.fld.archivePlan(ctx, env, s.owner, s, input, used)
 		if err != nil {
 			return err
 		}
-		plan.values, plan.at = values, at
+		plan.values, plan.at, plan.writes = values, at, s.writes
 		plans = append(plans, plan)
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	gone := r.removedRowFiles(r.formRecordKey(env))
+	gone, err := r.relations.removedFiles(ctx)
+	if err != nil {
+		return err
+	}
+	gone = append(gone, r.removedRowFiles(r.formRecordKey(env))...)
 	if len(plans) == 0 && len(gone) == 0 {
 		return nil
 	}
@@ -371,7 +378,11 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 				removed = append(removed, d)
 			}
 		}
-		dataSet(p.values, p.at, archived{p.fld.archivedValue(p.items)})
+		value := archived{p.fld.archivedValue(p.items)}
+		dataSet(p.values, p.at, value)
+		if p.writes != nil {
+			dataSet(p.writes, p.at, value)
+		}
 	}
 	return nil
 }
@@ -382,27 +393,30 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 // planned row (Form.rowPlan) by concrete path and key; a row without a plan is an error.
 func (f *Form) eachUpload(clean map[string]any, fn func(s uploadSlotAt, values map[string]any, at string, input any) error) error {
 	r := f.root()
-	var walk func(form *Form, values map[string]any, pr *plannedRow) error
-	walk = func(form *Form, values map[string]any, pr *plannedRow) error {
+	var walk func(form *Form, values map[string]any, pr *plannedRow, owner source.Record) error
+	walk = func(form *Form, values map[string]any, pr *plannedRow, owner source.Record) error {
+		if pr != nil && pr.model {
+			owner = pr.rec
+		}
 		for _, fld := range form.root().fields {
 			input, ok := lookup(values, fld.path())
-			if !ok || !fld.isEditable(r.record) {
+			if !ok || !fld.isEditable(owner) {
 				continue
 			}
 			switch {
 			case fld.typ == "upload":
-				s := uploadSlotAt{fld: fld, path: fld.path(), template: fld.path()}
+				s := uploadSlotAt{owner: owner, fld: fld, path: fld.path(), template: fld.path()}
 				if pr == nil {
 					s.stored = fld.storedItems(r.record)
 				} else {
+					s.writes = pr.writes
 					s.path, s.template, s.chain = pr.path+"."+fld.path(), pr.template+".*."+fld.path(), pr.chain
 					s.stored = fld.storedItems(source.Record(pr.stored))
 				}
 				if err := fn(s, values, fld.path(), input); err != nil {
 					return err
 				}
-			case fld.rows != nil && fld.relation() == relJSON:
-				// A relation repeater's rows hold no upload, at any depth (checkRelationRowTypes).
+			case fld.rows != nil:
 				rows, _ := input.([]any)
 				for i, item := range rows {
 					row, _ := item.(map[string]any)
@@ -415,7 +429,7 @@ func (f *Form) eachUpload(clean map[string]any, fn func(s uploadSlotAt, values m
 					if planned == nil || identity["key"] != planned.key {
 						return errors.New("brume: Archive has no row plan for " + rowPath + ": run ValidateSave on the form first")
 					}
-					if err := walk(fld.rows, row, planned); err != nil {
+					if err := walk(fld.rows, row, planned, owner); err != nil {
 						return err
 					}
 				}
@@ -423,7 +437,7 @@ func (f *Form) eachUpload(clean map[string]any, fn func(s uploadSlotAt, values m
 		}
 		return nil
 	}
-	return walk(r, clean, nil)
+	return walk(r, clean, nil, r.record)
 }
 
 // archivePlan checks the field's submitted value for the slot s and plans its items; tokens
@@ -752,4 +766,78 @@ func newUUID() string {
 	b[8] = b[8]&0x3f | 0x80
 	h := hex.EncodeToString(b[:])
 	return h[:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:]
+}
+
+// Only permanent, owned children can relinquish files. Custom stores must opt in.
+func purgeFiles(fld *Field) bool {
+	if fld.relation() != relRepeater {
+		return false
+	}
+	store, ok := fld.childStore().(interface{ PurgesChildren() bool })
+	if !ok || !store.PurgesChildren() {
+		return false
+	}
+	for _, d := range fld.rows.declarations() {
+		if d.fld.typ == "upload" {
+			return true
+		}
+	}
+	return false
+}
+
+// FilesForDelete collects paths before deleting the parent and cascading its children.
+// The caller schedules removal after the database transaction commits.
+func (f *Form) FilesForDelete(ctx context.Context, rec source.Record, id string) ([]string, error) {
+	paths := f.StoredFiles(rec)
+	for _, field := range f.root().fields {
+		if !purgeFiles(field) {
+			continue
+		}
+		children, err := field.childStore().Children(ctx, id, field.orderColumn())
+		if err != nil {
+			return nil, err
+		}
+		for _, child := range children {
+			nested, err := field.rows.FilesForDelete(ctx, child.Values, child.ID)
+			if err != nil {
+				return nil, err
+			}
+			paths = append(paths, nested...)
+		}
+	}
+	return paths, nil
+}
+
+func (p *relationPlan) removedFiles(ctx context.Context) ([]string, error) {
+	if p == nil {
+		return nil, nil
+	}
+	var paths []string
+	for _, container := range p.containers {
+		if !container.touched || !purgeFiles(container.fld) {
+			continue
+		}
+		removed := map[string]bool{}
+		for _, id := range container.removed {
+			removed[id] = true
+		}
+		for _, child := range container.existing {
+			if !removed[child.ID] {
+				continue
+			}
+			nested, err := container.fld.rows.FilesForDelete(ctx, child.Values, child.ID)
+			if err != nil {
+				return nil, err
+			}
+			paths = append(paths, nested...)
+		}
+		for _, row := range container.rows {
+			nested, err := row.nested.removedFiles(ctx)
+			if err != nil {
+				return nil, err
+			}
+			paths = append(paths, nested...)
+		}
+	}
+	return paths, nil
 }

@@ -43,3 +43,10 @@ type ChildWrite struct {
 type ChildIdentity interface {
 	IdentityColumns() []string
 }
+
+// ChildIDStore returns one key per submitted row, in input order. This lets
+// nested HasMany rows write newly generated parent IDs in the same transaction.
+type ChildIDStore interface {
+	ChildStore
+	SaveIDs(context.Context, string, ChildDiff) ([]string, error)
+}

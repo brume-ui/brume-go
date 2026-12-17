@@ -14,6 +14,7 @@ import (
 
 // OptionContext is what an OptionSource's data source may depend on.
 type OptionContext struct {
+	Section string         // selected picker section. Empty for unrestricted lookups and save eligibility.
 	Record  Record         // the record the form edits; nil on create and for list filters
 	Depends map[string]any // the dependency values by name (a remote field's dependsOn)
 }
@@ -42,13 +43,14 @@ type OptionColumn struct {
 // the chosen region…). Every field name is written by the application, never taken from a
 // request, and must be a bare column identifier; the declaration methods panic otherwise.
 type OptionSource struct {
-	ds      func(ctx context.Context, oc OptionContext) (DataSource, error)
-	label   string
-	value   string // "" is the key
-	search  []string
-	depth   string
-	sort    []Order
-	columns []OptionColumn
+	ds       func(ctx context.Context, oc OptionContext) (DataSource, error)
+	label    string
+	value    string // "" is the key
+	search   []string
+	depth    string
+	sort     []Order
+	columns  []OptionColumn
+	sections []OptionColumn
 }
 
 var optionField = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -100,6 +102,23 @@ func (o *OptionSource) Column(field, label string) *OptionSource {
 	o.columns = append(slices.Clone(o.columns), OptionColumn{Field: field, Label: label})
 	return o
 }
+
+// Section adds a search tab. Scope the data source by OptionContext.Section.
+// Sections affect browsing only. Tenant and permission scopes must always apply.
+func (o *OptionSource) Section(key, label string) *OptionSource {
+	if key == "" || label == "" {
+		panic("brume: empty picker section")
+	}
+	for _, s := range o.sections {
+		if key == s.Field {
+			panic("brume: duplicate picker section")
+		}
+	}
+	o.sections = append(o.sections, OptionColumn{Field: key, Label: label})
+	return o
+}
+
+func (o *OptionSource) Sections() []OptionColumn { return slices.Clone(o.sections) }
 
 // Columns are the declared Column entries, in order; nil without any.
 //

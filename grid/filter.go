@@ -352,11 +352,11 @@ func (f *Filters) check() {
 }
 
 func (in filterInput) isList() bool {
-	return in.typ == "multipleSelect" || in.typ == "checkbox"
+	return in.typ == "multipleSelectTable" || in.typ == "multipleSelect" || in.typ == "checkbox"
 }
 
 func (in filterInput) isChoice() bool {
-	return slices.Contains([]string{"select", "multipleSelect", "radio", "checkbox"}, in.typ)
+	return slices.Contains([]string{"select", "multipleSelect", "radio", "checkbox", "selectTable", "multipleSelectTable"}, in.typ)
 }
 
 // valueKind is what the value holds: a range's or group's of, date or datetime for a date

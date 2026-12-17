@@ -182,11 +182,11 @@ func TestPickerDeclarationChecks(t *testing.T) {
 		"extras on belongsTo": {func(f *Form) {
 			f.RelationPicker("p", "P", src).Extra(func(e *Form) { e.Text("note", "") }).Multiple(false).BelongsTo("owner_id")
 			render(f)
-		}, "brume: extras on a BelongsTo or Direct picker are not supported yet"},
-		"extras on direct": {func(f *Form) {
+		}, "brume: BelongsTo extras require an explicit writable source"},
+		"direct extras require identity columns": {func(f *Form) {
 			f.RelationPicker("p", "P", src).Direct(&fakeChildren{}).Extra(func(e *Form) { e.Text("note", "") })
 			render(f)
-		}, "brume: extras on a BelongsTo or Direct picker are not supported yet"},
+		}, panicRelationAttributes},
 		"upload in extras": {func(f *Form) {
 			f.RelationPicker("p", "P", src).Extra(func(e *Form) { e.Image("photo", "") })
 			render(f)
@@ -545,4 +545,56 @@ func TestPickerOptions(t *testing.T) {
 			t.Errorf("select item %v", got)
 		}
 	})
+}
+
+type writablePickerSource struct {
+	source.DataSource
+	changed map[string]source.Record
+}
+
+func (w *writablePickerSource) Update(ctx context.Context, id string, values source.Record) error {
+	w.changed[id] = values
+	return nil
+}
+
+func TestBelongsToWritableExtras(t *testing.T) {
+	ds := &writablePickerSource{memsource.New(source.Record{"id": int64(2), "note": "old"}, source.Record{"id": int64(3), "note": "new"}), map[string]source.Record{}}
+	f := New("Order")
+	f.RelationPicker("owner", "Owner", products()).Multiple(false).BelongsTo("owner_id", ds).Extra(func(e *Form) { e.Text("note", "Note") })
+	values, _ := pickerValues(t, f, source.Record{"id": int64(12), "owner_id": int64(2)})
+	if values["owner"].(map[string]any)["note"] != "old" {
+		t.Fatal(values)
+	}
+	clean, bad := validateSave(t, f, productEnv(), `{"owner":{"id":"3","note":"updated","other":"ignore"}}`)
+	wantErrors(t, bad, nil)
+	cols, err := f.Fill(clean)
+	if err != nil || cols["owner_id"] != "3" {
+		t.Fatal(cols, err)
+	}
+	ctx := context.Background()
+	if err := f.SaveRelations(ctx, "12"); err != nil {
+		t.Fatal(err)
+	}
+	if len(ds.changed) != 1 || ds.changed["3"]["note"] != "updated" || len(ds.changed["3"]) != 1 {
+		t.Fatal(ds.changed)
+	}
+}
+func TestPickerSections(t *testing.T) {
+	var section string
+	src := source.Options(func(_ context.Context, oc source.OptionContext) (source.DataSource, error) {
+		section = oc.Section
+		return memsource.New(source.Record{"id": int64(2), "name": "A"}), nil
+	}, "name").Section("one", "One").Section("two", "Two")
+	f := New("Order")
+	f.RelationPicker("owner", "Owner", src)
+	for query, want := range map[string]string{"": "one", "&section=two": "two", "&value[]=2": ""} {
+		doc, err := options(t, f, productEnv(), "field=owner"+query)
+		if err != nil || section != want {
+			t.Fatal(doc, section, err)
+		}
+		contract.Assert(t, doc, "PickerSearchResponse")
+	}
+	if _, err := options(t, f, productEnv(), "field=owner&section=bad"); err == nil {
+		t.Fatal("unknown section accepted")
+	}
 }

@@ -78,13 +78,14 @@ type Field struct {
 	remote *source.OptionSource // select, multipleSelect, tags, autocomplete, relation
 
 	// relation picker (and the relation repeater's store and order): see picker.go.
-	selection   *Form             // the row form of each selection's extras (Extra)
-	relKind     relationKind      // how the selections are stored; relJSON without a builder
-	store       source.ChildStore // Pivot, Direct (and HasMany)
-	belongsTo   string            // BelongsTo: the root column holding the selected id
-	order       string            // OrderColumn
-	suggestions []string          // autocomplete's static suggestions; nil when none are declared
-	dependsOn   []dependency      // by name
+	selection     *Form             // the row form of each selection's extras (Extra)
+	relKind       relationKind      // how the selections are stored; relJSON without a builder
+	store         source.ChildStore // Pivot, Direct (and HasMany)
+	relatedSource source.DataSource
+	belongsTo     string       // BelongsTo: the root column holding the selected id
+	order         string       // OrderColumn
+	suggestions   []string     // autocomplete's static suggestions; nil when none are declared
+	dependsOn     []dependency // by name
 }
 
 // dependency is one entry of a remote field's dependsOn: the name its value is sent under and

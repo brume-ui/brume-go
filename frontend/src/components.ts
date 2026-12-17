@@ -8,3 +8,9 @@ import type { ComponentType } from 'react';
  */
 // biome-ignore lint/suspicious/noExplicitAny: custom components define their own props
 export const components: Record<string, ComponentType<any>> = {};
+
+// Custom form fields and grid displays. Opt an editor in explicitly with
+// { component: MyField, inlineEditable: true }.
+type AppOptions = Parameters<typeof import('@brume-ui/brume-inertia').createBrumeApp>[0];
+export const fields: NonNullable<AppOptions['fields']> = {};
+export const displays: NonNullable<AppOptions['displays']> = {};

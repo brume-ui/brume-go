@@ -40,6 +40,8 @@ type containerPlan struct {
 
 // relationRow is one submitted row or selection of a touched container.
 type relationRow struct {
+	nested *relationPlan
+	path   string
 	// id is the child's id (a repeater row naming a child), or the selected id (a selection);
 	// "" for a new repeater row.
 	id string
@@ -120,7 +122,20 @@ func (vd *validation) relationPlan(clean map[string]any) (*relationPlan, error) 
 					values[k] = v
 				}
 			}
-			c.rows = append(c.rows, relationRow{id: pr.id, exists: pr.exists, position: pr.index, values: values})
+			if fld.relation() == relRepeater {
+				pr.writes = values
+			}
+			rr := relationRow{id: pr.id, exists: pr.exists, position: pr.index, values: values, path: pr.path}
+			if fld.relation() == relRepeater {
+				nested, err := vd.child(pr, fld).relationPlan(values)
+				if err != nil {
+					return nil, err
+				}
+				if len(nested.containers) > 0 {
+					rr.nested = nested
+				}
+			}
+			c.rows = append(c.rows, rr)
 			if pr.exists {
 				kept[pr.id] = true
 			}

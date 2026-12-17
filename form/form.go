@@ -20,10 +20,11 @@ import (
 // Form is a form declaration. New makes one; the field constructors, layout methods and settings
 // fill it. A Form is built per request and must not be shared between goroutines.
 type Form struct {
-	top     *Form  // the root form; nil on the root itself
-	context string // "", "section", "fieldset", "row", "columns", "column", "block" or "embeds"
-	prefix  string // the path prefix of the fields declared in this scope: "meta." inside Embeds("meta")
-	nodes   []node
+	steps, drafts bool
+	top           *Form  // the root form; nil on the root itself
+	context       string // "", "section", "fieldset", "row", "columns", "column", "block" or "embeds"
+	prefix        string // the path prefix of the fields declared in this scope: "meta." inside Embeds("meta")
+	nodes         []node
 
 	// Root only.
 	parent       *Form  // a repeater row form: the form the repeater is declared on; nil on a page form
@@ -71,6 +72,8 @@ type Form struct {
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 type Env struct {
+	StepURL, DraftURL string
+	Draft             any
 	// Context is the request's context, which a tree's NodesFunc receives when the page needs
 	// the tree (the validation and remote options entry points take their own); nil is
 	// context.Background().
@@ -364,6 +367,10 @@ func (f *Form) fieldCount() int {
 // resolvedPresentation is "modal" or "page" (Form::resolvedPresentation).
 func (f *Form) resolvedPresentation() string {
 	r := f.root()
+	if r.steps {
+		r.step("")
+		return "page"
+	}
 	if r.presentation != "auto" {
 		return r.presentation
 	}
@@ -427,6 +434,10 @@ func (f *Form) afterSchema(env Env) map[string]any {
 // are checked too, their fields at their templates.
 func (f *Form) check(resource bool) {
 	r := f.root()
+	if r.steps {
+		r.step("")
+
+	}
 	decls := r.declarations()
 	checkDependencies(decls)
 	checkRemoteDependencies(decls)

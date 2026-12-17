@@ -14,6 +14,15 @@ import (
 // workbench seeds (DatabaseSeeder::seedOrders, seedShowcaseItems, CatalogSeeder and
 // OrderingSeeder), so the two demos show the same lists.
 var catalogSchema = []string{
+	`PRAGMA foreign_keys = ON`,
+	`CREATE TABLE IF NOT EXISTS promotions (id INTEGER PRIMARY KEY,name TEXT NOT NULL,starts_at TEXT,ends_at TEXT,is_enabled BOOLEAN DEFAULT 1)`,
+	`CREATE TABLE IF NOT EXISTS promotion_conditions (id INTEGER PRIMARY KEY,promotion_id INTEGER NOT NULL REFERENCES promotions ON DELETE CASCADE,amount NUMERIC NOT NULL,position INTEGER NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS promotion_actions (id INTEGER PRIMARY KEY,condition_id INTEGER NOT NULL REFERENCES promotion_conditions ON DELETE CASCADE,strategy TEXT NOT NULL,choose_count INTEGER,position INTEGER NOT NULL)`,
+	`CREATE TABLE IF NOT EXISTS promotion_gifts (action_id INTEGER NOT NULL REFERENCES promotion_actions ON DELETE CASCADE,product_id INTEGER NOT NULL REFERENCES products ON DELETE CASCADE,position INTEGER NOT NULL,is_limited BOOLEAN DEFAULT 0,given_limit INTEGER,deleted_at TEXT,PRIMARY KEY(action_id,product_id))`,
+	`CREATE TABLE IF NOT EXISTS compositions (id INTEGER PRIMARY KEY,title TEXT NOT NULL,owner_id INTEGER REFERENCES products ON DELETE SET NULL,delivery BOOLEAN DEFAULT 0,delivery_note TEXT)`,
+	`CREATE TABLE IF NOT EXISTS composition_featured (composition_id INTEGER NOT NULL REFERENCES compositions ON DELETE CASCADE,product_id INTEGER NOT NULL REFERENCES products ON DELETE CASCADE,quantity INTEGER NOT NULL,position INTEGER NOT NULL,PRIMARY KEY(composition_id,product_id))`,
+	`CREATE TABLE IF NOT EXISTS composition_tiers (id INTEGER PRIMARY KEY,composition_id INTEGER NOT NULL REFERENCES compositions ON DELETE CASCADE,name TEXT NOT NULL,attachment TEXT)`,
+	`CREATE TABLE IF NOT EXISTS composition_thresholds (id INTEGER PRIMARY KEY,tier_id INTEGER NOT NULL REFERENCES composition_tiers ON DELETE CASCADE,amount NUMERIC NOT NULL,gift_id INTEGER REFERENCES products ON DELETE SET NULL)`,
 	`CREATE TABLE IF NOT EXISTS orders (
 		id         INTEGER PRIMARY KEY AUTOINCREMENT,
 		number     TEXT NOT NULL UNIQUE,

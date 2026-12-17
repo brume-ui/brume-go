@@ -3,6 +3,7 @@ package form
 import (
 	"errors"
 	"maps"
+	"slices"
 	"strconv"
 
 	"github.com/brume-ui/brume-go/source"
@@ -63,10 +64,14 @@ func (vd *validation) plannedChildren(fld *Field) (*rowsPlan, error) {
 	template := fld.path()
 	plan := &rowsPlan{byIndex: map[string]*plannedRow{}}
 	if vd.rec != nil {
-		if vd.top.recordKey == nil {
+		parent := vd.top.recordKey
+		if vd.row != nil {
+			parent = &vd.row.id
+		}
+		if parent == nil || *parent == "" {
 			return nil, errors.New("brume: a relation repeater needs the record's key (field " + template + ")")
 		}
-		children, err := fld.childStore().Children(vd.ctx, *vd.top.recordKey, fld.orderColumn())
+		children, err := fld.childStore().Children(vd.ctx, *parent, fld.orderColumn())
 		if err != nil {
 			return nil, wrapFieldErr(err, template)
 		}
@@ -168,6 +173,9 @@ func (vd *validation) plannedSelections(fld *Field) (*rowsPlan, error) {
 	plan := &rowsPlan{byIndex: map[string]*plannedRow{}}
 	env := vd.env
 	env.Context = vd.ctx
+	if vd.row != nil {
+		env.RecordKey = vd.row.id
+	}
 	stored, err := vd.top.form.newSnapshot(vd.rec, env).storedSelections(fld)
 	if err != nil {
 		return nil, wrapFieldErr(err, path)
@@ -239,7 +247,25 @@ func (vd *validation) plannedSelections(fld *Field) (*rowsPlan, error) {
 				input[k] = cloneJSON(v)
 			}
 		}
-		vd.addRow(plan, fld, &plannedRow{index: i, key: id, id: id, submitted: input}, matched)
+		pr := &plannedRow{index: i, key: id, id: id, submitted: input}
+		vd.addRow(plan, fld, pr, matched)
+		if matched == nil && fld.relatedSource != nil && len(fld.extraColumns()) > 0 {
+			if normalized, ok := source.NormalizeKey(fld.relatedSource.Key(), id); !ok || id != normalized {
+				plan.shape = rowPath
+				continue
+			}
+			rec, err := fld.relatedSource.Find(vd.ctx, id)
+			if errors.Is(err, source.ErrNotFound) {
+				plan.shape = rowPath
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			pr.rec = rec
+			pr.stored = maps.Clone(map[string]any(rec))
+			pr.raw = ordered(maps.Clone(map[string]any(rec))).(*obj)
+		}
 	}
 	return plan, nil
 }
@@ -261,9 +287,12 @@ func storedExtras(c source.Child) map[string]any {
 // chain link is the stored identity ({record:<id>, id}) when it names a child, as the form page
 // gives it; a selection's is {id, id}.
 func (vd *validation) addRow(plan *rowsPlan, fld *Field, pr *plannedRow, matched *source.Child) {
-	template := fld.path()
+	template := vd.templatePrefix + fld.path()
 	pr.template = template
-	pr.path = template
+	pr.path = fld.path()
+	if vd.row != nil {
+		pr.path = vd.row.path + "." + pr.path
+	}
 	if !fld.singleSelection() {
 		pr.path += "." + strconv.Itoa(pr.index)
 	}
@@ -290,6 +319,9 @@ func (vd *validation) addRow(plan *rowsPlan, fld *Field, pr *plannedRow, matched
 		link.ID = pr.id
 	}
 	pr.chain = []rowRef{link}
+	if vd.row != nil {
+		pr.chain = append(slices.Clone(vd.row.chain), link)
+	}
 	plan.rows = append(plan.rows, pr)
 	plan.byIndex[strconv.Itoa(pr.index)] = pr
 	vd.top.plan[pr.path] = pr

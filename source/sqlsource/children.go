@@ -30,9 +30,11 @@ const (
 // Children is a source.ChildStore over one table: the rows whose parent column equals the
 // parent. Build one with HasMany, Pivot or Direct.
 type Children struct {
-	src    *Source // table, scope, columns and the child key
-	kind   childKind
-	parent string // the parent column (foreign key)
+	deleted string
+	restore bool
+	src     *Source // table, scope, columns and the child key
+	kind    childKind
+	parent  string // the parent column (foreign key)
 }
 
 var _ source.ChildStore = (*Children)(nil)
@@ -81,7 +83,36 @@ func Direct(db *sql.DB, d Dialect, table, foreignKey string, opts ...Option) *Ch
 
 // IdentityColumns are the parent column and the child key (a pivot's related column): a form
 // may neither order by them nor edit them.
-func (c *Children) IdentityColumns() []string { return []string{c.parent, c.src.key.Field} }
+func (c *Children) IdentityColumns() []string {
+	cols := []string{c.parent, c.src.key.Field}
+	if c.deleted != "" {
+		cols = append(cols, c.deleted)
+	}
+	return cols
+}
+
+// SoftDelete marks removed rows with CURRENT_TIMESTAMP. The column must
+// be nullable. A direct picker always detaches, so it cannot use this option.
+func (c *Children) SoftDelete(column string) *Children {
+	checkColumn(column)
+	if c.kind == direct || column == c.src.key.Field || column == c.parent {
+		panic("sqlsource: invalid soft delete column or store")
+	}
+	out := *c
+	out.deleted = column
+	return &out
+}
+
+// RestoreRemoved revives a pivot link instead of inserting a second copy.
+// Use a unique constraint on the parent/related pair.
+func (c *Children) RestoreRemoved() *Children {
+	if c.kind != pivot || c.deleted == "" {
+		panic("sqlsource: restore requires a soft-deleting pivot")
+	}
+	out := *c
+	out.restore = true
+	return &out
+}
 
 // parentArg is the bound value of the parent key.
 func (c *Children) parentArg(parent string) (any, error) {
@@ -109,7 +140,11 @@ func (c *Children) where(parent any, keys []string) (string, []any) {
 	if keys != nil {
 		q.Keys = keys
 	}
-	return c.src.where(q)
+	where, args := c.src.where(q)
+	if c.deleted != "" {
+		where += " AND " + c.src.dialect.quote(c.deleted) + " IS NULL"
+	}
+	return where, args
 }
 
 // buildSelect is the query Children runs; lock adds the row lock.
@@ -125,6 +160,9 @@ func (c *Children) buildSelect(parent any, order string, lock bool) (string, []a
 
 func (c *Children) buildRemove(parent any, ids []string) (string, []any) {
 	where, args := c.where(parent, ids)
+	if c.deleted != "" {
+		return c.src.finish("UPDATE "+c.src.table+" SET "+c.src.dialect.quote(c.deleted)+" = CURRENT_TIMESTAMP"+where, args)
+	}
 	if c.kind == direct {
 		return c.src.finish("UPDATE "+c.src.table+" SET "+c.src.dialect.quote(c.parent)+" = NULL"+where, args)
 	}
@@ -144,7 +182,7 @@ func without(values source.Record, cols ...string) source.Record {
 // buildUpdate is the UPDATE of one existing (or, for Direct, selected) row; "" when nothing
 // is to be set.
 func (c *Children) buildUpdate(parent any, w source.ChildWrite) (string, []any) {
-	values := without(w.Values, c.parent, c.src.key.Field)
+	values := without(w.Values, c.IdentityColumns()...)
 	if c.kind == direct {
 		values[c.parent] = parent
 	}
@@ -171,7 +209,7 @@ func (c *Children) buildUpdate(parent any, w source.ChildWrite) (string, []any) 
 
 // buildInsert is the INSERT of one new row.
 func (c *Children) buildInsert(parent any, w source.ChildWrite) (string, []any, error) {
-	values := without(w.Values, c.parent, c.src.key.Field)
+	values := without(w.Values, c.IdentityColumns()...)
 	values[c.parent] = parent
 	if w.ID != "" {
 		args := c.src.keyArgs([]string{w.ID})
@@ -224,8 +262,9 @@ func (c *Children) Save(ctx context.Context, parent string, diff source.ChildDif
 		return err
 	}
 	type stmt struct {
-		sql  string
-		args []any
+		restore *source.ChildWrite
+		sql     string
+		args    []any
 	}
 	var stmts []stmt
 	if len(diff.Removed) > 0 {
@@ -233,7 +272,7 @@ func (c *Children) Save(ctx context.Context, parent string, diff source.ChildDif
 			return errors.New("sqlsource: invalid id in the removed children")
 		}
 		q, a := c.buildRemove(p, diff.Removed)
-		stmts = append(stmts, stmt{q, a})
+		stmts = append(stmts, stmt{sql: q, args: a})
 	}
 	for _, w := range diff.Rows {
 		if w.Exists || c.kind == direct {
@@ -241,7 +280,7 @@ func (c *Children) Save(ctx context.Context, parent string, diff source.ChildDif
 				return fmt.Errorf("sqlsource: invalid child id %q", w.ID)
 			}
 			if q, a := c.buildUpdate(p, w); q != "" {
-				stmts = append(stmts, stmt{q, a})
+				stmts = append(stmts, stmt{sql: q, args: a})
 			}
 			continue
 		}
@@ -249,11 +288,24 @@ func (c *Children) Save(ctx context.Context, parent string, diff source.ChildDif
 		if err != nil {
 			return err
 		}
-		stmts = append(stmts, stmt{q, a})
+		insert := stmt{sql: q, args: a}
+		if c.restore {
+			insert.restore = &w
+		}
+		stmts = append(stmts, insert)
 	}
 	return c.src.InTx(ctx, func(ctx context.Context) error {
 		tx := txFor(ctx, c.src.db)
 		for _, s := range stmts {
+			if s.restore != nil {
+				ok, err := c.restoreLink(ctx, tx, p, *s.restore)
+				if err != nil {
+					return err
+				}
+				if ok {
+					continue
+				}
+			}
 			if _, err := tx.ExecContext(ctx, s.sql, s.args...); err != nil {
 				return err
 			}
@@ -261,3 +313,74 @@ func (c *Children) Save(ctx context.Context, parent string, diff source.ChildDif
 		return nil
 	})
 }
+
+// SaveIDs is Save for a HasMany with nested children. As with Save, the caller
+// owns the outer transaction. Foreign keys should cascade when deleting a parent.
+func (c *Children) SaveIDs(ctx context.Context, parent string, diff source.ChildDiff) ([]string, error) {
+	if c.kind != hasMany {
+		return nil, errors.New("sqlsource: nested writes require HasMany")
+	}
+	if err := c.checkDB(ctx); err != nil {
+		return nil, err
+	}
+	p, err := c.parentArg(parent)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]string, len(diff.Rows))
+	err = c.src.InTx(ctx, func(ctx context.Context) error {
+		if len(diff.Removed) > 0 {
+			if err := c.Save(ctx, parent, source.ChildDiff{Removed: diff.Removed}); err != nil {
+				return err
+			}
+		}
+		for i, row := range diff.Rows {
+			if row.Exists {
+				if err := c.Save(ctx, parent, source.ChildDiff{Rows: []source.ChildWrite{row}}); err != nil {
+					return err
+				}
+				ids[i] = row.ID
+			} else {
+				values := without(row.Values, c.IdentityColumns()...)
+				values[c.parent] = p
+				id, err := c.src.Create(ctx, values)
+				if err != nil {
+					return err
+				}
+				ids[i] = id
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ids, nil
+}
+
+func (c *Children) restoreLink(ctx context.Context, tx *sql.Tx, parent any, w source.ChildWrite) (bool, error) {
+	values := without(w.Values, c.IdentityColumns()...)
+	sets := []string{c.src.dialect.quote(c.deleted) + " = NULL"}
+	args := []any{}
+	for _, col := range slices.Sorted(maps.Keys(values)) {
+		sets = append(sets, c.src.dialect.quote(col)+" = ?")
+		args = append(args, values[col])
+	}
+	all := *c
+	all.deleted = ""
+	where, bindings := all.where(parent, []string{w.ID})
+	q, args := c.src.finish("UPDATE "+c.src.table+" SET "+strings.Join(sets, ", ")+where+" AND "+c.src.dialect.quote(c.deleted)+" IS NOT NULL", append(args, bindings...))
+	res, err := tx.ExecContext(ctx, q, args...)
+	if err != nil {
+		return false, err
+	}
+	count, err := res.RowsAffected()
+	if count > 1 {
+		return false, errors.New("sqlsource: duplicate soft-deleted pivot links")
+	}
+	return count == 1, err
+}
+
+// PurgesChildren reports whether an owned child's removal permanently deletes it.
+// Soft-deleted rows and detachable links keep their files.
+func (c *Children) PurgesChildren() bool { return c.kind == hasMany && c.deleted == "" }

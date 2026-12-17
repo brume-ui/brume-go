@@ -18,6 +18,7 @@ import (
 
 // plannedRow is one JSON repeater row as a save judges it (RelationPlanner's prepared node).
 type plannedRow struct {
+	writes    map[string]any // relation columns, updated with archived file paths
 	path      string         // concrete: items.0, items.0.lines.3
 	template  string         // the repeater's template: items, items.*.lines
 	index     int            // the row's position in its repeater

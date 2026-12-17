@@ -72,7 +72,7 @@ func isInertia(r *http.Request) bool { return r.Header.Get("X-Inertia") != "" }
 // Accept header whose first type is JSON. A form dialog's X-Brume-Form header
 // counts too, as for brume-laravel's 401, 403 and 404 answers.
 func wantsJSON(r *http.Request) bool {
-	if hasFormHeader(r) {
+	if strings.HasSuffix(r.URL.Path, "/_brume/step") || strings.HasSuffix(r.URL.Path, "/_brume/draft") || hasFormHeader(r) || r.Header.Get("X-Brume-Metric") != "" || r.Header.Get("X-Brume-Fragment") != "" {
 		return true
 	}
 	accept := r.Header.Get("Accept")

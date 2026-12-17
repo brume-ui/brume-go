@@ -104,6 +104,7 @@ func (t *Tokens) Open(token string, now time.Time) (Claims, error) {
 // repeater ("items", "items.*.lines") and the row's key (_brume.key). A token without a chain
 // (every token issued before rows had uploads) is a root field's.
 type RowRef struct {
+	ID   string `json:"i,omitempty"`
 	Path string `json:"p"`
 	Key  string `json:"k"`
 }

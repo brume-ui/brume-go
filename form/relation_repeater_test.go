@@ -198,16 +198,6 @@ func TestRelationRepeaterChecks(t *testing.T) {
 		render(f)
 	}, "An Eloquent relation requires a model owner, not a JSON row.")
 
-	for typ, build := range map[string]func(r *Form){
-		"upload": func(r *Form) { r.File("file", "F") },
-		"remote": func(r *Form) { r.Select("c", "C").Remote(products(), nil) },
-	} {
-		has(t, typ, func() {
-			f := New("x")
-			f.Repeater("l", "L", build).HasMany(lineStore())
-			f.Envelope(Env{Locale: zh, SubmitURL: "/x", FormID: "x", OptionsURL: "/o"}, "create")
-		}, "fields inside relation rows are not supported yet")
-	}
 	has(t, "editor images", func() {
 		f := New("x")
 		f.Repeater("l", "L", func(r *Form) { r.RichText("body", "B") }).HasMany(lineStore())

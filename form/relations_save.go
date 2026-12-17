@@ -30,7 +30,7 @@ import (
 //     child's stored list). An existing row keeps only the columns whose value differs from the
 //     stored one (on parsed JSON; two numbers as Eloquent compares them, by their string forms),
 //     plus the order column when its position changed. A new row has every submitted column plus
-//     the order column. A Direct selection has no columns: the store sets its foreign key.
+//     the order column. A Direct selection can carry extras. Its store sets the foreign key.
 //
 // An untouched container (absent, read-only or inactive) gets no Save, and neither does a
 // touched one with nothing removed, no new row and no changed column. BelongsTo and JSON pickers
@@ -44,11 +44,33 @@ func (f *Form) SaveRelations(ctx context.Context, parent string) error {
 	if p == nil {
 		return errors.New("brume: SaveRelations has no relation plan: run ValidateSave on the form first")
 	}
+	return f.savePlan(ctx, parent, p)
+}
+func (f *Form) savePlan(ctx context.Context, parent string, p *relationPlan) error {
 	for _, c := range p.containers {
 		if !c.touched {
 			continue
 		}
 		switch c.fld.relation() {
+		case relBelongsTo:
+			if c.fld.relatedSource != nil && len(c.fld.extraColumns()) > 0 {
+				for _, row := range c.rows {
+					before, err := c.fld.relatedSource.Find(ctx, row.id)
+					if err != nil {
+						return wrapFieldErr(err, row.path)
+					}
+					values, err := f.root().rowColumns(c.fld.rowForm(), row.values, before, row.path)
+					if err != nil {
+						return err
+					}
+					if len(values) > 0 {
+						if err := c.fld.relatedSource.Update(ctx, row.id, values); err != nil {
+							return wrapFieldErr(err, row.path)
+						}
+					}
+				}
+			}
+			continue
 		case relRepeater, relPivot, relDirect:
 		default:
 			continue
@@ -56,6 +78,39 @@ func (f *Form) SaveRelations(ctx context.Context, parent string) error {
 		diff, changed, err := f.root().childDiff(c)
 		if err != nil {
 			return err
+		}
+		if slices.ContainsFunc(c.rows, func(row relationRow) bool { return row.nested != nil }) {
+			store, ok := c.fld.childStore().(source.ChildIDStore)
+			if !ok {
+				return errors.New("brume: nested rows require a store returning child IDs")
+			}
+			ids := make([]string, len(c.rows))
+			for i, r := range c.rows {
+				ids[i] = r.id
+			}
+			if changed {
+				ids, err = store.SaveIDs(ctx, parent, diff)
+				if err != nil {
+					return wrapFieldErr(err, c.fld.path())
+				}
+			}
+			if len(ids) != len(c.rows) {
+				return errors.New("brume: child store returned wrong number of IDs")
+			}
+			seen := map[string]bool{}
+			for i, row := range c.rows {
+				id := ids[i]
+				if id == "" || seen[id] || row.exists && id != row.id {
+					return errors.New("brume: invalid saved child identity")
+				}
+				seen[id] = true
+				if row.nested != nil {
+					if err := f.savePlan(ctx, id, row.nested); err != nil {
+						return wrapFieldErr(err, row.path)
+					}
+				}
+			}
+			continue
 		}
 		if !changed {
 			continue
@@ -79,15 +134,12 @@ func (f *Form) childDiff(c *containerPlan) (source.ChildDiff, bool, error) {
 	changed := len(c.removed) > 0
 	for _, row := range c.rows {
 		values := source.Record{}
-		if fld.relation() != relDirect {
+		if fld.relation() != relDirect || len(fld.extraColumns()) > 0 {
 			before := source.Record{}
 			if row.exists && stored[row.id] != nil {
 				before = stored[row.id]
 			}
-			path := fld.path()
-			if !fld.singleSelection() {
-				path += "." + strconv.Itoa(row.position)
-			}
+			path := row.path
 			var err error
 			if values, err = f.rowColumns(fld.rowForm(), row.values, before, path); err != nil {
 				return source.ChildDiff{}, false, err
@@ -122,10 +174,20 @@ func (f *Form) childDiff(c *containerPlan) (source.ChildDiff, bool, error) {
 func (f *Form) rowColumns(rows *Form, values map[string]any, stored source.Record, path string) (source.Record, error) {
 	out := source.Record{}
 	for _, child := range rows.root().fields {
-		if child.typ == "display" || !present(values, child.path()) {
+		if child.relationContainer() || child.typ == "display" || !present(values, child.path()) {
 			continue
 		}
 		v, _ := lookup(values, child.path())
+		if child.typ == "upload" {
+			a, ok := v.(archived)
+			if !ok {
+				return nil, errors.New("brume: relation upload requires Archive")
+			}
+			if err := writeColumn(out, child.columnName(), a.value); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if child.rows != nil {
 			nested, err := f.fillRows(child, v, path+"."+child.path())
 			if err != nil {

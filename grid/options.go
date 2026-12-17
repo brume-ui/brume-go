@@ -159,3 +159,13 @@ func optionsBody(items []source.OptionItem, page, perPage int, more bool) map[st
 	}
 	return map[string]any{"data": data, "pagination": map[string]any{"page": page, "perPage": perPage, "hasMore": more}}
 }
+
+// SelectTable opens the remote options in a searchable table.
+func (fl *Filter) SelectTable(src *source.OptionSource, valueField, labelField string) *Filter {
+	return fl.setInput("SelectTable", fl.remoteInput("SelectTable", "selectTable", src, valueField, labelField))
+}
+
+// MultipleSelectTable picks several rows using the same scoped options endpoint.
+func (fl *Filter) MultipleSelectTable(src *source.OptionSource, valueField, labelField string) *Filter {
+	return fl.setInput("MultipleSelectTable", fl.remoteInput("MultipleSelectTable", "multipleSelectTable", src, valueField, labelField))
+}

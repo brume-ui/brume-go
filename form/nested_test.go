@@ -1,0 +1,196 @@
+package form
+
+import (
+	"context"
+	"github.com/brume-ui/brume-go/internal/contract"
+	"github.com/brume-ui/brume-go/source"
+	"github.com/brume-ui/brume-go/upload"
+	"testing"
+)
+
+type returningStore struct{ savingStore }
+
+func (s *returningStore) SaveIDs(ctx context.Context, parent string, diff source.ChildDiff) ([]string, error) {
+	s.saved = append(s.saved, diff)
+	ids := make([]string, len(diff.Rows))
+	for i, r := range diff.Rows {
+		ids[i] = r.ID
+		if ids[i] == "" {
+			ids[i] = "42"
+		}
+	}
+	return ids, nil
+}
+
+type trackedStore struct {
+	savingStore
+	parents []string
+}
+
+func (s *trackedStore) Save(ctx context.Context, parent string, diff source.ChildDiff) error {
+	s.parents = append(s.parents, parent)
+	return s.savingStore.Save(ctx, parent, diff)
+}
+func TestNestedChildren(t *testing.T) {
+	lines := &returningStore{}
+	lines.children = map[string][]source.Child{"5": {{ID: "7", Values: source.Record{"sku": "a"}}}}
+	parts := &trackedStore{}
+	parts.children = map[string][]source.Child{"7": {{ID: "8", Values: source.Record{"label": "old"}}}}
+	f := New("Orders").ForRecord(source.Record{"id": int64(5)})
+	f.Repeater("lines", "Lines", func(r *Form) {
+		r.Text("sku", "SKU")
+		r.Repeater("parts", "Parts", func(part *Form) { part.Text("label", "Label").Required() }).HasMany(parts)
+	}).HasMany(lines)
+	env := Env{Locale: zh, RecordKey: "5", SubmitURL: "/orders/5", FormID: "orders"}
+	node, err := f.Envelope(env, "edit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract.Assert(t, map[string]any{"schemaVersion": "0.4.0", "page": node}, "PageEnvelope")
+	_, bad := validateSave(t, f, env, `{"lines":[{"_brume":{"key":"a","id":"7"},"parts":[{"_brume":{"key":"p","id":"9"},"label":"X"}]}]}`)
+	if bad == nil {
+		t.Fatal("accepted another parent's child")
+	}
+	_, verr := validateSave(t, f, env, `{"lines":[{"_brume":{"key":"a","id":"7"},"sku":"a","parts":[{"_brume":{"key":"p","id":"8"},"label":"new"}]},{"_brume":{"key":"b"},"sku":"b","parts":[{"_brume":{"key":"q"},"label":"added"}]}]}`)
+	wantErrors(t, verr, nil)
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	if len(parts.parents) != 2 || parts.parents[0] != "7" || parts.parents[1] != "42" || parts.saved[0].Rows[0].Values["label"] != "new" || parts.saved[1].Rows[0].Values["label"] != "added" {
+		t.Fatal(parts)
+	}
+	if _, exists := lines.saved[0].Rows[1].Values["parts"]; exists {
+		t.Fatal("nested rows leaked into parent")
+	}
+}
+func TestDirectExtras(t *testing.T) {
+	store := &savingStore{}
+	f := New("Order")
+	f.RelationPicker("members", "Members", products()).Direct(store).Extra(func(e *Form) { e.Text("note", "Note") })
+	_, err := validateSave(t, f, Env{Locale: zh}, `{"members":[{"id":"3","note":"OK","order_id":23}]}`)
+	wantErrors(t, err, nil)
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	values := store.saved[0].Rows[0].Values
+	if len(values) != 1 || values["note"] != "OK" {
+		t.Fatal(values)
+	}
+}
+func TestHasManyRemoteAndUpload(t *testing.T) {
+	k := newUploadKit(t)
+	env := archiveEnv(k, "5")
+	env.OptionsURL = "/options"
+	store := &savingStore{children: map[string][]source.Child{"5": {{ID: "7", Values: source.Record{"id": int64(7)}}}}}
+	var seen []source.OptionContext
+	f := New("Order").ForRecord(source.Record{"id": int64(5)})
+	f.Repeater("lines", "Lines", func(r *Form) {
+		r.File("doc", "Document")
+		r.Select("customer", "Customer").Remote(customersBy(customerRows(), &seen), nil)
+	}).HasMany(store)
+	chain := []upload.RowRef{{Path: "lines", Key: "record:7", ID: "7"}}
+	if slot, err := f.UploadSlot(env, "lines.0.doc", chain); err != nil || !slot.Editable {
+		t.Fatal(slot, err)
+	}
+	if _, err := f.UploadSlot(env, "lines.0.doc", []upload.RowRef{{Path: "lines", Key: "record:8", ID: "8"}}); err == nil {
+		t.Fatal("foreign upload target")
+	}
+	if _, err := options(t, f, env, `field=lines.*.customer&rowContext=[{"path":"lines","key":"record:7","id":"7"}]`); err != nil || seen[0].Record["id"] != int64(7) {
+		t.Fatal(err, seen)
+	}
+	token, _ := k.stage(t, "test", "pdf", upload.Claims{User: "1", Form: env.FormID, Record: ptrTo("5"), Field: "lines.*.doc", Row: chain, Mime: "application/pdf", Name: "test.pdf"})
+	clean, bad := validateSave(t, f, env, `{"lines":[{"_brume":{"key":"record:7","id":"7"},"customer":"1","doc":{"token":"`+token+`"}}]}`)
+	wantErrors(t, bad, nil)
+	if _, err := archive(f, env, clean, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	path, ok := store.saved[0].Rows[0].Values["doc"].(string)
+	if !ok || !k.stored(t, path) {
+		t.Fatal(store.saved)
+	}
+}
+
+func TestHasManyPivotPicker(t *testing.T) {
+	lines := &returningStore{}
+	lines.children = map[string][]source.Child{"5": {{ID: "7", Values: source.Record{"id": int64(7)}}}}
+	gifts := &trackedStore{}
+	gifts.children = map[string][]source.Child{"7": {{ID: "2", Values: source.Record{"qty": int64(1)}}}}
+	f := New("Promotion").ForRecord(source.Record{"id": int64(5)})
+	f.Repeater("lines", "Lines", func(r *Form) {
+		r.RelationPicker("gifts", "Gifts", products()).Pivot(gifts).Extra(func(e *Form) { e.Number("qty", "Quantity").Required() })
+	}).HasMany(lines)
+	env := productEnv()
+	env.RecordKey = "5"
+	node, err := f.Envelope(env, "edit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract.Assert(t, map[string]any{"schemaVersion": "0.4.0", "page": node}, "PageEnvelope")
+	doc, err := options(t, f, env, `field=lines.*.gifts&value[]=2&rowContext=[{"path":"lines","key":"record:7","id":"7"}]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract.Assert(t, doc, "PickerSearchResponse")
+	_, bad := validateSave(t, f, env, `{"lines":[{"_brume":{"key":"record:7","id":"7"},"gifts":[{"id":"3","qty":2}]}]}`)
+	wantErrors(t, bad, nil)
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	if len(gifts.saved) != 1 || gifts.parents[0] != "7" || gifts.saved[0].Removed[0] != "2" || gifts.saved[0].Rows[0].ID != "3" {
+		t.Fatal(gifts.saved)
+	}
+}
+
+type permanentChildren struct{ savingStore }
+
+func (*permanentChildren) PurgesChildren() bool { return true }
+func TestRemovedChildFiles(t *testing.T) {
+	k := newUploadKit(t)
+	env := archiveEnv(k, "5")
+	path := "brume/brume.products/old.pdf"
+	k.put(t, path)
+	store := &permanentChildren{}
+	store.children = map[string][]source.Child{"5": {{ID: "7", Values: source.Record{"doc": path}}}}
+	f := New("Order").ForRecord(source.Record{"id": int64(5)})
+	f.Repeater("lines", "Lines", func(r *Form) { r.File("doc", "Doc") }).HasMany(store)
+	files, err := f.FilesForDelete(context.Background(), f.Record(), "5")
+	if err != nil || len(files) != 1 || files[0] != path {
+		t.Fatal(files, err)
+	}
+	clean, bad := validateSave(t, f, env, `{"lines":[]}`)
+	wantErrors(t, bad, nil)
+	if _, err := archive(f, env, clean, context.Canceled); err == nil || !k.stored(t, path) {
+		t.Fatal("rollback lost file", err)
+	}
+	if _, err := archive(f, env, clean, nil); err != nil || k.stored(t, path) {
+		t.Fatal("commit kept file", err)
+	}
+}
+
+func TestPivotExtraOptions(t *testing.T) {
+	store := &savingStore{}
+	store.children = map[string][]source.Child{"5": {{ID: "2", Values: source.Record{"qty": int64(5)}}}}
+	var seen []source.OptionContext
+	f := New("Order").ForRecord(source.Record{"id": int64(5)})
+	f.RelationPicker("gifts", "Gifts", products()).Pivot(store).Extra(func(e *Form) {
+		e.Select("customer", "Customer").Remote(customersBy(customerRows(), &seen), nil)
+	})
+	env := productEnv()
+	env.RecordKey = "5"
+	const ancestors = `&ancestorSources=[{"path":"gifts","rowContext":[],"depends":{}}]`
+	const row = `field=gifts.*.customer&rowContext=[{"path":"gifts","key":"2","id":"2"}]`
+	if _, err := options(t, f, env, row+ancestors); err != nil || len(seen) != 1 || seen[0].Record["qty"] != int64(5) {
+		t.Fatal(err, seen)
+	}
+	for _, query := range []string{row + `&ancestorSources=[{"path":"other","rowContext":[],"depends":{}}]`, `field=gifts.*.customer&rowContext=[{"path":"gifts","key":"999","id":"999"}]` + ancestors} {
+		if _, err := options(t, f, env, query); err == nil {
+			t.Fatal(query)
+		}
+	}
+	if _, err := validateSave(t, f, env, `{"gifts":[{"id":"2","customer":"999"}]}`); err == nil {
+		t.Fatal("invalid extra accepted")
+	}
+}

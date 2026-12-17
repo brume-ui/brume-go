@@ -19,6 +19,9 @@ import (
 // Editor is a column's inline editor (an InlineEditor), declared with Column.Editable; the
 // switch has Column.Switch. The zero Editor is a text editor.
 type Editor struct {
+	keys              []SwitchKey
+	component         map[string]any
+	validate          Rule
 	typ               string // text, textarea, number, select, radio, switch, date, currency
 	maxLength         int
 	min, max, step    *float64
@@ -119,7 +122,15 @@ func (e Editor) schema() map[string]any {
 				s[name] = *v
 			}
 		}
-	case "select", "radio":
+	case "tags":
+		if len(e.options) > 0 {
+			s["options"] = optionsSchema(e.options)
+		}
+	case "switchGroup":
+		s["keys"] = e.keys
+	case "custom":
+		s["component"] = e.component
+	case "select", "radio", "checkbox":
 		s["options"] = optionsSchema(e.options)
 	case "switch":
 		if e.onLabel != "" {
@@ -153,7 +164,7 @@ func (e Editor) readOnlyDisplay(locale string) map[string]any {
 		}
 		options["true"] = map[string]any{"label": on, "tone": "success"}
 		options["false"] = map[string]any{"label": off, "tone": "neutral"}
-	case "select", "radio":
+	case "select", "radio", "checkbox":
 		for _, o := range e.options {
 			options[o.Value] = map[string]any{"label": o.Label, "tone": "neutral"}
 		}
@@ -170,6 +181,8 @@ func (e Editor) cellValue(v any) any {
 	switch e.typ {
 	case "switch":
 		return phpTruthy(v)
+	case "checkbox", "tags":
+		return storedList(v)
 	case "date":
 		return editorDate(v, e.withTime)
 	case "currency":
@@ -184,7 +197,7 @@ func (e Editor) cellValue(v any) any {
 // prepare is the request's value as the rules see it: except for text and textarea, a blank
 // string is nil, in a list too.
 func (e Editor) prepare(v any) any {
-	if e.typ == "text" || e.typ == "textarea" {
+	if e.typ == "custom" || e.typ == "text" || e.typ == "textarea" {
 		return v
 	}
 	switch x := v.(type) {
@@ -223,6 +236,20 @@ func (e Editor) check(locale, attribute string, v any) []string {
 		errs = append(errs, i18n.T(locale, key, all))
 	}
 	switch e.typ {
+	case "custom":
+		if !isScalarJSON(v) {
+			fail("grid.cell.not_text", nil)
+		} else if msg := e.validate(locale, attribute, v); msg != "" {
+			errs = append(errs, msg)
+		}
+	case "switchGroup":
+		if !e.validGroup(v) {
+			fail("validation.boolean", nil)
+		}
+	case "checkbox", "tags":
+		if !e.validItems(v) {
+			fail("validation.in", nil)
+		}
 	case "select", "radio":
 		if _, ok := e.matchOption(v); !ok {
 			fail("validation.in", nil)
@@ -278,6 +305,8 @@ func (e Editor) saved(v any) any {
 		return nil
 	}
 	switch e.typ {
+	case "checkbox", "tags":
+		return e.listJSON(v)
 	case "select", "radio":
 		opt, _ := e.matchOption(v)
 		return opt

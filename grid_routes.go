@@ -133,6 +133,14 @@ func (a *Admin) serveGridPage(w *sessionWriter, r *http.Request, rt *route) {
 	if g == nil {
 		return
 	}
+	var layout PageNode
+	if rt.layout != nil {
+		layout = rt.layout(r)
+		if r.Header.Get("X-Brume-Metric") != "" {
+			a.renderCustom(w, r, layout)
+			return
+		}
+	}
 	env := a.gridEnv(r, rt)
 	if rt.res != nil {
 		links, ok := a.resourceLinks(w, r, rt)
@@ -160,6 +168,12 @@ func (a *Admin) serveGridPage(w *sessionWriter, r *http.Request, rt *route) {
 	if err != nil {
 		a.logger.Error("brume: grid envelope", "err", err, "path", r.URL.Path)
 		a.serverError(w, r)
+		return
+	}
+	if layout != nil {
+		delete(page, "type")
+		layout["grid"] = page
+		a.renderCustom(w, r, layout)
 		return
 	}
 	a.render(w, r, PageNode(page), http.StatusOK)
@@ -234,6 +248,10 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 	formOptions := rt.res != nil && sub == "/form-options"
 	uploads := rt.res != nil && sub == "/upload"
 	switch {
+	case rt.res != nil && sub == "/step":
+		e, known = gridEndpoint{allow: "POST"}, true
+	case rt.res != nil && sub == "/draft":
+		e, known = gridEndpoint{allow: "PUT, DELETE"}, true
 	case formOptions:
 		e, known = gridEndpoint{allow: "GET, HEAD"}, true
 	case uploads:
@@ -254,6 +272,14 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 	}
 	if !known {
 		writeJSONError(w, http.StatusNotFound, i18n.T(st.locale, "grid.endpoint_unavailable", nil))
+		return true
+	}
+	if rt.res != nil && (sub == "/step" || sub == "/draft") {
+		action := resStore
+		if id != "" {
+			action = resUpdate
+		}
+		a.serveResourceAction(w, r, rt, action, id, sub)
 		return true
 	}
 	if formOptions {

@@ -28,6 +28,7 @@ import (
 
 // Config configures an Admin. Zero values take the documented defaults.
 type Config struct {
+	DraftDir           string // private directory outside the web root for Steps drafts
 	Frontend           fs.FS  // optional Vite dist root, including .vite/manifest.json
 	Prefix             string // default "/admin"; "/" mounts at the root
 	AppName            string // default "Brume"
@@ -148,6 +149,7 @@ type Admin struct {
 
 // route is a page registered with Page (build), Grid (grid, uri) or Resource (grid, uri, res).
 type route struct {
+	layout     func(*http.Request) PageNode
 	param      string
 	title      string
 	permission string
@@ -566,6 +568,7 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 		a.serveGridPage(w, r, rt)
 		return
 	}
+	w.Header().Add("Vary", "X-Brume-Fragment")
 	node, err := rt.build(r)
 	switch {
 	case errors.Is(err, ErrNotFound):
@@ -578,6 +581,10 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	case node == nil:
 		a.logger.Error("brume: build page returned no page", "path", r.URL.Path)
 		a.serverError(w, r)
+	case node["fragment"] != nil && r.Header.Get("X-Brume-Fragment") == "1":
+		renderFragment(w, node["fragment"].(Fragment))
+	case node["type"] == "page" || r.Header.Get("X-Brume-Metric") != "":
+		a.renderCustom(w, r, node)
 	default:
 		a.render(w, r, node, http.StatusOK)
 	}

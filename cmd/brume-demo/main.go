@@ -99,6 +99,7 @@ func run() error {
 	}
 	cfg := brume.Config{
 		Prefix:     "/admin",
+		DraftDir:   filepath.Join(filepath.Dir(*dbPath), "drafts"),
 		AppName:    "Brume Demo",
 		Secret:     secret,
 		Auth:       users{db: db},
@@ -173,6 +174,9 @@ func cleanUploads(ctx context.Context, admin *brume.Admin) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+			if err := admin.CleanDrafts(ctx); err != nil {
+				slog.Error("clean drafts", "err", err)
+			}
 			if err := admin.CleanUploads(ctx); err != nil {
 				slog.Error("brume-demo: clean uploads", "err", err)
 			}
@@ -205,6 +209,7 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 	// 驗證碼示範 is not in the menu, as in the workbench.
 	admin.Resource("/captcha-demos", "驗證碼示範", captchaDemoResource{db: db}, brume.PermissionKey("captcha-demos"))
 
+	registerAdvanced(admin, db)
 	admin.Menu(
 		brume.MenuItem{Title: "menu.dashboard", Icon: "layout-dashboard", URL: "/"},
 		brume.MenuItem{Title: "資料", Icon: "database", Children: []brume.MenuItem{
@@ -219,6 +224,7 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 			{Title: "分類排序", Icon: "list-tree", URL: "/product-category-tree"},
 		}},
 		brume.MenuItem{Title: "示範頁", Icon: "sparkles", Children: []brume.MenuItem{
+			{Title: "滿額贈", URL: "/promotions"}, {Title: "關聯組合", URL: "/compositions"}, {Title: "分類管理", URL: "/category-board"},
 			{Title: "Hello", Icon: "hand", URL: "/hello"},
 			{Title: "機密頁", Icon: "lock", URL: "/secret"},
 		}},

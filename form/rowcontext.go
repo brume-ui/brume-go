@@ -1,8 +1,10 @@
 package form
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"github.com/brume-ui/brume-go/source"
 	"slices"
 	"strings"
 
@@ -67,8 +69,8 @@ func parseChain(v any) ([]chainLink, bool) {
 }
 
 // ParseRowContext reads a decoded rowContext parameter (a JSON list) as a row chain. ok is false
-// for anything FormOptionContext::chain refuses and for a link with an id: JSON repeater rows
-// have none (relation rows do not exist in this version).
+// for anything FormOptionContext::chain refuses and for a link with an empty id.
+// Resolution checks the supplied identities against the parent record.
 //
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
@@ -79,10 +81,13 @@ func ParseRowContext(v any) ([]upload.RowRef, bool) {
 	}
 	out := make([]upload.RowRef, len(links))
 	for i, l := range links {
-		if l.id != nil {
+		if l.id != nil && *l.id == "" {
 			return nil, false
 		}
 		out[i] = upload.RowRef{Path: l.path, Key: l.key}
+		if l.id != nil {
+			out[i].ID = *l.id
+		}
 	}
 	return out, true
 }
@@ -92,6 +97,9 @@ func linksOf(chain []upload.RowRef) []chainLink {
 	out := make([]chainLink, len(chain))
 	for i, r := range chain {
 		out[i] = chainLink{path: r.Path, key: r.Key}
+		if r.ID != "" {
+			out[i].id = &r.ID
+		}
 	}
 	return out
 }
@@ -102,26 +110,65 @@ func linksOf(chain []upload.RowRef) []chainLink {
 // chain must have one link per parent, each link's path the parent's template, its key a string
 // of 1 to 512 bytes and no id; else ErrInvalidRowContext. Stored rows Go cannot read are an
 // error (a 500). recordKey is the key legacy rows hash (nil on create).
-func (f *Form) rowAt(d declared, chain []chainLink, recordKey *string) (*obj, bool, error) {
+func (f *Form) rowAt(ctx context.Context, d declared, chain []chainLink, recordKey *string) (*obj, source.Record, bool, error) {
 	r := f.root()
 	if len(chain) != len(d.parents) {
-		return nil, false, ErrInvalidRowContext
+		return nil, nil, false, ErrInvalidRowContext
 	}
 	decls := r.declarations()
 	var row *obj
+	rec := r.record
+	owner := recordKey
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	locked := false
 	ancestors := []rowRef{}
 	for i, parent := range d.parents {
 		link := chain[i]
-		if link.path != parent || link.key == "" || len(link.key) > maxRowKey || link.id != nil {
-			return nil, false, ErrInvalidRowContext
+		if link.path != parent || link.key == "" || len(link.key) > maxRowKey {
+			return nil, nil, false, ErrInvalidRowContext
 		}
 		container := declaredAt(decls, parent)
-		if container.typ == "relation" || container.relation() == relRepeater {
-			// A selection's or relation row's row context (remote fields in picker extras) is not supported yet.
-			return nil, false, ErrInvalidRowContext
+		locked = locked || !container.isEditable(rec)
+		if container.relation() == relRepeater {
+			rec = nil
+			ref := rowRef{Path: parent, Key: link.key}
+			if link.id != nil {
+				if owner == nil || *link.id == "" || link.key != "record:"+*link.id {
+					return nil, nil, false, ErrInvalidRowContext
+				}
+				children, err := container.childStore().Children(ctx, *owner, container.orderColumn())
+				if err != nil {
+					return nil, nil, false, wrapFieldErr(err, parent)
+				}
+				for _, child := range children {
+					if child.ID == *link.id {
+						if rec != nil {
+							return nil, nil, false, ErrInvalidRowContext
+						}
+						rec = child.Values
+						if rec == nil {
+							rec = source.Record{}
+						}
+					}
+				}
+				if rec == nil {
+					return nil, nil, false, ErrInvalidRowContext
+				}
+				ref.ID = *link.id
+			}
+			owner = link.id
+			row = newObj()
+			if rec != nil {
+				row = ordered(map[string]any(rec)).(*obj)
+			}
+			ancestors = append(ancestors, ref)
+			continue
 		}
-		locked = locked || !container.isEditable(r.record)
+		if container.typ == "relation" || link.id != nil {
+			return nil, nil, false, ErrInvalidRowContext
+		}
 		var stored any
 		switch {
 		case row != nil:
@@ -133,7 +180,7 @@ func (f *Form) rowAt(d declared, chain []chainLink, recordKey *string) (*obj, bo
 		}
 		rows, err := hydrateOrdered(stored, r, recordKey, parent, ancestors)
 		if err != nil {
-			return nil, false, wrapFieldErr(err, parent)
+			return nil, nil, false, wrapFieldErr(err, parent)
 		}
 		row = newObj()
 		for _, candidate := range rows {
@@ -144,7 +191,7 @@ func (f *Form) rowAt(d declared, chain []chainLink, recordKey *string) (*obj, bo
 		}
 		ancestors = append(ancestors, rowRef{Path: parent, Key: link.key})
 	}
-	return row, locked, nil
+	return row, rec, locked, nil
 }
 
 // declaredAt is the field declared at template, or nil.
@@ -193,7 +240,7 @@ func concreteTemplate(template, path string) bool {
 
 // sameChain reports whether a token's chain is exactly the row's (TempUploads::claim).
 func sameChain(a []upload.RowRef, b []rowRef) bool {
-	return slices.EqualFunc(a, b, func(x upload.RowRef, y rowRef) bool { return x.Path == y.Path && x.Key == y.Key })
+	return slices.EqualFunc(a, b, func(x upload.RowRef, y rowRef) bool { return x.Path == y.Path && x.Key == y.Key && x.ID == y.ID })
 }
 
 // rowsKey identifies a repeater's rows in one record: its template and the chain of the row

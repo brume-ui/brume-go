@@ -276,3 +276,18 @@ func uploadField(name, label, kind string, multiple bool) *Field {
 	fld.schema.set("kind", kind).set("multiple", multiple).set("accept", accept).set("maxSize", defaultMaxSizeKB*1024)
 	return fld
 }
+
+// Component is a registered custom field with a server-side rule.
+// It writes one column. Use Rules for additional checks.
+func (f *Form) Component(name, label, component string, props map[string]any, validate Rule) *Field {
+	if component == "" || validate == nil {
+		panic("brume: a custom field requires a component and validation rule")
+	}
+	ref := newObj().set("type", "component").set("name", component)
+	if props != nil {
+		ref.set("props", props)
+	}
+	fld := newField("custom", name, label)
+	fld.schema.set("component", ref)
+	return f.add(fld).Rules(validate)
+}

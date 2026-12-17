@@ -35,6 +35,11 @@ func (g *Grid) checkEditors() {
 	}
 	key := g.src.Key().Field
 	for _, c := range g.editableColumns() {
+		for _, k := range c.editor.keys {
+			if k.Key == key {
+				panic("brume: switch group cannot write the source key")
+			}
+		}
 		if c.key == key {
 			panic(fmt.Sprintf("brume: column %q is the Source's key, which finds the row every inline edit, action and selection sends back, so it cannot be edited inline", c.key))
 		}
@@ -45,6 +50,13 @@ func (g *Grid) checkEditors() {
 func (c *Column) fieldValue(row source.Record) any {
 	v := row[c.key]
 	if c.editor != nil {
+		if c.editor.typ == "switchGroup" {
+			group := map[string]any{}
+			for _, k := range c.editor.keys {
+				group[k.Key] = phpTruthy(row[k.Key])
+			}
+			return group
+		}
 		v = c.editor.cellValue(v)
 	}
 	return v
@@ -158,8 +170,8 @@ func (g *Grid) serveCell(ctx context.Context, env Env, w http.ResponseWriter, r 
 		WriteError(w, http.StatusNotFound, i18n.T(env.Locale, "grid.cell.not_found", nil), nil)
 		return
 	}
-	saved := c.editor.saved(value)
-	if err := g.src.Update(ctx, key, source.Record{c.key: saved}); err != nil {
+	changes := c.cellChanges(value)
+	if err := g.src.Update(ctx, key, changes); err != nil {
 		if errors.Is(err, source.ErrNotFound) {
 			WriteError(w, http.StatusNotFound, i18n.T(env.Locale, "grid.cell.not_found", nil), nil)
 			return
@@ -174,7 +186,7 @@ func (g *Grid) serveCell(ctx context.Context, env Env, w http.ResponseWriter, r 
 		return
 	}
 	rec := maps.Clone(rows[0])
-	rec[c.key] = saved
+	maps.Copy(rec, changes)
 	if after != nil {
 		rec = after[0]
 	}

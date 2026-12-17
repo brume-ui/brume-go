@@ -338,6 +338,15 @@ func (c *Column) exportValue(locale string, row source.Record) (any, error) {
 	if c.exportUsing != nil {
 		return c.exportScalar(locale, c.exportUsing(row[c.key], row), nil)
 	}
+	if c.editor != nil && c.editor.typ == "switchGroup" && c.value == nil {
+		labels := []string{}
+		for _, k := range c.editor.keys {
+			if phpTruthy(row[k.Key]) {
+				labels = append(labels, k.Label)
+			}
+		}
+		return c.exportScalar(locale, labels, nil)
+	}
 	v, err := c.cellValue(row)
 	if err != nil {
 		return nil, err

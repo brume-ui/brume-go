@@ -15,10 +15,13 @@ import (
 	"strings"
 	"testing"
 
+	brume "github.com/brume-ui/brume-go"
+	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/grid"
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/sqlsource"
+	"github.com/brume-ui/brume-go/upload"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -644,5 +647,110 @@ func TestDemoCategoryListTreeOrder(t *testing.T) {
 	}
 	if want := []string{"服飾/0/8", "外套/1/8", "空分類/2/0", "家居/0/7"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("tree order %v, want %v", got, want)
+	}
+}
+
+func TestAdvancedForms(t *testing.T) {
+	db := demoDB(t)
+	for _, res := range []interface {
+		Form(*http.Request, *form.Form) error
+	}{promotionResource{db}, compositionResource{db}} {
+		f := form.New("Demo")
+		if err := res.Form(httptest.NewRequest("GET", "/admin/example/create", nil), f); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := f.Envelope(form.Env{Locale: "zh_TW", FormID: "example", StepURL: "/admin/example/step", DraftURL: "/admin/example/draft", SubmitURL: "/admin/example", OptionsURL: "/admin/example/options", UploadURL: "/admin/example/upload"}, "create")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := json.Marshal(doc); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestPromotionRoundTrip(t *testing.T) {
+	db := demoDB(t)
+	src := sqlsource.New(db, sqlsource.SQLite, "promotions")
+	ctx := context.Background()
+	res := promotionResource{db}
+	env := form.Env{Locale: "zh_TW", Source: src, FormID: "promotions", SubmitURL: "/admin/promotions", StepURL: "/admin/promotions/step", DraftURL: "/admin/promotions/draft", OptionsURL: "/admin/promotions/options"}
+	f := form.New("滿額贈")
+	if err := res.Form(nil, f); err != nil {
+		t.Fatal(err)
+	}
+	var values map[string]any
+	if err := json.Unmarshal([]byte(`{"name":"滿千送","period":{"start":"2026-12-01T12:00","end":"2026-12-31T12:00"},"is_enabled":true,"conditions":[{"_brume":{"key":"first"},"amount":"1000.00","actions":[{"_brume":{"key":"gift"},"strategy":"all","freebies":[{"id":"1","is_limited":true,"given_limit":10}]}]}]}`), &values); err != nil {
+		t.Fatal(err)
+	}
+	err := src.InTx(ctx, func(ctx context.Context) error {
+		clean, err := f.ValidateSave(ctx, env, values)
+		if err != nil {
+			return fmt.Errorf("validate: %#v", err)
+		}
+		columns, err := f.Fill(clean)
+		if err != nil {
+			return err
+		}
+		key, err := src.Create(ctx, columns)
+		if err != nil {
+			return err
+		}
+		env.RecordKey = key
+		return f.SaveRelations(ctx, key)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := src.Find(ctx, env.RecordKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := form.New("滿額贈").ForRecord(rec)
+	if err := res.Form(nil, edit); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := edit.Envelope(env, "edit")
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(doc["values"])
+	if err != nil || !bytes.Contains(encoded, []byte(`"given_limit":10`)) {
+		t.Fatalf("%s %v", encoded, err)
+	}
+}
+
+func TestAdvancedPages(t *testing.T) {
+	a, err := newAdmin(brume.Config{Prefix: "/admin", Secret: []byte(demoSecret), LoginURL: "/login", DraftDir: t.TempDir(),
+		CurrentUser: func(*http.Request) (auth.User, bool) { return &user{id: 1, username: "admin", name: "Admin"}, true },
+		Storage:     upload.Local{Dir: t.TempDir(), BaseURL: "/uploads"},
+	}, demoDB(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pages := map[string]json.RawMessage{}
+	for _, path := range []string{"/category-board", "/promotions", "/promotions/create", "/compositions", "/compositions/create"} {
+		req := httptest.NewRequest("GET", "/admin"+path, nil)
+		req.Header.Set("X-Inertia", "true")
+		w := httptest.NewRecorder()
+		a.ServeHTTP(w, req)
+		var body struct {
+			Props struct {
+				Envelope json.RawMessage `json:"envelope"`
+			} `json:"props"`
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || len(body.Props.Envelope) == 0 || w.Code != 200 {
+			t.Fatalf("%s: %d %v %.250s", path, w.Code, err, w.Body.String())
+		}
+		pages[path] = body.Props.Envelope
+	}
+	if output := os.Getenv("BRUME_DEMO_CASES"); output != "" {
+		data, err := json.Marshal(pages)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(output, data, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 }

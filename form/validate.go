@@ -129,6 +129,9 @@ func (vd *validation) judge() (map[string]any, *errorList, error) {
 		// are planned (and their storage read) whether submitted or not.
 		// So is every relation container's: its children are read once per run.
 		for _, fld := range r.fields {
+			if vd.stepFields != nil && !vd.stepFields[fld] {
+				continue
+			}
 			if fld.rowForm() != nil {
 				if _, err := vd.value(fld); err != nil {
 					return nil, nil, err
@@ -142,6 +145,9 @@ func (vd *validation) judge() (map[string]any, *errorList, error) {
 	}
 	var plain, items []ruleSet
 	for _, fld := range r.fields {
+		if vd.stepFields != nil && !vd.stepFields[fld] {
+			continue
+		}
 		active, err := vd.isActive(fld)
 		if err != nil {
 			return nil, nil, err
@@ -171,6 +177,9 @@ func (vd *validation) judge() (map[string]any, *errorList, error) {
 
 	clean := map[string]any{}
 	for _, fld := range r.fields {
+		if vd.stepFields != nil && !vd.stepFields[fld] {
+			continue
+		}
 		if !vd.active[fld] {
 			continue
 		}
@@ -301,6 +310,7 @@ func (vd *validation) prepare() {
 }
 
 type validation struct {
+	stepFields  map[*Field]bool
 	ctx         context.Context
 	env         Env
 	form        *Form

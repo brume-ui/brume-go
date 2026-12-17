@@ -46,6 +46,13 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 				if !ok {
 					return fmt.Errorf("brume: a row's key %q is %#v, which cannot be a row id", k.Field, row[k.Field])
 				}
+				var files []string
+				if a.uploads.Storage != nil {
+					files, err = f.FilesForDelete(ctx, row, id)
+					if err != nil {
+						return err
+					}
+				}
 				n, err := src.Delete(ctx, []string{id})
 				if err != nil {
 					return err
@@ -56,7 +63,7 @@ func (a *Admin) resourceDeleter(r *http.Request, rt *route, src source.DataSourc
 				if err := f.FireDeleted(ctx, row); err != nil {
 					return err
 				}
-				if files := f.StoredFiles(row); len(files) > 0 && a.uploads.Storage != nil {
+				if len(files) > 0 {
 					txhook.AfterCommit(ctx, func() { a.uploads.DeleteStored(context.WithoutCancel(ctx), files) })
 				}
 				deleted++

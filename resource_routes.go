@@ -123,6 +123,9 @@ func methodNotAllowed(w http.ResponseWriter, allow []string) {
 // view and the route's ability (403), a create route of a Resource that is not Creatable (404),
 // the record (404), a record the Resource's EditableRows refuses (403), then the route itself.
 func (a *Admin) serveResource(w *sessionWriter, r *http.Request, rt *route, action, id string) {
+	a.serveResourceAction(w, r, rt, action, id, "")
+}
+func (a *Admin) serveResourceAction(w *sessionWriter, r *http.Request, rt *route, action, id, sub string) {
 	st := a.state(r)
 	if rt.permission != "" && (st.user == nil || !a.authorizer.Can(r.Context(), st.user, rt.permission, "view")) {
 		a.fail(w, r, a.ForbiddenPage(r))
@@ -168,6 +171,10 @@ func (a *Admin) serveResource(w *sessionWriter, r *http.Request, rt *route, acti
 	}
 	if id != "" && !rt.res.mayEdit(r, rec) {
 		a.fail(w, r, a.ForbiddenPage(r))
+		return
+	}
+	if sub != "" {
+		a.serveStep(w, r, rt, src, id, rec, sub == "/draft")
 		return
 	}
 	switch action {
@@ -238,7 +245,7 @@ func (a *Admin) formEnv(r *http.Request, rt *route, src source.DataSource, id st
 		SubmitURL:  u.record(id),
 		ListURL:    u.list(),
 		UploadURL:  u.endpoint(id, "upload"),
-		OptionsURL: u.endpoint(id, "form-options"),
+		OptionsURL: u.endpoint(id, "form-options"), StepURL: u.endpoint(id, "step"), DraftURL: u.endpoint(id, "draft"),
 		FormID:     formID(rt.uri),
 		Creatable:  rt.res.creatable(r),
 		RecordKey:  id,
@@ -275,7 +282,15 @@ func (a *Admin) serveForm(w *sessionWriter, r *http.Request, rt *route, src sour
 	} else {
 		a.prefillParent(r, rt, src, f)
 	}
-	pg, err := f.Envelope(a.formEnv(r, rt, src, id), mode)
+	env := a.formEnv(r, rt, src, id)
+	if f.HasDrafts() {
+		env.Draft, err = a.loadDraft(r, rt, id, f)
+		if err != nil {
+			a.failBuild(w, r, err, "brume: read draft")
+			return
+		}
+	}
+	pg, err := f.Envelope(env, mode)
 	if err != nil {
 		a.logger.Error("brume: form envelope", "err", err, "path", r.URL.Path)
 		a.serverError(w, r)

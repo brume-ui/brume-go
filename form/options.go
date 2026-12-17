@@ -136,7 +136,7 @@ const maxContextBytes = 65536
 //  1. field names a remote field by its template (items.*.product inside repeater rows), else
 //     ErrUnknownOptionSource (404);
 //  2. the context, each a JSON parameter of at most 64 KiB, else a 422 "Invalid options
-//     context." under its name: ancestorSources must be [] or absent (no relation pickers here);
+//     context." under its name: ancestorSources matches the picker owning the remote field;
 //     rowContext names the field's row, a {path, key} per repeater holding it, outermost first,
 //     path the repeater's template and key a stored row's or a new row's (none at the root);
 //     depends and dependencyContexts are objects whose keys are declared dependency names;
@@ -149,7 +149,7 @@ const maxContextBytes = 65536
 //     "Invalid options context." under depends.<name>, and the field's own rules (with "value"
 //     as the attribute) give their messages there;
 //  5. page (1 to 999999) and per_page (1 to 50), ^[1-9][0-9]{0,8}$ each, q (at most 1000 bytes),
-//     section (none here) and value (value[]=…, at most 100, each a key of the source, no
+//     section (a declared picker section) and value (value[]=…, at most 100, each a key of the source, no
 //     duplicates once normalized; tags take any distinct strings), else a 422 "Invalid options
 //     parameter." under its name.
 //
@@ -213,12 +213,26 @@ func (f *Form) remoteOptions(ctx context.Context, env Env, query url.Values) (ma
 		}
 		q = s
 	}
+	sections := fld.remote.Sections()
+	if params.has("section") && !params.isNull("section") {
+		key, ok := params.scalar("section")
+		if ok && fld.typ == "relation" {
+			for _, section := range sections {
+				if section.Field == key {
+					oc.Section = key
+					break
+				}
+			}
+		}
+		if oc.Section == "" {
+			return nil, page.Invalid("section", invalidOptionsParameter)
+		}
+	} else if len(sections) > 0 && fld.typ == "relation" && !params.has("value") {
+		oc.Section = sections[0].Field
+	}
 	set, err := fld.remote.Open(ctx, oc)
 	if err != nil {
 		return nil, err
-	}
-	if params.has("section") && !params.isNull("section") {
-		return nil, page.Invalid("section", invalidOptionsParameter)
 	}
 
 	if params.has("value") {
@@ -227,7 +241,21 @@ func (f *Form) remoteOptions(ctx context.Context, env Env, query url.Values) (ma
 			return nil, err
 		}
 		if fld.typ == "relation" {
-			return r.pickerResponse(ctx, env, fld, items, 1, perPage, false, true)
+			snap := r.newSnapshot(oc.Record, env)
+			if len(remote.parents) > 0 {
+				raw, _ := params.json("rowContext", []any{})
+				links, _ := parseChain(raw)
+				snap.pickerPath = remote.template
+				for _, link := range links {
+					ref := rowRef{Path: link.path, Key: link.key}
+					if link.id != nil {
+						ref.ID = *link.id
+					}
+					snap.pickerParents = append(snap.pickerParents, ref)
+				}
+				snap.recordKey = links[len(links)-1].id
+			}
+			return r.pickerResponse(ctx, env, fld, items, 1, perPage, false, snap)
 		}
 		return optionsResponse(items, 1, perPage, false), nil
 	}
@@ -236,7 +264,7 @@ func (f *Form) remoteOptions(ctx context.Context, env Env, query url.Values) (ma
 		return nil, err
 	}
 	if fld.typ == "relation" {
-		return r.pickerResponse(ctx, env, fld, items, pg, perPage, more, false)
+		return r.pickerResponse(ctx, env, fld, items, pg, perPage, more, nil)
 	}
 	return optionsResponse(items, pg, perPage, more), nil
 }
@@ -312,7 +340,9 @@ func (f *Form) optionContext(ctx context.Context, env Env, d declared, params op
 	if err != nil {
 		return oc, err
 	}
-	if list, ok := ancestors.([]any); !ok || len(list) > 0 {
+	list, isList := ancestors.([]any)
+	inPicker := len(d.parents) > 0 && declaredAt(r.declarations(), d.parents[len(d.parents)-1]).typ == "relation"
+	if !isList || (!inPicker && len(list) > 0) {
 		return oc, page.Invalid("ancestorSources", invalidOptionsContext)
 	}
 	rawRow, err := params.json("rowContext", []any{})
@@ -332,7 +362,13 @@ func (f *Form) optionContext(ctx context.Context, env Env, d declared, params op
 		return oc, err
 	}
 	recordKey := r.formRecordKey(env)
-	if _, _, err := r.rowAt(d, owner, recordKey); err != nil {
+	var ownerLocked bool
+	if inPicker {
+		oc.Record, ownerLocked, err = r.pickerOwner(ctx, env, d, owner, list)
+	} else {
+		_, oc.Record, _, err = r.rowAt(ctx, d, owner, recordKey)
+	}
+	if err != nil {
 		return oc, rowContextError(err)
 	}
 	depends, okDepends := rawDepends.(map[string]any)
@@ -380,16 +416,23 @@ func (f *Form) optionContext(ctx context.Context, env Env, d declared, params op
 		if !known {
 			return oc, page.Invalid("rowContext", invalidOptionsContext)
 		}
-		row, locked, err := r.rowAt(target, chain, recordKey)
+		var row *obj
+		var rec source.Record
+		var locked bool
+		if inPicker && slices.Equal(target.parents, d.parents) && slices.EqualFunc(chain, owner, sameLink) {
+			rec, locked = oc.Record, ownerLocked
+		} else {
+			row, rec, locked, err = r.rowAt(ctx, target, chain, recordKey)
+		}
 		if err != nil {
 			return oc, rowContextError(err)
 		}
 		value := depends[dep.name]
-		if locked || !target.fld.isEditable(r.record) {
-			if row != nil {
+		if locked || !target.fld.isEditable(rec) {
+			if row != nil && declaredAt(decls, target.parents[len(target.parents)-1]).relation() != relRepeater {
 				value, err = target.fld.valueFromJSON(plain(row).(map[string]any))
 			} else {
-				value, err = target.fld.valueFor(r.record)
+				value, err = target.fld.valueFor(rec)
 			}
 			if err != nil {
 				return oc, err
@@ -512,6 +555,19 @@ func (vd *validation) checkEligibility(clean map[string]any) error {
 			}
 			if err := vd.eligible(fld, ids); err != nil {
 				return err
+			}
+			rows, _ := v.([]any)
+			if fld.singleSelection() && v != nil {
+				rows = []any{v}
+			}
+			for i, item := range rows {
+				row, _ := item.(map[string]any)
+				if row == nil || i >= len(plan.rows) {
+					return errors.New("brume: invalid clean selection")
+				}
+				if err := vd.child(plan.rows[i], fld).checkEligibility(row); err != nil {
+					return err
+				}
 			}
 			continue
 		}
@@ -656,6 +712,9 @@ func (vd *validation) openSource(fld *Field, path string) (*source.OptionSet, er
 // checkEligibility's "Selection is not currently eligible.", after the rules (ruling T7-a).
 func (vd *validation) checkNewSelections() error {
 	for _, fld := range vd.form.fields {
+		if vd.stepFields != nil && !vd.stepFields[fld] {
+			continue
+		}
 		if fld.typ != "relation" {
 			continue
 		}
@@ -825,4 +884,93 @@ func phpJSON(v any) any {
 		}
 	}
 	return v
+}
+
+// pickerOwner resolves the parent picker before opening an extra's option
+// source. Picker extras cannot themselves contain a picker, so the remaining
+// prefix consists only of repeaters.
+func (f *Form) pickerOwner(ctx context.Context, env Env, d declared, chain []chainLink, raw []any) (source.Record, bool, error) {
+	invalid := page.Invalid("ancestorSources", invalidOptionsContext)
+	n := len(d.parents) - 1
+	if n < 0 || len(chain) != n+1 {
+		return nil, false, ErrInvalidRowContext
+	}
+	parent := declaredEntry(f.declarations(), d.parents[n])
+	link := chain[n]
+	if link.path != parent.template || link.id == nil || *link.id != link.key || link.key == "" || len(link.key) > maxRowKey {
+		return nil, false, ErrInvalidRowContext
+	}
+	args := url.Values{}
+	if len(raw) > 1 {
+		return nil, false, invalid
+	}
+	if len(raw) == 1 {
+		item, ok := raw[0].(map[string]any)
+		if !ok || item["path"] != parent.template {
+			return nil, false, invalid
+		}
+		prefix, ok := parseChain(item["rowContext"])
+		if !ok || !slices.EqualFunc(prefix, chain[:n], sameLink) {
+			return nil, false, invalid
+		}
+		if _, ok := item["depends"].(map[string]any); !ok {
+			return nil, false, invalid
+		}
+		for k, v := range item {
+			if k == "path" {
+				continue
+			}
+			if k != "rowContext" && k != "depends" && k != "dependencyContexts" {
+				return nil, false, invalid
+			}
+			b, err := json.Marshal(v)
+			if err != nil {
+				return nil, false, invalid
+			}
+			args.Set(k, string(b))
+		}
+	} else if n != 0 {
+		return nil, false, invalid
+	}
+	oc, err := f.optionContext(ctx, env, parent, optionParams(args))
+	if err != nil {
+		return nil, false, err
+	}
+	_, _, locked, err := f.rowAt(ctx, parent, chain[:n], f.formRecordKey(env))
+	if err != nil {
+		return nil, false, err
+	}
+	locked = locked || !parent.fld.isEditable(oc.Record)
+	set, err := parent.fld.remote.Open(ctx, oc)
+	if err != nil {
+		return nil, false, err
+	}
+	if id, ok := source.NormalizeKey(set.Key(), link.key); !ok || id != link.key {
+		return nil, false, ErrInvalidRowContext
+	}
+	env.Context = ctx
+	if n > 0 && chain[n-1].id != nil {
+		env.RecordKey = *chain[n-1].id
+	}
+	stored, err := f.newSnapshot(oc.Record, env).storedSelections(parent.fld)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, sel := range stored {
+		if sel.id == link.key {
+			return sel.rec, locked, nil
+		}
+	}
+	found, err := set.Lookup(ctx, []string{link.key})
+	if err != nil {
+		return nil, false, err
+	}
+	if len(found) != 1 || found[0].Value != link.key {
+		return nil, false, ErrInvalidRowContext
+	}
+	if parent.fld.relatedSource != nil {
+		rec, err := parent.fld.relatedSource.Find(ctx, link.key)
+		return rec, locked, err
+	}
+	return nil, locked, nil
 }
