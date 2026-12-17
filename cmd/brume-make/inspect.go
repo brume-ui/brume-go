@@ -13,7 +13,7 @@ import (
 )
 
 var capital = regexp.MustCompile("([a-z0-9])([A-Z])")
-var length = regexp.MustCompile("^(?:varchar|character varying|char)\\(([1-9][0-9]{0,5})\\)$")
+var length = regexp.MustCompile(`^(?:varchar|character varying|char)\(([1-9][0-9]{0,5})\)$`)
 
 func infer(name, typ string, required, unique bool) string {
 	lower := strings.ToLower(name)

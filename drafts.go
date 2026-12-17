@@ -229,7 +229,7 @@ func (a *Admin) serveStep(w http.ResponseWriter, r *http.Request, rt *route, src
 	}
 	body, large := phpval.ReadJSONBody(r)
 	if large {
-		writeJSONError(w, 413, http.StatusText(413))
+		writeJSONError(w, http.StatusRequestEntityTooLarge, http.StatusText(http.StatusRequestEntityTooLarge))
 		return
 	}
 	step, _ := body["step"].(string)
