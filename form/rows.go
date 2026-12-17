@@ -246,7 +246,13 @@ func (s *snapshot) rows(fld *Field, stored any, template string, ctx []rowRef, o
 		for _, child := range fld.rowForm().fields {
 			caps.set(child.path(), s.capability(child, owner))
 			var v any
-			if child.rows != nil {
+			if child.typ == "relation" {
+				sub := *s
+				sub.rec = source.Record(row)
+				sub.pickerPath, sub.pickerParents = template+".*."+child.path(), chain
+				v, err = sub.picker(child)
+				s.rowFields = sub.rowFields
+			} else if child.rows != nil {
 				v, err = s.rows(child, dataGet(row, child.columnName()), template+".*."+child.path(), chain, owner)
 			} else {
 				v, err = child.valueFromJSON(row)

@@ -1,17 +1,19 @@
 # Brume 本機功能對照
 
-2026-12-17。以本機工作目錄的實作為準，尚未發布。共用協定版本為 0.4.0。
+2026-12-18。Laravel alpha.16、Go alpha.10、Python 0.1.0a3 共用協定 0.4.0，前端依鎖檔安裝 npm alpha.49。
 
 | 功能 | brume-go | brume-python | brume-laravel |
 | --- | --- | --- | --- |
-| 前端套件 | alpha.47 | alpha.47 | alpha.47 |
-| 列表與表單 | Resource、行內編輯、動作 | Resource、12 種欄位、9 種行內編輯、單筆與批次刪除 | Resource、行內編輯、動作 |
-| 自訂頁、圖表 | GridLayout、Fragment、指標區間切換、表單 Widget | Dashboard | 自訂頁、元件、指標 |
-| 關聯 | HasMany 多層、Pivot、Direct、BelongsTo、分區挑選、軟刪除與復原關聯 | 由主機處理 | Eloquent 關聯與挑選器 |
-| 分步表單與草稿 | 分區驗證、私人目錄、30 天到期 | 尚未提供 | 分步表單與資料庫草稿 |
+| 前端套件 | alpha.49 | alpha.49 | alpha.49 |
+| 列表與表單 | Resource、行內編輯、動作 | Resource、欄位與行內編輯、列與批次動作、工具列、CSV 與 XLSX（全部、當頁、已選）、排序 | Resource、行內編輯、動作 |
+| 自訂頁、圖表 | GridLayout、Fragment、指標區間切換、表單 Widget | Dashboard、Page、Card、Metric | 自訂頁、元件、指標 |
+| 關聯 | HasMany 多層、Pivot、Direct、BelongsTo、分區挑選、軟刪除與復原關聯 | 關聯挑選器、巢狀重複欄位、主機回呼寫入 | Eloquent 關聯與挑選器 |
+| 分步表單與草稿 | 分區驗證、檔案或資料庫、暫存附件續期 | 分步、頁籤、SQLite 草稿及附件 | 分步表單與資料庫草稿 |
 | 自訂前端 | React 欄位、顯示元件與一般元件註冊 | React 範本與 registry | 預編譯或 Vite |
-| 資料與產生器 | SQL 資料來源、GORM 連線池轉接、brume-make | 主機回呼 | Eloquent、brume:make |
-| 多後台與擴充 | 主機分別建立 Admin | 主機掛載 Router | 每個程序選一個 profile，擴充套件有版本、啟停與選單 |
+| 資料與產生器 | SQL 資料來源、GORM 模型、brume-make 讀取 SQLite 與 Go struct | 回呼、SQLite 與 dataclass 產生器 | Eloquent、brume:make 篩選與 HasMany |
+| 多後台與擴充 | 主機分別建立 Admin | 主機掛載 Router | 啟動時指定、循序派送或獨立 PHP 程序 |
+| 唯讀詳情 | DetailResource | Resource.show | HasDetail 和 ShowsDetail |
+| 樹狀選擇視窗 | DialogTree | tree 加上 dialog 設定 | dialog、searchable、remoteTree |
 
 ## 本機驗證
 
@@ -28,9 +30,9 @@
 | brume-python | `.venv/bin/python -m pytest -q`，會員示範測試需 itsdangerous |
 | brume-laravel | `vendor/bin/pest --compact`，含擴充套件與多後台啟動測試 |
 
-## 邊界
+## 使用限制
 
-- 三個後端的本機 main 已整合這批功能。GORM 轉接使用 SQL 連線池，需另外宣告權限範圍，不會執行 ORM hooks。
-- Go 示範站提供 /category-board、/promotions、/compositions。涵蓋主要存取流程，未移植 Laravel 的完整試算器、地址元件與所有贈品規則。尚未提供挑選器中再嵌入挑選器、挑選器附加欄位上傳及關聯列編輯器圖片。
-- Python 的會員示範資料重啟就重設。正式主機負責持久化、交易、權限、CSRF 與密碼雜湊。進階關聯、上傳及自訂動作仍未提供。
-- Laravel 多後台以獨立程序與連線隔離。套件須由主機註冊，請見 brume-laravel 專案的 `docs/app-profiles-and-extensions.md`。
+- Go 的 GORM 模型轉接器在獨立模組 `integrations/gorm`，請另跑 `go test ./...`。原本的 `source/gormsource` 只借用連線池。
+- Python 的正式主機需負責交易、關聯同步、上傳檔案永久保存、權限、CSRF 與密碼雜湊。圖片與 PDF 只做檔頭及大小識別。樹狀欄位支援 independent、leaves 和 all 三種模式。
+- Laravel 的動態 profile 派送需使用可信來源指定 profile。並行處理可使用 ProfileWorker，檔案與串流交給獨立 PHP-FPM pool。詳見 `brume-laravel/docs/app-profiles-and-extensions.md`。
+- 三套詳情頁沿用 page 與列連結。樹狀視窗支援按完整根分支遠端搜尋與分頁。條件與視窗擴充需要相符的 renderer。

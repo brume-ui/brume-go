@@ -63,6 +63,11 @@ func (f *Form) savePlan(ctx context.Context, parent string, p *relationPlan) err
 					if err != nil {
 						return err
 					}
+					if row.nested != nil {
+						if err := f.savePlan(ctx, row.id, row.nested); err != nil {
+							return err
+						}
+					}
 					if len(values) > 0 {
 						if err := c.fld.relatedSource.Update(ctx, row.id, values); err != nil {
 							return wrapFieldErr(err, row.path)
@@ -269,6 +274,9 @@ func numericText(v any) (string, bool) {
 // row is: id first, then the stored object's keys in stored order with the extras written over
 // them, then new keys in declaration order. A list, or with Multiple(false) one object or nil.
 func (f *Form) fillPicker(fld *Field, v any) (any, error) {
+	return f.fillPickerAt(fld, v, fld.path(), f.record)
+}
+func (f *Form) fillPickerAt(fld *Field, v any, prefix string, rec source.Record) (any, error) {
 	multiple := fld.pickerMultiple()
 	var items []any
 	if multiple {
@@ -276,7 +284,7 @@ func (f *Form) fillPicker(fld *Field, v any) (any, error) {
 	} else if v != nil {
 		items = []any{v}
 	}
-	originals, err := f.storedPickerObjects(fld)
+	originals, err := storedPickerObjects(fld, rec)
 	if err != nil {
 		return nil, wrapFieldErr(err, fld.path())
 	}
@@ -284,7 +292,7 @@ func (f *Form) fillPicker(fld *Field, v any) (any, error) {
 	for i, item := range items {
 		row, _ := item.(map[string]any)
 		id, _ := row["id"].(string)
-		path := fld.path()
+		path := prefix
 		if multiple {
 			path += "." + strconv.Itoa(i)
 		}
@@ -317,12 +325,12 @@ func (f *Form) fillPicker(fld *Field, v any) (any, error) {
 
 // storedPickerObjects is a JSON picker's stored selections by id, each an ordered object as the
 // record's column (or Embeds object) holds it.
-func (f *Form) storedPickerObjects(fld *Field) (map[string]*obj, error) {
+func storedPickerObjects(fld *Field, rec source.Record) (map[string]*obj, error) {
 	out := map[string]*obj{}
-	if f.record == nil {
+	if rec == nil {
 		return out, nil
 	}
-	stored := storedAt(f.record, fld.columnName())
+	stored := storedAt(rec, fld.columnName())
 	if b, ok := stored.([]byte); ok {
 		stored = string(b)
 	}

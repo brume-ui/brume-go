@@ -171,10 +171,7 @@ func TestPickerDeclarationChecks(t *testing.T) {
 			f.Repeater("items", "Items", func(r *Form) { r.RelationPicker("p", "P", src).Pivot(pivot()) })
 			render(f)
 		}, "brume: An Eloquent relation requires a model owner, not a JSON row."},
-		"json picker in json row": {func(f *Form) {
-			f.Repeater("items", "Items", func(r *Form) { r.RelationPicker("p", "P", src) })
-			render(f)
-		}, "brume: nested relations are not supported yet"},
+
 		"picker in picker extras": {func(f *Form) {
 			f.RelationPicker("p", "P", src).Pivot(pivot()).Extra(func(e *Form) { e.RelationPicker("q", "Q", src) })
 			render(f)
@@ -596,5 +593,22 @@ func TestPickerSections(t *testing.T) {
 	}
 	if _, err := options(t, f, productEnv(), "field=owner&section=bad"); err == nil {
 		t.Fatal("unknown section accepted")
+	}
+}
+
+func TestBelongsToNestedPivot(t *testing.T) {
+	ds := &writablePickerSource{memsource.New(source.Record{"id": int64(2), "name": "Bolt"}), map[string]source.Record{}}
+	store := &trackedStore{}
+	f := New("Orders")
+	f.RelationPicker("owner", "Owner", products()).Multiple(false).BelongsTo("owner_id", ds).Extra(func(e *Form) {
+		e.RelationPicker("gifts", "Gifts", products()).Pivot(store)
+	})
+	_, bad := validateSave(t, f, productEnv(), `{"owner":{"id":"2","gifts":[{"id":"3"}]}}`)
+	wantErrors(t, bad, nil)
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.saved) != 1 || store.parents[0] != "2" || store.saved[0].Rows[0].ID != "3" {
+		t.Fatal(store.saved)
 	}
 }

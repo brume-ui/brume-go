@@ -4,12 +4,12 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.47`).
+Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.49`).
 
 ## Install
 
 ```sh
-go get github.com/brume-ui/brume-go
+go get github.com/brume-ui/brume-go@v0.1.0-alpha.10
 ```
 
 Go 1.24 or newer.
@@ -1752,15 +1752,14 @@ func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
   must implement `source.ChildIDStore` so the framework can associate newly created rows.
   Configure foreign keys for child deletion. See `cmd/brume-demo/advanced.go`.
 - HasMany rows support remote fields and uploads. Pivot, Direct and BelongsTo extras can load remote options using the parent picker context.
-  Picker extras exclude uploads and nested relations. Relation rows exclude editor images and Unique checks.
-- A JSON picker inside a JSON repeater row is not supported (the declaration panics).
+  Model-backed picker extras support uploads and nested children with a ChildIDStore or a writable BelongsTo source. Nested writes under Pivot use the selected record ID, so only expose them when the user can edit that shared record. Use UniqueIn with a scoped child source. Relation editors may enable Images().
+- JSON repeater rows support JSON pickers with per-row validation and storage.
 - A Pivot, Direct or BelongsTo picker, or a HasMany repeater, inside an `Embeds` block panics
   `An Eloquent relation requires a model owner, not a JSON row.`.
 - An action form and quick create refuse relation fields with the existing plain-fields panic
   (`PlainFields`). An upload `Extra` refuses them with `Upload extras must be flat non-upload
   fields.`
-- Clearing a NOT NULL BelongsTo, or deselecting a Direct row whose foreign key is NOT NULL, is a
-  database error: a logged 500 and a rollback. Go does not read the schema (Laravel answers a 422).
+- Clearing a NOT NULL BelongsTo, or deselecting a Direct row whose foreign key is NOT NULL, rolls back and returns 422 on supported database constraint errors.
 
 ### Ordering and trees
 
@@ -1988,7 +1987,7 @@ would show in their screenshots.
 - Call `f.Steps()` before declaring top-level sections. Set `Config.DraftDir` to a private
   directory per application or use `f.Steps(false)` to opt out. Drafts are scoped to the
   signed-in user, URL prefix, resource and record. They expire in 30 days and exclude
-  passwords, captchas and uploads. Schedule `Admin.CleanDrafts(ctx)` to reclaim disk space.
+  passwords and captchas. Verified temporary uploads can be restored. Schedule `Admin.CleanDrafts(ctx)` to reclaim disk space.
   Use a single writer process per directory. The demo's `/promotions` uses these features.
 - Use `form.Form.Component` with a server rule and register React components in
   `frontend/src/components.ts` under fields, displays or components. Rebuild the frontend.
@@ -1998,23 +1997,19 @@ would show in their screenshots.
   Pass each editable field explicitly. Supported types are text, number, email, bool, date and
   textarea. Supply the generated resource's Open function before registering it.
 
-## Remaining scope
+## Local candidate features
 
-The demos cover the core workflows. Picker-in-picker declarations and embedded editor
-images in relation rows remain open. SQL HasMany removes owned uploads after commit for permanent
-deletions. Custom child stores can opt in with `PurgesChildren() bool`. Use this only when the
-store and its foreign key cascades permanently remove the rows and files are exclusive to them.
+Install UI alpha.49 from the frozen pnpm lockfile. The release includes tree dialogs, extended conditions, calendars and responsive tables.
 
-Not planned: Show/view pages (`after('view')`, `viewUrl`), and the built-in admin tables
-(users, roles, the `permissions` field, the database menu and the operation log); Brume asks the
-host's `Auth` and `Authorizer` instead.
+- Implement `DetailResource.Show(request, record)` to expose a scoped detail page at `/<resource>/show/{id}`. Return `ErrForbidden` for additional row restrictions.
+- Use `Grid.ColumnGroup`, `Grid.Toolbar`, `Grid.RowTool` and `Filter.Header` to organize the list. Filters support `Where`, `WhereBetween`, `Year`, `Month`, `Day`, `FindInSet` and `JSON`.
+- Use `Form.Tree(...).Nodes(...).DialogTree(true)` for a searchable modal. RemoteTree("/admin/category-options") accepts pages of whole branches from TreePage. The demo includes a live promotion preview and address editor. Database checks run before commit for choice counts and previously awarded gifts.
+- Configure `Config.RememberLifetime` for persistent sign-in. A negative duration disables it. Set `Config.DraftStore` to a migrated `SQLDraftStore` to share drafts across processes. Share upload storage and signing keys too.
+- The independent module (`go get github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.10`) exposes `New[Product](db, scope)` with model hooks and scoped writes. Set ownership on create in your model. Run tests inside that module.
+- Generate a starting point with `go run ./cmd/brume-make admin Products -sqlite app.db products` or `go run ./cmd/brume-make admin Products -model product.go Product`. Review the inferred columns, permissions, and validation before registering the resource.
+- The optional `dbtest/compose.yaml` runs two disposable test databases for 90 seconds with `docker compose up --abort-on-container-exit`. In that directory, once both services are ready, run `go test ./... -count=1 -args -brume-local-pg -brume-local-mysql`. The suite drops and recreates tables. Use disposable databases exclusively.
 
-Also not built yet, from G2's list:
-
-- Toolbar widgets and row tools.
-- Column groups and combined headers; filters in column headers.
-- Callback filters (`where`, `whereBetween`); `day`, `month`, `year`, `findInSet` and `json` filters.
-- Remember-me logins.
+The host supplies authentication, authorization and audit policy. SQL HasMany removes owned uploads after commit for permanent deletions. Only opt into `PurgesChildren() bool` if child records and their files are exclusively owned and permanently deleted.
 
 ## Licence
 

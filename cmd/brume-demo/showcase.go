@@ -59,7 +59,7 @@ func (showcaseResource) Grid(_ *http.Request, g *grid.Grid) error {
 	return nil
 }
 
-func (showcaseResource) Form(_ *http.Request, f *form.Form) error {
+func (showcaseResource) Form(req *http.Request, f *form.Form) error {
 	f.Tabs()
 	f.Section("基本資料", func(f *form.Form) {
 		f.IDField("id", "ID")
@@ -106,7 +106,10 @@ func (showcaseResource) Form(_ *http.Request, f *form.Form) error {
 			When("home", func(f *form.Form) { f.Select("delivery_slot", "配送時段").Options(deliverySlots...).Required() }).
 			When("store", func(f *form.Form) { f.Select("store_chain", "取貨超商").Options(storeChains...).Required() }).
 			When("pickup", func(f *form.Form) { f.Text("pickup_note", "自取備註").MaxLength(30) })
-		f.Tree("related_categories", "相關分類").Nodes(showcaseCategoryTree).Expand(false)
+		categories := f.Tree("related_categories", "相關分類").Nodes(showcaseCategoryTree).Expand(false)
+		if req != nil && req.URL.Query().Get("dialog") == "1" {
+			categories.RemoteTree("/admin/category-options")
+		}
 		f.Listbox("badges", "商品標章").Options(showcaseBadges...)
 		f.Autocomplete("brand", "品牌").Suggestions(showcaseBrands...).MaxLength(100)
 		f.Fieldset("進階設定", func(f *form.Form) {

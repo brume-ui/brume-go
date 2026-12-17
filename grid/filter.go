@@ -49,6 +49,8 @@ type scope struct {
 // Filter is one filter: a condition on a field, the input it is edited with, and where it shows.
 // Its modifiers panic when the condition cannot take the input.
 type Filter struct {
+	header            string
+	build             func(any) []source.Condition
 	key, label, field string
 	cond              string // equal, notEqual, like, ..., in, notIn, between, date, group
 	in                filterInput
@@ -645,6 +647,10 @@ func (f *Filters) conditions(st State) []source.Condition {
 	}
 	for _, fl := range f.all {
 		if v, ok := st.Filters[fl.key]; ok {
+			if fl.build != nil {
+				out = append(out, fl.build(v)...)
+				continue
+			}
 			out = append(out, condition(fl.field, fl.cond, v, fl.in.valueKind()))
 		}
 	}
@@ -813,6 +819,9 @@ func (f *Filters) addSchema(page map[string]any, locale string) {
 	for _, fl := range f.layout {
 		if fl == nil {
 			items = append(items, map[string]any{"type": "newline"})
+			continue
+		}
+		if fl.header != "" {
 			continue
 		}
 		panel = true

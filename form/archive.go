@@ -66,13 +66,29 @@ func (s UploadSlot) ImageDir(formID string) string {
 // Plumbing used by brume.Admin.Resource; hosts declare forms through the builder methods only.
 // These may change before v0.2.
 func (f *Form) UploadSlot(env Env, path string, chain []upload.RowRef) (UploadSlot, error) {
+	return f.UploadSlotWithAncestors(env, path, chain, nil)
+}
+func (f *Form) UploadSlotWithAncestors(env Env, path string, chain []upload.RowRef, ancestors []any) (UploadSlot, error) {
 	r := f.root()
+	if env.Context == nil {
+		env.Context = context.Background()
+	}
 	for _, d := range r.declarations() {
 		fld := d.fld
 		if fld.typ != "upload" && !fld.isEditor() || !concreteTemplate(d.template, path) {
 			continue
 		}
-		_, rec, locked, err := r.rowAt(env.Context, d, linksOf(chain), r.formRecordKey(env))
+		var rec source.Record
+		var locked bool
+		var err error
+		if len(d.parents) > 0 && declaredAt(r.declarations(), d.parents[len(d.parents)-1]).typ == "relation" {
+			rec, locked, err = r.pickerOwner(env.Context, env, d, linksOf(chain), ancestors)
+		} else {
+			if len(ancestors) != 0 {
+				return UploadSlot{}, page.Invalid("ancestorSources", invalidOptionsContext)
+			}
+			_, rec, locked, err = r.rowAt(env.Context, d, linksOf(chain), r.formRecordKey(env))
+		}
 		if err != nil {
 			return UploadSlot{}, err
 		}
@@ -304,6 +320,9 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 	var plans []archivePlan
 	used := map[string]bool{}
 	err := r.eachUpload(clean, func(s uploadSlotAt, values map[string]any, at string, input any) error {
+		if len(s.chain) > 0 && (r.record != nil) != (env.RecordKey != "") {
+			return errors.New("brume: Env.RecordKey must name the edited record")
+		}
 		plan, err := s.fld.archivePlan(ctx, env, s.owner, s, input, used)
 		if err != nil {
 			return err
@@ -410,11 +429,33 @@ func (f *Form) eachUpload(clean map[string]any, fn func(s uploadSlotAt, values m
 					s.stored = fld.storedItems(r.record)
 				} else {
 					s.writes = pr.writes
-					s.path, s.template, s.chain = pr.path+"."+fld.path(), pr.template+".*."+fld.path(), pr.chain
+					s.path, s.template, s.chain = pr.path+"."+fld.path(), form.owner.rowPrefix(pr.template)+fld.path(), pr.chain
 					s.stored = fld.storedItems(source.Record(pr.stored))
 				}
 				if err := fn(s, values, fld.path(), input); err != nil {
 					return err
+				}
+			case fld.typ == "relation" && fld.relKind != relJSON:
+				rows, _ := input.([]any)
+				if fld.singleSelection() && input != nil {
+					rows = []any{input}
+				}
+				for i, item := range rows {
+					row, _ := item.(map[string]any)
+					path := fld.path()
+					if pr != nil {
+						path = pr.path + "." + path
+					}
+					if !fld.singleSelection() {
+						path += "." + strconv.Itoa(i)
+					}
+					planned := r.rowPlan[path]
+					if planned == nil || row["id"] != planned.id {
+						return errors.New("brume: missing picker plan for " + path)
+					}
+					if err := walk(fld.selection, row, planned, owner); err != nil {
+						return err
+					}
 				}
 			case fld.rows != nil:
 				rows, _ := input.([]any)
@@ -450,7 +491,7 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, s
 	if env.FormID == "" {
 		return archivePlan{}, errors.New("brume: configure Env.FormID with a stable identity before using uploads")
 	}
-	if (rec != nil) != (env.RecordKey != "") {
+	if len(s.chain) == 0 && (rec != nil) != (env.RecordKey != "") {
 		return archivePlan{}, errors.New("brume: Env.RecordKey must name the edited record")
 	}
 	dir := fld.directory

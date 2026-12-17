@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
+	"strings"
 
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
@@ -80,7 +81,7 @@ func (a *Admin) saveResource(w http.ResponseWriter, r *http.Request, rt *route, 
 	if declared.HasDrafts() {
 		path, err := a.draftPath(r, rt, id)
 		if err == nil {
-			err = removeDraft(path)
+			err = a.deleteDraft(r.Context(), path)
 		}
 		if err != nil {
 			a.logger.Error("brume: discard submitted draft", "err", err)
@@ -101,6 +102,8 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 		refusal.Write(w)
 	case errors.Is(err, source.ErrNotFound):
 		a.resourceNotFound(w, r)
+	case notNullViolation(err):
+		bpage.Invalid("values", "A required value or relation cannot be cleared.").Write(w)
 	default:
 		a.failBuild(w, r, err, "brume: save resource")
 	}
@@ -251,4 +254,18 @@ func feedbackObject(fb *bpage.Feedback) map[string]any {
 		panic(err) // a Feedback is strings and bools: unreachable
 	}
 	return out
+}
+
+// Map only explicit NOT NULL driver failures, after the enclosing transaction rolled back.
+func notNullViolation(err error) bool {
+	var state interface{ SQLState() string }
+	if errors.As(err, &state) && state.SQLState() == "23502" {
+		return true
+	}
+	var sqlite interface{ Code() int }
+	if errors.As(err, &sqlite) && sqlite.Code() == 1299 {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "NOT NULL constraint failed:") || (strings.Contains(msg, "Error 1048 (23000)") && strings.Contains(msg, "cannot be null"))
 }

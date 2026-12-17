@@ -125,6 +125,47 @@ func (s *Source) condition(w *Select, c source.Condition) {
 		}
 	case source.Between:
 		rangeParts(add, col, c.Start, c.End)
+	case source.Day, source.Month, source.Year:
+		part := string(c.Op)
+		n, err := strconv.Atoi(fmt.Sprint(c.Value))
+		if err != nil || n < 1 || n > 9999 {
+			add("1=0")
+			break
+		}
+		if s.dialect == SQLite {
+			format := map[source.Op]string{source.Day: "%d", source.Month: "%m", source.Year: "%Y"}[c.Op]
+			add("CAST(strftime('"+format+"', "+col+") AS INTEGER) = ?", n)
+		} else {
+			add("EXTRACT("+part+" FROM "+col+") = ?", n)
+		}
+	case source.FindInSet:
+		value := fmt.Sprint(c.Value)
+		if strings.Contains(value, ",") {
+			add("1=0")
+			break
+		}
+		switch s.dialect {
+		case MySQL:
+			add("FIND_IN_SET(?, "+col+") > 0", value)
+		case Postgres:
+			add("? = ANY(string_to_array("+col+", ','))", value)
+		default:
+			add("instr(',' || "+col+" || ',', ',' || ? || ',') > 0", value)
+		}
+	case source.JSONEq:
+		parts := strings.Split(c.JSONPath, ".")
+		for _, p := range parts {
+			checkColumn(p)
+		}
+		value := fmt.Sprint(c.Value)
+		switch s.dialect {
+		case MySQL:
+			add("JSON_UNQUOTE(JSON_EXTRACT("+col+", ?)) = ?", "$."+c.JSONPath, value)
+		case Postgres:
+			add("("+col+"::jsonb #>> CAST(? AS text[])) = ?", "{"+strings.Join(parts, ",")+"}", value)
+		default:
+			add("CAST(json_extract("+col+", ?) AS TEXT) = ?", "$."+c.JSONPath, value)
+		}
 	case source.DateEq:
 		add("date("+col+") = ?", c.Value)
 	case source.DateBetween:
@@ -244,4 +285,11 @@ func (s *Source) buildInsert(values source.Record, returning bool) (string, []an
 		sql += " RETURNING " + s.dialect.quote(s.key.Field)
 	}
 	return s.finish(sql, args)
+}
+
+// Predicate exposes the same validated identifiers and bound values used by Query.
+// Placeholders remain question marks so the ORM can bind them for its own dialect.
+func (s *Source) Predicate(q source.Query) (string, []any) {
+	where, args := s.where(q)
+	return strings.TrimPrefix(where, " WHERE "), args
 }

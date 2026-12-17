@@ -122,11 +122,9 @@ func (vd *validation) relationPlan(clean map[string]any) (*relationPlan, error) 
 					values[k] = v
 				}
 			}
-			if fld.relation() == relRepeater {
-				pr.writes = values
-			}
+			pr.writes = values
 			rr := relationRow{id: pr.id, exists: pr.exists, position: pr.index, values: values, path: pr.path}
-			if fld.relation() == relRepeater {
+			if fld.relation() != relJSON {
 				nested, err := vd.child(pr, fld).relationPlan(values)
 				if err != nil {
 					return nil, err

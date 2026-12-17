@@ -43,6 +43,7 @@ type Field struct {
 	readOnlyWhen func(source.Record) bool
 	rules        []Rule
 	messages     map[string]string
+	uniqueSource source.DataSource
 	unique       bool
 	pattern      *regexp.Regexp
 	patternSrc   string
@@ -481,6 +482,14 @@ func (fld *Field) Messages(messages map[string]string) *Field {
 }
 
 // Unique refuses a value another record of the form's source already has.
+// UniqueIn uses a scoped child data source for relation rows.
+func (fld *Field) UniqueIn(src source.DataSource) *Field {
+	if src == nil {
+		panic("brume: UniqueIn needs a source")
+	}
+	fld.uniqueSource = src
+	return fld.Unique()
+}
 func (fld *Field) Unique() *Field { fld.unique = true; return fld }
 
 // Pattern refuses a value the regular expression does not match. It is sent to the browser as

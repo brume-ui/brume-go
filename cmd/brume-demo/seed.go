@@ -324,6 +324,17 @@ func seedCatalog(ctx context.Context, db *sql.DB) error {
 			return fmt.Errorf("create catalog tables: %w", err)
 		}
 	}
+	for _, column := range []struct{ table, name, typ string }{{"compositions", "address", "TEXT"}, {"promotion_gifts", "already_given_count", "INTEGER NOT NULL DEFAULT 0"}} {
+		var exists bool
+		if err := db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM pragma_table_info(?) WHERE name=?)", column.table, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if !exists {
+			if _, err := db.ExecContext(ctx, "ALTER TABLE "+column.table+" ADD COLUMN "+column.name+" "+column.typ); err != nil {
+				return err
+			}
+		}
+	}
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err

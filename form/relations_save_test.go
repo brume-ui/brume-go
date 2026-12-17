@@ -38,6 +38,13 @@ func TestJSONPickerFill(t *testing.T) {
 		raw    string
 		want   source.Record
 	}{
+		"nested JSON picker": {
+			func(f *Form) {
+				f.Repeater("items", "Items", func(r *Form) { r.RelationPicker("p", "Pick", products()) })
+			},
+			source.Record{}, `{"items":[{"_brume":{"key":"a"},"p":[{"id":"2"}]}]}`,
+			source.Record{"items": `[{"_brume":{"key":"a"},"p":[{"id":"2"}]}]`},
+		},
 		"single selection merged": {
 			func(f *Form) {
 				f.RelationPicker("owner", "Owner", products()).Multiple(false).Extra(func(e *Form) { e.Text("note", "備註") })

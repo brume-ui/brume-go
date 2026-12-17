@@ -125,6 +125,7 @@ func run() error {
 	if *e2e {
 		mountE2E(r, "/admin", db, sanitize)
 	}
+	r.Handle("/admin/category-options", admin.RequireUser(http.HandlerFunc(categoryTreeOptions)))
 	r.Handle("/admin", admin)
 	r.Handle("/admin/*", admin)
 	// The stored uploads, files only (no directory listings). nosniff keeps a browser from

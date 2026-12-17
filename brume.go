@@ -28,6 +28,7 @@ import (
 
 // Config configures an Admin. Zero values take the documented defaults.
 type Config struct {
+	DraftStore         DraftStore
 	DraftDir           string // private directory outside the web root for Steps drafts
 	Frontend           fs.FS  // optional Vite dist root, including .vite/manifest.json
 	Prefix             string // default "/admin"; "/" mounts at the root
@@ -43,7 +44,8 @@ type Config struct {
 	// Secret keys the session cookie; at least 32 bytes.
 	Secret            []byte
 	SecureCookies     bool
-	SessionCookieName string // optional, default brume_session
+	RememberLifetime  time.Duration // zero: 30 days, negative: disable extended logins
+	SessionCookieName string        // optional, default brume_session
 
 	// Exactly one of Auth (built-in login) and CurrentUser (the host signs
 	// admins in; LoginURL is then required) must be set.
@@ -275,7 +277,10 @@ func New(cfg Config) (*Admin, error) {
 	if cookiePath == "" {
 		cookiePath = "/"
 	}
-	store, err := session.NewStore(cfg.Secret, session.Options{CookieName: cfg.SessionCookieName, Path: cookiePath, Secure: cfg.SecureCookies, Logger: cfg.Logger})
+	if cfg.RememberLifetime == 0 {
+		cfg.RememberLifetime = 30 * 24 * time.Hour
+	}
+	store, err := session.NewStore(cfg.Secret, session.Options{RememberLifetime: cfg.RememberLifetime, CookieName: cfg.SessionCookieName, Path: cookiePath, Secure: cfg.SecureCookies, Logger: cfg.Logger})
 	if err != nil {
 		return nil, err
 	}

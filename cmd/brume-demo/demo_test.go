@@ -706,6 +706,28 @@ func TestPromotionRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	for _, test := range []struct {
+		change string
+		valid  bool
+	}{
+		{"", true},
+		{"UPDATE promotion_actions SET strategy='choose',choose_count=2", false},
+		{"UPDATE promotion_gifts SET already_given_count=11", false},
+	} {
+		err := src.InTx(ctx, func(ctx context.Context) error {
+			tx, _ := sqlsource.Tx(ctx)
+			if test.change != "" {
+				if _, err := tx.ExecContext(ctx, test.change); err != nil {
+					return err
+				}
+			}
+			_, err := f.FireSaved(ctx, rec)
+			return err
+		})
+		if (err == nil) != test.valid {
+			t.Fatalf("%s got %v", test.change, err)
+		}
+	}
 	edit := form.New("滿額贈").ForRecord(rec)
 	if err := res.Form(nil, edit); err != nil {
 		t.Fatal(err)

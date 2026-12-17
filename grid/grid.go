@@ -13,6 +13,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/brume-ui/brume-go/page"
 	"net/http"
 	"slices"
 	"strconv"
@@ -32,6 +33,9 @@ var defaultPerPageOptions = []int{10, 20, 50, 100}
 // rows, read once per request), so a Grid must not be kept and shared across requests or used
 // from several goroutines. Build a new one for each request.
 type Grid struct {
+	toolbar            []page.Node
+	rowTools           []RowTool
+	groups             []columnGroup
 	title, description string
 	id                 string
 	src                source.DataSource
@@ -237,6 +241,7 @@ func (g *Grid) Envelope(ctx context.Context, env Env, st State) (page map[string
 		page["quickSearch"] = qs
 	}
 	g.filters.addSchema(page, env.Locale)
+	g.addTools(page, env.Locale)
 	if ep != nil {
 		page["endpoints"] = ep
 		if g.exportable && env.can("export") {
@@ -401,6 +406,18 @@ func (g *Grid) row(r source.Record, rowActions []*Action, editURL func(rec sourc
 		if u := editURL(r, key); u != "" {
 			meta["editUrl"] = u
 		}
+	}
+	tools := map[string]string{}
+	for _, tool := range g.rowTools {
+		if u := tool.URL(r); u != "" {
+			if !safeHref(u) {
+				return nil, fmt.Errorf("brume: unsafe row tool URL for %s", tool.Key)
+			}
+			tools[tool.Key] = u
+		}
+	}
+	if len(tools) > 0 {
+		meta["tools"] = tools
 	}
 	if len(meta) > 0 {
 		row["_meta"] = meta

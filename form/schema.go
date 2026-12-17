@@ -432,7 +432,9 @@ func (fld *Field) schemaFor(r render) (*obj, error) {
 	if fld.isReadOnly(rec) {
 		o.set("readOnly", true)
 	}
-	if fld.tree != nil {
+	if o.has("treeUrl") {
+		o.set("options", []treeOption{})
+	} else if fld.tree != nil {
 		// Tree::toSchema: the options after every other key.
 		opts, err := fld.treeOptions()
 		if err != nil {

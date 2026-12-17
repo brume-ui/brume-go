@@ -871,3 +871,23 @@ func TestSavedSeesRelationsWritten(t *testing.T) {
 		t.Errorf("order %v, want %v", got, want)
 	}
 }
+
+type detailOrders struct{ *ordersResource }
+
+func (o detailOrders) Show(_ *http.Request, row source.Record) (PageNode, error) {
+	return CustomPage("訂單", bpage.Card("Customer", bpage.Text(row["customer"].(string)))), nil
+}
+func TestResourceDetail(t *testing.T) {
+	res := detailOrders{&ordersResource{src: newMemSource(source.Record{"customer": "Ann", "secret": "private"})}}
+	a := resourceAdmin(t, admin, everything, res)
+	for path, want := range map[string]int{"/admin/orders": 200, "/admin/orders/show/1": 200, "/admin/orders/show/999": 404} {
+		w := do(a, "GET", path, inertiaHdr)
+		if w.Code != want || strings.Contains(w.Body.String(), "private") || want == 200 && !strings.Contains(w.Body.String(), "Ann") {
+			t.Fatalf("%s %d %.150s", path, w.Code, w.Body.String())
+		}
+	}
+	a = resourceAdmin(t, admin, abilities{}, res)
+	if w := do(a, "GET", "/admin/orders/show/1", inertiaHdr); w.Code != 403 {
+		t.Fatal(w.Code)
+	}
+}

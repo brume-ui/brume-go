@@ -31,6 +31,8 @@ jobs:
           install-go: false
           cache-key: ${{ matrix.go-version }}
       - run: go test -race ./...
+      - run: go test -race ./...
+        working-directory: integrations/gorm
 
   # sqlsource against real databases. dbtest is its own module (dbtest/go.mod) so the drivers
   # stay out of the library's go.mod; the root `go vet ./...` and `go test ./...` skip it.

@@ -16,6 +16,7 @@ sys.path.insert(0, str(PY))
 
 from brume.testing import errors
 from tests.test_resource import fixture, PAGE
+from tests.test_advanced import setup, PAGE as ADVANCED
 
 
 def main():
@@ -49,6 +50,16 @@ def main():
             response.raise_for_status()
             add("Python" + PAGE + suffix, response.json())
     with TemporaryDirectory() as directory:
+        with setup(Path(directory))[0] as client:
+            for suffix in ("", "/create", "/1/edit", "/1/show"):
+                response = client.get(ADVANCED + suffix)
+                response.raise_for_status()
+                add("Python" + ADVANCED + suffix, response.json())
+        for op, value, valid in (("gte", 2, True), ("contains", "tea", True), ("lt", "bad", False)):
+            tree = {"type": "tree", "name": "regions", "label": "地區", "dialog": True,
+                    "mode": "independent", "options": [], "searchable": True,
+                    "showWhen": {"op": op, "field": {"scope": "root", "path": "source"}, "value": value}}
+            add("DialogTree/" + op, tree, "FieldDef", valid)
         path = Path(directory) / "cases.json"
         demo = Path(directory) / "demo.json"
         subprocess.run(["go", "test", "-count=1", "-run", "^TestAdvancedPages$", "."],

@@ -623,6 +623,9 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 // Query on Env.Source for column = v, without the edited record's key, NoCount, Limit 1.
 func (vd *validation) unique(fld *Field, v any) (string, error) {
 	src := vd.env.Source
+	if fld.uniqueSource != nil {
+		src = fld.uniqueSource
+	}
 	if src == nil {
 		return "", errors.New("brume: Unique needs the form's Env.Source (field " + fld.path() + ")")
 	}

@@ -6,6 +6,7 @@ import (
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/upload"
 	"testing"
+	"time"
 )
 
 type returningStore struct{ savingStore }
@@ -192,5 +193,65 @@ func TestPivotExtraOptions(t *testing.T) {
 	}
 	if _, err := validateSave(t, f, env, `{"gifts":[{"id":"2","customer":"999"}]}`); err == nil {
 		t.Fatal("invalid extra accepted")
+	}
+}
+
+func TestDraftAttachmentRenewal(t *testing.T) {
+	k := newUploadKit(t)
+	env := archiveEnv(k, "5")
+	f := New("Apply").Steps()
+	f.Section("Photo", func(f *Form) { f.Image("photo", "Photo"); f.Password("pass", "Pass") })
+	token, name := k.stage(t, "test", "png", upload.Claims{User: "1", Form: env.FormID, Record: ptrTo("5"), Field: "photo", Mime: "image/png", Name: "face.png"})
+	raw := map[string]any{"photo": map[string]any{"token": token}, "pass": "secret"}
+	until := archiveNow.Add(30 * 24 * time.Hour)
+	saved, previews, err := f.DraftWithUploads("section-1", raw, env, until, func(s string) string { return "/preview/" + s })
+	if err != nil || len(previews) != 1 || saved["pass"] != nil {
+		t.Fatal(err, saved)
+	}
+	contract.Assert(t, previews["photo"], "UploadTempResponse")
+	k.Now = func() time.Time { return archiveNow.Add(2 * time.Hour) }
+	if err := k.Temp.Clean(k.Clock(), k.TTL); err != nil || !k.Temp.Exists(name) {
+		t.Fatal(err)
+	}
+	_, previews, err = f.DraftWithUploads("section-1", saved, env, time.Time{}, nil)
+	if err != nil || len(previews) != 1 {
+		t.Fatal(err, previews)
+	}
+	env.User = archiveUser("other")
+	filtered, previews, err := f.DraftWithUploads("section-1", saved, env, time.Time{}, nil)
+	if err != nil || len(previews) != 0 || filtered["photo"] != nil {
+		t.Fatal("foreign draft upload accepted")
+	}
+	env.User = archiveUser("1")
+	k.Now = func() time.Time { return until.Add(time.Minute) }
+	filtered, _, err = f.DraftWithUploads("section-1", saved, env, time.Time{}, nil)
+	if err != nil || filtered["photo"] != nil {
+		t.Fatal("expired upload")
+	}
+}
+
+func TestPivotAttachment(t *testing.T) {
+	k := newUploadKit(t)
+	env := archiveEnv(k, "5")
+	env.OptionsURL = "/opts"
+	f := New("Order").ForRecord(source.Record{"id": int64(5)})
+	store := &savingStore{}
+	f.RelationPicker("gifts", "Gifts", products()).Pivot(store).Extra(func(e *Form) { e.File("attachment", "File") })
+	chain := []upload.RowRef{{Path: "gifts", Key: "2", ID: "2"}}
+	slot, err := f.UploadSlot(env, "gifts.0.attachment", chain)
+	if err != nil || !slot.Editable {
+		t.Fatal(slot, err)
+	}
+	token, _ := k.stage(t, "test", "pdf", upload.Claims{User: "1", Form: env.FormID, Field: slot.Path, Row: chain, Record: ptrTo("5"), Mime: "application/pdf", Name: "a.pdf"})
+	clean, bad := validateSave(t, f, env, `{"gifts":[{"id":"2","attachment":{"token":"`+token+`"}}]}`)
+	wantErrors(t, bad, nil)
+	if _, err := archive(f, env, clean, nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	if !k.stored(t, store.saved[0].Rows[0].Values["attachment"].(string)) {
+		t.Fatal("file missing")
 	}
 }

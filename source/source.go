@@ -40,6 +40,11 @@ const (
 	In          Op = "in"    // Values; an empty list matches nothing
 	NotIn       Op = "notIn" // Values; an empty list is no condition
 	Between     Op = "between"
+	Day         Op = "day"
+	Month       Op = "month"
+	Year        Op = "year"
+	FindInSet   Op = "findInSet"
+	JSONEq      Op = "jsonEq"
 	DateEq      Op = "dateEq"
 	DateBetween Op = "dateBetween"
 )
@@ -48,6 +53,7 @@ const (
 // In and NotIn, Start and End (either may be nil) by Between and DateBetween. The like
 // operators take the raw text; the source escapes its wildcards.
 type Condition struct {
+	JSONPath   string
 	Field      string
 	Op         Op
 	Value      any

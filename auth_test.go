@@ -905,3 +905,16 @@ func TestThrottleErrorsFailClosed(t *testing.T) {
 		}
 	}
 }
+
+func TestRememberDuration(t *testing.T) {
+	a := newTestAdmin(t, builtInConfig())
+	c := newClient(t, a)
+	c.login("admin", "secret")
+	if c.jar["brume_session"].MaxAge != 30*86400 {
+		t.Fatal("persistent cookie lifetime")
+	}
+	c.do("POST", "/admin/logout", "{}", map[string]string{"Content-Type": "application/json"})
+	if c.jar["brume_session"].MaxAge != 7200 {
+		t.Fatal("logout retained long lifetime")
+	}
+}

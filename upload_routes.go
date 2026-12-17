@@ -315,12 +315,13 @@ func (a *Admin) judgeUpload(f *form.Form, env form.Env, in uploadInput) (form.Up
 		return form.UploadSlot{}, invalidField, nil
 	}
 	chain, chainOK := form.ParseRowContext(rowContext)
-	slot, err := f.UploadSlot(env, *in.field, chain)
+	slot, err := f.UploadSlotWithAncestors(env, *in.field, chain, ancestors)
+	var invalid *bpage.ValidationError
 	switch {
 	case errors.Is(err, form.ErrUnknownUploadField):
 		return slot, invalidField, nil
-	case len(ancestors) > 0:
-		return slot, bpage.Invalid("ancestorSources", "Invalid options context."), nil
+	case errors.As(err, &invalid):
+		return slot, invalid, nil
 	case !chainOK || errors.Is(err, form.ErrInvalidRowContext):
 		return slot, bpage.Invalid("rowContext", "Invalid options context."), nil
 	case err != nil:

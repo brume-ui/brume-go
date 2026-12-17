@@ -158,7 +158,7 @@ func (a *Admin) renderLogin(w http.ResponseWriter, r *http.Request) {
 func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 	st := a.state(r)
 	loc := st.locale
-	login, password := loginInput(r)
+	login, password, remember := loginInput(r)
 	login = strings.TrimSpace(login)
 
 	email := a.cfg.LoginField != nil && a.cfg.LoginField.Type == "email"
@@ -229,6 +229,7 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	st.sess.Regenerate()
 	st.sess.Put(userIDKey, u.ID())
+	st.sess.Put("brume.remember", remember)
 	v, _ := st.sess.Pull(intendedKey)
 	inertia.Redirect(w, r, a.intendedURL(v))
 }
@@ -336,18 +337,20 @@ func throttleKey(login, ip string) string {
 
 // loginInput reads username and password from a JSON or form body. A value
 // that is not a string reads as empty.
-func loginInput(r *http.Request) (login, password string) {
+func loginInput(r *http.Request) (login, password string, remember bool) {
 	mt, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if mt == "application/json" || strings.HasSuffix(mt, "+json") {
 		var body map[string]any
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			return "", ""
+			return "", "", false
 		}
 		login, _ = body["username"].(string)
 		password, _ = body["password"].(string)
-		return login, password
+		remember, _ = body["remember"].(bool)
+		return login, password, remember
 	}
-	return r.PostFormValue("username"), r.PostFormValue("password")
+	v := r.PostFormValue("remember")
+	return r.PostFormValue("username"), r.PostFormValue("password"), v == "on" || v == "1" || v == "true"
 }
 
 // clientIP is the host of r.RemoteAddr. X-Forwarded-For is never trusted:

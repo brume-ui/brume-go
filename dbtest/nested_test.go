@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	brume "github.com/brume-ui/brume-go"
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/gormsource"
 	"github.com/brume-ui/brume-go/source/sqlsource"
 	"testing"
+	"time"
 )
 
 func TestChildLifecycle(t *testing.T) {
@@ -66,4 +68,47 @@ func TestPoolBridge(t *testing.T) {
 	if _, err := src.Find(ctx, id); !errors.Is(err, source.ErrNotFound) {
 		t.Fatal(err)
 	}
+}
+
+func TestSQLSpecialFilters(t *testing.T) {
+	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
+		exec(t, db, d, "DROP TABLE IF EXISTS special_filters")
+		exec(t, db, d, "CREATE TABLE special_filters (id INTEGER PRIMARY KEY, stamp DATE, tags VARCHAR(80), doc TEXT)")
+		exec(t, db, d, `INSERT INTO special_filters VALUES (1,'2026-12-07','ab,c','{"user":{"name":"Ada"}}')`)
+		src := sqlsource.New(db, d, "special_filters")
+		for _, c := range []source.Condition{{Field: "stamp", Op: source.Year, Value: "2026"}, {Field: "stamp", Op: source.Month, Value: "12"}, {Field: "stamp", Op: source.Day, Value: "07"}, {Field: "tags", Op: source.FindInSet, Value: "c"}, {Field: "doc", Op: source.JSONEq, JSONPath: "user.name", Value: "Ada"}} {
+			r, err := src.Query(context.Background(), source.Query{Conditions: []source.Condition{c}, Limit: 2})
+			if err != nil || len(r.Rows) != 1 {
+				t.Fatal(c, err, r)
+			}
+		}
+	})
+}
+
+func TestSharedDraftStore(t *testing.T) {
+	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
+		store := brume.SQLDraftStore{DB: db, Dialect: d}
+		ctx := context.Background()
+		if err := store.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		now := time.Now()
+		for _, val := range []string{"first", "second"} {
+			if err := store.Put(ctx, "key", []byte(val), now.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		other := brume.SQLDraftStore{DB: db, Dialect: d}
+		b, err := other.Read(ctx, "key")
+		if err != nil || string(b) != "second" {
+			t.Fatal(err, string(b))
+		}
+		if err := store.Prune(ctx, now.Add(2*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		b, err = other.Read(ctx, "key")
+		if err != nil || b != nil {
+			t.Fatal(err, b)
+		}
+	})
 }

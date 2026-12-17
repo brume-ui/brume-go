@@ -177,7 +177,7 @@ func (fld *Field) checkRelationRepeater() {
 		if owner.typ == "repeater" && owner.relation() == relJSON {
 			panic(panicRelationInJSONRow)
 		}
-		if _, ok := owner.childStore().(source.ChildIDStore); owner.relation() != relRepeater || !ok {
+		if _, ok := owner.childStore().(source.ChildIDStore); !ok && !(owner.relation() == relBelongsTo && owner.relatedSource != nil) {
 			panic(panicNestedRelations)
 		}
 	}
@@ -393,6 +393,14 @@ func (f *Form) fillRow(rows *Form, row map[string]any, carrier *obj, pr *planned
 				}
 			}
 			objSet(carrier, child.columnName(), v)
+			continue
+		}
+		if child.typ == "relation" {
+			picked, err := f.fillPickerAt(child, v, pr.path+"."+child.path(), stored)
+			if err != nil {
+				return err
+			}
+			objSet(carrier, child.columnName(), picked)
 			continue
 		}
 		if child.rows != nil {

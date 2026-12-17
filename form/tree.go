@@ -294,3 +294,52 @@ func (fld *Field) knownTreeOptions() []treeOption {
 	}
 	return opts
 }
+
+// DialogTree opens a tree in a selection dialog. Search keeps the entire selection intact.
+func (fld *Field) DialogTree(searchable bool) *Field {
+	fld.only("DialogTree", "tree")
+	fld.schema.set("dialog", true).set("searchable", searchable)
+	return fld
+}
+
+// RemoteTree uses a same-origin URL for display. Nodes remain authoritative on save.
+func (fld *Field) RemoteTree(path string) *Field {
+	if !regexp.MustCompile(`^/[a-zA-Z0-9_./-]+$`).MatchString(path) || strings.HasPrefix(path, "//") {
+		panic("brume: expected a local tree path")
+	}
+	fld.DialogTree(true)
+	fld.schema.set("treeUrl", path)
+	return fld
+}
+
+// TreePage pages complete branches so selection of parents remains unambiguous.
+func (fld *Field) TreePage(ctx context.Context, query string, page, size int) (map[string]any, error) {
+	fld.only("TreePage", "tree")
+	fld.form.useContext(ctx)
+	opts, err := fld.treeOptions()
+	if err != nil {
+		return nil, err
+	}
+	query = strings.ToLower(strings.TrimSpace(query))
+	page = max(1, min(page, 2000))
+	size = max(1, min(size, 100))
+	out := []treeOption{}
+	n := 0
+	for i := 0; i < len(opts); {
+		j := i + 1
+		for j < len(opts) && opts[j].depth > 0 {
+			j++
+		}
+		for _, node := range opts[i:j] {
+			if strings.Contains(strings.ToLower(node.label), query) {
+				n++
+				if n > (page-1)*size && n <= page*size {
+					out = append(out, opts[i:j]...)
+				}
+				break
+			}
+		}
+		i = j
+	}
+	return map[string]any{"options": out, "hasMore": n > page*size}, nil
+}

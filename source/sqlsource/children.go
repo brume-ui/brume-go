@@ -318,7 +318,18 @@ func (c *Children) Save(ctx context.Context, parent string, diff source.ChildDif
 // owns the outer transaction. Foreign keys should cascade when deleting a parent.
 func (c *Children) SaveIDs(ctx context.Context, parent string, diff source.ChildDiff) ([]string, error) {
 	if c.kind != hasMany {
-		return nil, errors.New("sqlsource: nested writes require HasMany")
+		// Nested records belong to the selected resource, not a generated link id.
+		ids := make([]string, len(diff.Rows))
+		for i, row := range diff.Rows {
+			if row.ID == "" {
+				return nil, errors.New("sqlsource: missing related identity")
+			}
+			ids[i] = row.ID
+		}
+		if err := c.Save(ctx, parent, diff); err != nil {
+			return nil, err
+		}
+		return ids, nil
 	}
 	if err := c.checkDB(ctx); err != nil {
 		return nil, err

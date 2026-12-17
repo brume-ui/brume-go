@@ -1,3 +1,5 @@
+import { AddressField } from './TaiwanAddress';
+import { PromotionCalculator } from './PromotionCalculator';
 import type { ComponentType } from 'react';
 
 /**
@@ -12,5 +14,5 @@ export const components: Record<string, ComponentType<any>> = {};
 // Custom form fields and grid displays. Opt an editor in explicitly with
 // { component: MyField, inlineEditable: true }.
 type AppOptions = Parameters<typeof import('@brume-ui/brume-inertia').createBrumeApp>[0];
-export const fields: NonNullable<AppOptions['fields']> = {};
+export const fields: NonNullable<AppOptions['fields']> = { TaiwanAddress: { component: AddressField }, PromotionCalculator: { component: PromotionCalculator } };
 export const displays: NonNullable<AppOptions['displays']> = {};

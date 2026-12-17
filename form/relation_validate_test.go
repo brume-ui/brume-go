@@ -483,10 +483,7 @@ func TestRelationContainerPlacement(t *testing.T) {
 			f.Embeds("meta", "M", func(e *Form) { e.Repeater("lines", "L", func(r *Form) { r.Text("a", "A") }).HasMany(orderLines()) })
 			render(f)
 		}, "brume: An Eloquent relation requires a model owner, not a JSON row."},
-		"json picker in a json row (T2-a)": {func(f *Form) {
-			f.Repeater("items", "Items", func(r *Form) { r.RelationPicker("p", "P", products()) })
-			render(f)
-		}, "brume: nested relations are not supported yet"},
+
 		"json picker in embeds": {func(f *Form) {
 			f.Embeds("meta", "M", func(e *Form) { e.RelationPicker("p", "P", products()) })
 			render(f)

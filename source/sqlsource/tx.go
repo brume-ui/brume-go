@@ -89,3 +89,6 @@ func (s *Source) InTx(ctx context.Context, fn func(ctx context.Context) error) (
 	done = true
 	return tx.Commit()
 }
+
+// Transaction returns the transaction for this pool, even under another nested data source.
+func (s *Source) Transaction(ctx context.Context) *sql.Tx { return txFor(ctx, s.db) }

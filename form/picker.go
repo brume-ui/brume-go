@@ -198,7 +198,10 @@ func (fld *Field) checkPicker() {
 		if owner.typ == "repeater" && owner.relation() == relJSON && fld.relKind != relJSON {
 			panic(panicRelationInJSONRow)
 		}
-		if _, ok := owner.childStore().(source.ChildIDStore); owner.relation() != relRepeater || !ok || (fld.relKind != relPivot && fld.relKind != relDirect) {
+		_, hasIDs := owner.childStore().(source.ChildIDStore)
+		modelOwner := (owner.relation() == relBelongsTo && owner.relatedSource != nil) || (hasIDs && owner.relation() != relJSON)
+		embedded := owner.typ == "repeater" && owner.relation() == relJSON && fld.relKind == relJSON
+		if !embedded && !(modelOwner && (fld.relKind == relPivot || fld.relKind == relDirect)) {
 			panic(panicNestedRelations)
 		}
 	}
@@ -232,7 +235,7 @@ func (fld *Field) checkPicker() {
 		}
 	}
 	for _, c := range extras {
-		if c.rows != nil {
+		if c.rows != nil && fld.relKind == relJSON {
 			// A JSON repeater in picker extras (ruling T2-c); a relation repeater panics the same.
 			panic(panicNestedRelations)
 		}
@@ -248,13 +251,13 @@ func checkRelationRowTypes(form *Form) {
 		switch {
 		case c.typ == "relation" || c.relation() == relRepeater:
 			continue
-		case c.typ == "upload" && (form.owner == nil || form.owner.relation() != relRepeater):
+		case c.typ == "upload" && (form.owner == nil || form.owner.relation() == relJSON):
 			panic(fmt.Sprintf(panicRelationRowFieldType, "upload"))
-		case c.isEditor() && c.images.on:
+		case c.isEditor() && c.images.on && (form.owner == nil || form.owner.relation() == relJSON):
 			panic(fmt.Sprintf(panicRelationRowFieldType, c.typ))
 		case c.remote != nil && (form.owner == nil || form.owner.relation() == relJSON):
 			panic(fmt.Sprintf(panicRelationRowFieldType, "remote"))
-		case c.unique:
+		case c.unique && c.uniqueSource == nil:
 			// Unique looks in the page's source, not the relation's table (fix round 1).
 			panic("brume: unique fields inside relation rows are not supported yet")
 		}
@@ -519,6 +522,16 @@ func (s *snapshot) selection(fld *Field, sel pickerSelection) (*obj, error) {
 		var v any
 		var err error
 		switch {
+		case child.typ == "relation":
+			sub := *s
+			sub.rec, sub.recordKey = sel.rec, &sel.id
+			sub.pickerPath, sub.pickerParents = childTemplate+child.path(), chain
+			v, err = sub.picker(child)
+			s.rowFields = sub.rowFields
+		case child.typ == "upload":
+			v, err = child.uploadValue(sel.rec, s.env)
+		case child.relation() == relRepeater:
+			v, err = s.childRows(child, &sel.id, childTemplate+child.path(), chain)
 		case child.rows != nil:
 			var stored any
 			if inJSON {

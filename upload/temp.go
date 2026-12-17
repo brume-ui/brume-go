@@ -191,3 +191,19 @@ func (t Temp) Clean(now time.Time, ttl time.Duration) error {
 	}
 	return errors.Join(errs...)
 }
+
+// Retain keeps an unclaimed draft attachment until expires under the ordinary TTL sweeper.
+func (t Temp) Retain(name string, expires time.Time, ttl time.Duration) error {
+	if !t.Exists(name) {
+		return fs.ErrNotExist
+	}
+	stamp := expires.Add(-ttl)
+	info, err := os.Lstat(t.path(name))
+	if err != nil {
+		return err
+	}
+	if stamp.After(info.ModTime()) {
+		return os.Chtimes(t.path(name), stamp, stamp)
+	}
+	return nil
+}

@@ -3,7 +3,13 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
 
 	brume "github.com/brume-ui/brume-go"
 	"github.com/brume-ui/brume-go/form"
@@ -36,13 +42,14 @@ func productChoices(db *sql.DB) *source.OptionSource {
 }
 func (p promotionResource) Form(_ *http.Request, f *form.Form) error {
 	f.Steps()
+	f.Saved(validatePromotion)
 	f.Section("活動設定", func(f *form.Form) {
 		f.Text("name", "活動名稱").Required().MaxLength(120)
 		f.DatetimeRange("period", "活動期間", "starts_at", "ends_at").Required()
 		f.Switch("is_enabled", "啟用").Default(true)
 	})
 	f.Section("門檻與贈品", func(f *form.Form) {
-		f.Widget(page.Markdown("每個消費門檻可設定多種贈送方式。此示範只儲存活動設定。"))
+		f.Component("calculator", "即時試算", "PromotionCalculator", nil, func(string, string, any) string { return "" }).ReadOnly().Span("full")
 		f.Repeater("conditions", "消費門檻", func(c *form.Form) {
 			c.Currency("amount", "消費滿（NT$）").Decimals(2).Min(0.01).Required()
 			c.Repeater("actions", "贈送方式", func(a *form.Form) {
@@ -76,6 +83,7 @@ func (c compositionResource) Form(_ *http.Request, f *form.Form) error {
 	f.Text("title", "名稱").Required()
 	f.Switch("delivery", "需要配送").Default(false)
 	f.Text("delivery_note", "配送說明").ShowWhen(form.Eq(form.Root("delivery"), true)).Required()
+	f.Component("address", "配送地址", "TaiwanAddress", nil, validateAddress).Span("full").ShowWhen(form.Eq(form.Root("delivery"), true)).Required()
 	choices := productChoices(c.db)
 	f.RelationPicker("owner", "負責商品", choices).Multiple(false).BelongsTo("owner_id")
 	f.RelationPicker("featured", "精選商品", choices).Pivot(sqlsource.Pivot(c.db, sqlsource.SQLite, "composition_featured", "composition_id", "product_id")).OrderColumn("position").Extra(func(e *form.Form) {
@@ -115,4 +123,59 @@ func registerAdvanced(admin *brume.Admin, db *sql.DB) {
 		})
 		return []page.Node{page.Row(page.Column(8, page.Grid()), page.Column(4, metric, page.Card("分類操作", page.Text("拖曳左側分類可變更排序與層級，最多三層。"), page.DialogForm("新增分類", "/admin/product-categories/create"))))}
 	}))
+}
+
+func validateAddress(_, _ string, value any) string {
+	raw, ok := value.(string)
+	var parts map[string]string
+	if !ok || json.Unmarshal([]byte(raw), &parts) != nil || len(parts) != 4 || !regexp.MustCompile("^[0-9]{3}([0-9]{2,3})?$").MatchString(parts["zipcode"]) {
+		return "請填寫正確的郵遞區號和地址"
+	}
+	for _, key := range []string{"county", "district", "address"} {
+		if strings.TrimSpace(parts[key]) == "" || len(parts[key]) > 512 {
+			return "請填寫完整地址"
+		}
+	}
+	return ""
+}
+
+// Inspect the authoritative final rows, including restored gifts, before commit.
+func validatePromotion(ctx context.Context, rec source.Record) (*page.Feedback, error) {
+	tx, ok := sqlsource.Tx(ctx)
+	if !ok {
+		return nil, errors.New("promotion save requires a transaction")
+	}
+	var badChoice, badLimit bool
+	err := tx.QueryRowContext(ctx, `SELECT
+ EXISTS(SELECT 1 FROM promotion_actions a JOIN promotion_conditions c ON a.condition_id=c.id
+ WHERE c.promotion_id=? AND a.strategy='choose' AND (typeof(a.choose_count)!='integer' OR a.choose_count<1 OR a.choose_count>
+ (SELECT count(*) FROM promotion_gifts g WHERE g.action_id=a.id AND g.deleted_at IS NULL))),
+ EXISTS(SELECT 1 FROM promotion_gifts g JOIN promotion_actions a ON g.action_id=a.id JOIN promotion_conditions c ON a.condition_id=c.id
+ WHERE c.promotion_id=? AND g.deleted_at IS NULL AND g.is_limited AND (typeof(g.given_limit)!='integer' OR g.given_limit<1 OR g.given_limit<g.already_given_count))`, rec["id"], rec["id"]).Scan(&badChoice, &badLimit)
+	if err != nil {
+		return nil, err
+	}
+	if badChoice {
+		return nil, page.Invalid("conditions", "任選數量必須是正整數，且不可超過可選贈品數量")
+	}
+	if badLimit {
+		return nil, page.Invalid("conditions", "限量數必須是正整數，且不可小於已送出的數量")
+	}
+	return nil, nil
+}
+
+func (p productResource) Show(_ *http.Request, row source.Record) (brume.PageNode, error) {
+	return brume.CustomPage("商品詳情", page.Card("商品名稱", page.Text(fmt.Sprint(row["name"])))), nil
+}
+
+func categoryTreeOptions(w http.ResponseWriter, r *http.Request) {
+	pg, _ := strconv.Atoi(r.URL.Query().Get("page"))
+	result, err := form.New("Categories").Tree("categories", "分類").Nodes(showcaseCategoryTree).TreePage(r.Context(), r.URL.Query().Get("q"), pg, 2)
+	if err != nil {
+		http.Error(w, "Unable to load categories", 500)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Cache-Control", "no-store")
+	_ = json.NewEncoder(w).Encode(result)
 }

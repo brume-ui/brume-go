@@ -26,11 +26,12 @@ const (
 
 // Options configures a Store.
 type Options struct {
-	CookieName string        // default "brume_session"
-	Path       string        // cookie path, default "/"
-	Secure     bool          // force the Secure flag (also set when the request is TLS)
-	Lifetime   time.Duration // idle lifetime, default 120 minutes
-	Logger     *slog.Logger  // default slog.Default()
+	RememberLifetime time.Duration
+	CookieName       string        // default "brume_session"
+	Path             string        // cookie path, default "/"
+	Secure           bool          // force the Secure flag (also set when the request is TLS)
+	Lifetime         time.Duration // idle lifetime, default 120 minutes
+	Logger           *slog.Logger  // default slog.Default()
 }
 
 // Store loads and saves sessions in an AES-256-GCM encrypted cookie.
@@ -160,8 +161,15 @@ func (s *Store) Load(r *http.Request) *Session {
 	return sess
 }
 
+func (s *Store) lifetime(sess *Session) time.Duration {
+	if remember, _ := sess.Get("brume.remember"); remember == true && s.opts.RememberLifetime > 0 {
+		return s.opts.RememberLifetime
+	}
+	return s.opts.Lifetime
+}
+
 func (s *Store) encode(sess *Session, withFlash bool) (string, error) {
-	p := payload{ID: sess.id, CSRF: sess.CSRFToken(), Data: sess.data, Flash: map[string]any{}, Expires: s.now().Add(s.opts.Lifetime).Unix()}
+	p := payload{ID: sess.id, CSRF: sess.CSRFToken(), Data: sess.data, Flash: map[string]any{}, Expires: s.now().Add(s.lifetime(sess)).Unix()}
 	if withFlash {
 		p.Flash = sess.flashNew
 	}
@@ -193,7 +201,7 @@ func (s *Store) Save(w http.ResponseWriter, r *http.Request, sess *Session) erro
 		}
 	}
 	secure := s.opts.Secure || r.TLS != nil
-	maxAge := int(s.opts.Lifetime / time.Second)
+	maxAge := int(s.lifetime(sess) / time.Second)
 	http.SetCookie(w, &http.Cookie{Name: s.opts.CookieName, Value: val, Path: s.opts.Path, MaxAge: maxAge, HttpOnly: true, Secure: secure, SameSite: http.SameSiteLaxMode})
 	http.SetCookie(w, &http.Cookie{Name: xsrfCookieName, Value: sess.CSRFToken(), Path: s.opts.Path, MaxAge: maxAge, Secure: secure, SameSite: http.SameSiteLaxMode})
 	return nil

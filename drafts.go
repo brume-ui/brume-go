@@ -1,6 +1,7 @@
 package brume
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -28,6 +29,9 @@ var draftFiles sync.Mutex
 
 // CleanDrafts removes only expired files matching Brume's draft naming scheme.
 func (a *Admin) CleanDrafts(ctx context.Context) error {
+	if store := a.cfg.DraftStore; store != nil {
+		return store.Prune(ctx, time.Now())
+	}
 	dir := a.cfg.DraftDir
 	if dir == "" {
 		return nil
@@ -91,11 +95,33 @@ func digest(v any) (string, error) {
 
 func (a *Admin) draftPath(r *http.Request, rt *route, id string) (string, error) {
 	u := a.state(r).user
-	if a.cfg.DraftDir == "" || u == nil || u.ID() == "" {
+	if (a.cfg.DraftDir == "" && a.cfg.DraftStore == nil) || u == nil || u.ID() == "" {
 		return "", errors.New("brume: drafts need a private DraftDir and a user ID")
 	}
 	key, err := digest([]string{a.prefix, rt.uri, id, u.ID()})
+	if a.cfg.DraftStore != nil {
+		return key, err
+	}
 	return filepath.Join(a.cfg.DraftDir, key+draftSuffix), err
+}
+func (a *Admin) deleteDraft(ctx context.Context, path string) error {
+	if store := a.cfg.DraftStore; store != nil {
+		return store.Delete(ctx, path)
+	}
+	return removeDraft(path)
+}
+func (a *Admin) putDraft(ctx context.Context, path string, draft savedDraft) error {
+	if store := a.cfg.DraftStore; store != nil {
+		data, err := json.Marshal(draft)
+		if err != nil {
+			return err
+		}
+		if len(data) > 1<<20 {
+			return bpage.Invalid("values", "Draft exceeds 1 MiB.")
+		}
+		return store.Put(ctx, path, data, draft.SavedAt.Add(draftLifetime))
+	}
+	return saveDraft(path, draft)
 }
 func removeDraft(path string) error {
 	err := os.Remove(path)
@@ -110,16 +136,24 @@ func (a *Admin) loadDraft(r *http.Request, rt *route, id string, f *form.Form) (
 	if err != nil {
 		return nil, err
 	}
-	file, err := os.Open(path)
+	var data []byte
+	if store := a.cfg.DraftStore; store != nil {
+		data, err = store.Read(r.Context(), path)
+		if data == nil && err == nil {
+			return nil, nil
+		}
+	} else {
+		data, err = os.ReadFile(path)
+	}
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	defer file.Close()
+
 	var draft savedDraft
-	dec := json.NewDecoder(file)
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 	if err := dec.Decode(&draft); err != nil {
 		return nil, err
@@ -127,7 +161,7 @@ func (a *Admin) loadDraft(r *http.Request, rt *route, id string, f *form.Form) (
 	if time.Since(draft.SavedAt) > draftLifetime {
 		return nil, nil
 	}
-	values, err := f.DraftValues(draft.Step, draft.Values)
+	values, uploads, err := f.DraftWithUploads(draft.Step, draft.Values, a.formEnv(r, rt, nil, id), time.Time{}, func(token string) string { return a.url(previewPath + token) })
 	if err != nil {
 		return nil, nil
 	}
@@ -135,7 +169,7 @@ func (a *Admin) loadDraft(r *http.Request, rt *route, id string, f *form.Form) (
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"step": draft.Step, "savedAt": draft.SavedAt, "values": values, "uploads": map[string]any{}, "recordChangedSince": id != "" && version != draft.Version}, nil
+	return map[string]any{"step": draft.Step, "savedAt": draft.SavedAt, "values": values, "uploads": uploads, "recordChangedSince": id != "" && version != draft.Version}, nil
 }
 func saveDraft(path string, draft savedDraft) error {
 	b, err := json.Marshal(draft)
@@ -185,7 +219,7 @@ func (a *Admin) serveStep(w http.ResponseWriter, r *http.Request, rt *route, src
 			return
 		}
 		if r.Method == http.MethodDelete {
-			if err := removeDraft(path); err != nil {
+			if err := a.deleteDraft(r.Context(), path); err != nil {
 				a.answerSaveError(w, r, err)
 				return
 			}
@@ -212,7 +246,8 @@ func (a *Admin) serveStep(w http.ResponseWriter, r *http.Request, rt *route, src
 		w.WriteHeader(204)
 		return
 	}
-	filtered, err := f.DraftValues(step, values)
+	now := time.Now().UTC()
+	filtered, _, err := f.DraftWithUploads(step, values, a.formEnv(r, rt, src, id), now.Add(draftLifetime), nil)
 	if err != nil {
 		a.answerSaveError(w, r, err)
 		return
@@ -222,8 +257,7 @@ func (a *Admin) serveStep(w http.ResponseWriter, r *http.Request, rt *route, src
 		a.answerSaveError(w, r, err)
 		return
 	}
-	now := time.Now().UTC()
-	if err := saveDraft(path, savedDraft{step, filtered, now, version}); err != nil {
+	if err := a.putDraft(r.Context(), path, savedDraft{step, filtered, now, version}); err != nil {
 		a.answerSaveError(w, r, err)
 		return
 	}

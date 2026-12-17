@@ -3,6 +3,7 @@ package form
 import (
 	"encoding/json"
 	"errors"
+	"github.com/brume-ui/brume-go/upload"
 	"reflect"
 	"strings"
 	"testing"
@@ -198,12 +199,14 @@ func TestRelationRepeaterChecks(t *testing.T) {
 		render(f)
 	}, "An Eloquent relation requires a model owner, not a JSON row.")
 
-	has(t, "editor images", func() {
+	t.Run("editor images", func(t *testing.T) {
 		f := New("x")
-		f.Repeater("l", "L", func(r *Form) { r.RichText("body", "B") }).HasMany(lineStore())
-		f.Envelope(Env{Locale: zh, SubmitURL: "/x", FormID: "x"}, "create")
-	}, "fields inside relation rows are not supported yet")
-
+		f.Repeater("l", "L", func(r *Form) { r.Markdown("body", "B").Images() }).HasMany(lineStore())
+		slot, err := f.UploadSlot(Env{Locale: zh}, "l.0.body", []upload.RowRef{{Path: "l", Key: "new"}})
+		if err != nil || !slot.Images || !slot.Editable {
+			t.Fatal(slot, err)
+		}
+	})
 	t.Run("allowed", func(t *testing.T) {
 		f := New("x")
 		f.Table("l", "L", func(r *Form) { r.Text("sku", "S"); r.Number("qty", "Q") }).HasMany(lineStore()).OrderColumn("position")

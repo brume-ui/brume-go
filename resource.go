@@ -27,6 +27,13 @@ type Resource interface {
 	Form(r *http.Request, f *form.Form) error
 }
 
+// DetailResource opts in to a read-only row page. Source scopes the lookup.
+// Show can return ErrForbidden for per-record checks.
+type DetailResource interface {
+	Resource
+	Show(*http.Request, source.Record) (PageNode, error)
+}
+
 var errNoSource = errors.New("brume: the Resource's Source returned nil")
 
 // EditableRows is an optional Resource method: which rows the signed-in user may edit, on top of
@@ -134,6 +141,30 @@ func (a *Admin) Resource(uri, name string, res Resource, opts ...RouteOption) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.routes[rt.uri] = rt
+	if detail, ok := res.(DetailResource); ok {
+		pattern := strings.TrimSuffix(rt.uri, "/") + "/show"
+		if a.details[pattern] != nil {
+			panic("brume: ambiguous detail page")
+		}
+		a.details[pattern] = &route{title: name, permission: rt.permission, param: "id", build: func(r *http.Request) (PageNode, error) {
+			src := detail.Source(r)
+			if src == nil {
+				return nil, errNoSource
+			}
+			id, valid := source.NormalizeKey(src.Key(), r.PathValue("id"))
+			if !valid {
+				return nil, ErrNotFound
+			}
+			row, err := src.Find(r.Context(), id)
+			if errors.Is(err, source.ErrNotFound) {
+				return nil, ErrNotFound
+			}
+			if err != nil {
+				return nil, err
+			}
+			return detail.Show(r, row)
+		}}
+	}
 }
 
 // resourceGrid declares rt's list: the Resource's Source and Grid, its delete through the form
@@ -146,6 +177,16 @@ func (a *Admin) resourceGrid(r *http.Request, rt *route, g *grid.Grid) error {
 	g.Source(src)
 	if err := rt.res.res.Grid(r, g); err != nil {
 		return err
+	}
+	if _, ok := rt.res.res.(DetailResource); ok {
+		g.RowTool(grid.RowTool{Key: "show", Label: "查看", Kind: "link", URL: func(row source.Record) string {
+			key := src.Key()
+			id, ok := source.NormalizeKey(key, row[key.Field])
+			if !ok {
+				return ""
+			}
+			return a.resourceURLs(rt).base + "/show/" + url.PathEscape(id)
+		}})
 	}
 	g.DeleteUsing(a.resourceDeleter(r, rt, src))
 	if rt.res.creatable(r) {

@@ -176,7 +176,11 @@ func (vd *validation) plannedSelections(fld *Field) (*rowsPlan, error) {
 	if vd.row != nil {
 		env.RecordKey = vd.row.id
 	}
-	stored, err := vd.top.form.newSnapshot(vd.rec, env).storedSelections(fld)
+	rec := vd.rec
+	if vd.row != nil && fld.relKind == relJSON {
+		rec = source.Record(vd.row.stored)
+	}
+	stored, err := vd.top.form.newSnapshot(rec, env).storedSelections(fld)
 	if err != nil {
 		return nil, wrapFieldErr(err, path)
 	}

@@ -1,0 +1,33 @@
+name: brume-parity-local
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: brume_parity
+      POSTGRES_USER: brume_parity
+      POSTGRES_PASSWORD: local-parity
+    ports:
+      - "127.0.0.1:55467:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: brume_parity
+      MYSQL_USER: brume_parity
+      MYSQL_PASSWORD: local-parity
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    ports:
+      - "127.0.0.1:53367:3306"
+    volumes:
+      - ./compose-init.sql:/docker-entrypoint-initdb.d/locks.sql:ro
+    tmpfs:
+      - /var/lib/mysql
+  deadline:
+    image: postgres:16
+    entrypoint: ["/bin/sleep", "90"]
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 10.197.46.240/28

@@ -15121,6 +15121,16 @@
             "enableWhen": {
               "$ref": "#/$defs/Condition"
             },
+            "dialog": {
+              "type": "boolean"
+            },
+            "searchable": {
+              "type": "boolean"
+            },
+            "treeUrl": {
+              "pattern": "^/[^/].*",
+              "type": "string"
+            },
             "options": {
               "maxItems": 2000,
               "type": "array",
@@ -21903,6 +21913,110 @@
                   "type": "null"
                 }
               ]
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "op",
+            "field",
+            "value"
+          ],
+          "properties": {
+            "op": {
+              "anyOf": [
+                {
+                  "const": "gt",
+                  "type": "string"
+                },
+                {
+                  "const": "gte",
+                  "type": "string"
+                },
+                {
+                  "const": "lt",
+                  "type": "string"
+                },
+                {
+                  "const": "lte",
+                  "type": "string"
+                }
+              ]
+            },
+            "field": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "scope",
+                "path"
+              ],
+              "properties": {
+                "scope": {
+                  "anyOf": [
+                    {
+                      "const": "root",
+                      "type": "string"
+                    },
+                    {
+                      "const": "row",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "path": {
+                  "pattern": "^(?!(?:__proto__|prototype|constructor)(?:\\.|$))(?:[A-Za-z_$][A-Za-z0-9_$-]*|[0-9]+)(?:\\.(?!(?:__proto__|prototype|constructor)(?:\\.|$))(?:[A-Za-z_$][A-Za-z0-9_$-]*|[0-9]+))*$",
+                  "type": "string"
+                }
+              }
+            },
+            "value": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "additionalProperties": false,
+          "type": "object",
+          "required": [
+            "op",
+            "field",
+            "value"
+          ],
+          "properties": {
+            "op": {
+              "const": "contains",
+              "type": "string"
+            },
+            "field": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "scope",
+                "path"
+              ],
+              "properties": {
+                "scope": {
+                  "anyOf": [
+                    {
+                      "const": "root",
+                      "type": "string"
+                    },
+                    {
+                      "const": "row",
+                      "type": "string"
+                    }
+                  ]
+                },
+                "path": {
+                  "pattern": "^(?!(?:__proto__|prototype|constructor)(?:\\.|$))(?:[A-Za-z_$][A-Za-z0-9_$-]*|[0-9]+)(?:\\.(?!(?:__proto__|prototype|constructor)(?:\\.|$))(?:[A-Za-z_$][A-Za-z0-9_$-]*|[0-9]+))*$",
+                  "type": "string"
+                }
+              }
+            },
+            "value": {
+              "type": "string"
             }
           }
         },
