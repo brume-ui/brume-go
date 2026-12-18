@@ -12,3 +12,24 @@ test("product detail and remote category branches", async ({ page }) => {
   await page.getByRole("searchbox").last().fill("廚房");
   await expect(page.getByRole("treeitem", { name: /廚房用品/ }).first()).toBeVisible();
 });
+
+test("order row hover and keyboard commands", async ({ page }, testInfo) => {
+  await login(page);
+  await page.goto("/admin/orders");
+  const cell = page.locator("main tbody tr:visible td:visible").first();
+  await cell.waitFor();
+  await page.mouse.move(0, 0);
+  const color = () => cell.evaluate(el => getComputedStyle(el).backgroundColor);
+  const initial = await color();
+  await cell.hover();
+  await expect.poll(color).not.toBe(initial);
+  await page.mouse.move(0, 0);
+  await expect.poll(color).toBe(initial);
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("searchbox").fill("訂單");
+  await dialog.getByRole("button", { name: "訂單", exact: true }).first().waitFor();
+  await page.screenshot({ animations: "disabled", path: testInfo.outputPath("go-commands.png") });
+  await page.keyboard.press("Escape");
+  await dialog.waitFor({ state: "hidden" });
+});

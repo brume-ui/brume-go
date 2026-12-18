@@ -195,6 +195,13 @@ func (vd *validation) plannedSelections(fld *Field) (*rowsPlan, error) {
 	if err != nil {
 		return nil, err
 	}
+	if taken && fld.relKind == relJSON {
+		var ancestors []rowRef
+		if vd.row != nil {
+			ancestors = vd.row.chain
+		}
+		vd.top.sources[rowsKey(vd.templatePrefix+path, ancestors)] = true
+	}
 	plan.taken = taken
 	if !taken {
 		for i, c := range plan.existing {

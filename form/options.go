@@ -334,6 +334,10 @@ func optionsResponse(items []source.OptionItem, pg, perPage int, more bool) map[
 // optionContext reads the context parameters (step 2 and 3 of RemoteOptions) into the
 // OptionContext of the remote field d (FormOptionContext::resolve).
 func (f *Form) optionContext(ctx context.Context, env Env, d declared, params optionQuery) (source.OptionContext, error) {
+	return f.resolveOptionContext(ctx, env, d, params, nil)
+}
+
+func (f *Form) resolveOptionContext(ctx context.Context, env Env, d declared, params optionQuery, lockedOut *bool) (source.OptionContext, error) {
 	r := f.root()
 	oc := source.OptionContext{Record: r.record, Depends: map[string]any{}}
 	ancestors, err := params.json("ancestorSources", []any{})
@@ -341,7 +345,7 @@ func (f *Form) optionContext(ctx context.Context, env Env, d declared, params op
 		return oc, err
 	}
 	list, isList := ancestors.([]any)
-	inPicker := len(d.parents) > 0 && declaredAt(r.declarations(), d.parents[len(d.parents)-1]).typ == "relation"
+	inPicker := r.pickerIndex(d) >= 0
 	if !isList || (!inPicker && len(list) > 0) {
 		return oc, page.Invalid("ancestorSources", invalidOptionsContext)
 	}
@@ -366,7 +370,7 @@ func (f *Form) optionContext(ctx context.Context, env Env, d declared, params op
 	if inPicker {
 		oc.Record, ownerLocked, err = r.pickerOwner(ctx, env, d, owner, list)
 	} else {
-		_, oc.Record, _, err = r.rowAt(ctx, d, owner, recordKey)
+		_, oc.Record, ownerLocked, err = r.rowAt(ctx, d, owner, recordKey)
 	}
 	if err != nil {
 		return oc, rowContextError(err)
@@ -443,6 +447,9 @@ func (f *Form) optionContext(ctx context.Context, env Env, d declared, params op
 			return oc, err
 		}
 		oc.Depends[dep.name] = v
+	}
+	if lockedOut != nil {
+		*lockedOut = ownerLocked
 	}
 	return oc, nil
 }
@@ -886,12 +893,34 @@ func phpJSON(v any) any {
 	return v
 }
 
+func (f *Form) pickerIndex(d declared) int {
+	decls := f.declarations()
+	for i := len(d.parents) - 1; i >= 0; i-- {
+		if declaredAt(decls, d.parents[i]).typ == "relation" {
+			return i
+		}
+	}
+	return -1
+}
+
 // pickerOwner resolves the parent picker before opening an extra's option
-// source. Picker extras cannot themselves contain a picker, so the remaining
-// prefix consists only of repeaters.
+// source. Recursion consumes one picker and its context at each level.
 func (f *Form) pickerOwner(ctx context.Context, env Env, d declared, chain []chainLink, raw []any) (source.Record, bool, error) {
 	invalid := page.Invalid("ancestorSources", invalidOptionsContext)
-	n := len(d.parents) - 1
+	n := f.pickerIndex(d)
+	if n >= 0 && len(chain) == len(d.parents) && n < len(chain)-1 {
+		prefix := d
+		prefix.parents = d.parents[:n+1]
+		rec, locked, err := f.pickerOwner(ctx, env, prefix, chain[:n+1], raw)
+		if err != nil {
+			return nil, false, err
+		}
+		row, _, locked, err := f.walkRows(ctx, d, chain, f.formRecordKey(env), n+1, rec, locked)
+		if err != nil {
+			return nil, false, err
+		}
+		return source.Record(plain(row).(map[string]any)), locked, nil
+	}
 	if n < 0 || len(chain) != n+1 {
 		return nil, false, ErrInvalidRowContext
 	}
@@ -901,11 +930,23 @@ func (f *Form) pickerOwner(ctx context.Context, env Env, d declared, chain []cha
 		return nil, false, ErrInvalidRowContext
 	}
 	args := url.Values{}
-	if len(raw) > 1 {
+	if len(raw) > len(chain) {
 		return nil, false, invalid
 	}
-	if len(raw) == 1 {
-		item, ok := raw[0].(map[string]any)
+	if len(raw) > 0 {
+		index := slices.IndexFunc(raw, func(v any) bool { m, ok := v.(map[string]any); return ok && m["path"] == parent.template })
+		if index < 0 {
+			return nil, false, invalid
+		}
+		if len(raw) > 1 {
+			rest := slices.Delete(slices.Clone(raw), index, index+1)
+			data, err := json.Marshal(rest)
+			if err != nil {
+				return nil, false, invalid
+			}
+			args.Set("ancestorSources", string(data))
+		}
+		item, ok := raw[index].(map[string]any)
 		if !ok || item["path"] != parent.template {
 			return nil, false, invalid
 		}
@@ -932,11 +973,8 @@ func (f *Form) pickerOwner(ctx context.Context, env Env, d declared, chain []cha
 	} else if n != 0 {
 		return nil, false, invalid
 	}
-	oc, err := f.optionContext(ctx, env, parent, optionParams(args))
-	if err != nil {
-		return nil, false, err
-	}
-	_, _, locked, err := f.rowAt(ctx, parent, chain[:n], f.formRecordKey(env))
+	var locked bool
+	oc, err := f.resolveOptionContext(ctx, env, parent, optionParams(args), &locked)
 	if err != nil {
 		return nil, false, err
 	}
@@ -958,6 +996,9 @@ func (f *Form) pickerOwner(ctx context.Context, env Env, d declared, chain []cha
 	}
 	for _, sel := range stored {
 		if sel.id == link.key {
+			if sel.json != nil {
+				return source.Record(sel.json), locked, nil
+			}
 			return sel.rec, locked, nil
 		}
 	}

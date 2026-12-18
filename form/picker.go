@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"maps"
 	"math"
 	"regexp"
@@ -44,17 +43,16 @@ func (fld *Field) pickerMultiple() bool {
 
 // The declaration panics of relation pickers (brume-laravel's texts, and rulings G5b-R2 and R4).
 const (
-	panicPickerJSONOrder      = "brume: associateBy, orderColumn and restoreRemoved require a picker relation; JSON selections keep their submitted order."
-	panicPickerOrdering       = "brume: Picker ordering requires multiple owned intermediary or pivot selections."
-	panicPickerOrderIdentity  = "brume: Picker ordering cannot replace relation identity."
-	panicPickerOrderExtra     = "brume: Picker ordering is metadata, not an editable extra."
-	panicPivotIdentity        = "brume: Pivot identity and timestamps cannot be editable extras."
-	panicBelongsToMultiple    = "brume: BelongsTo picker requires multiple(false)."
-	panicRelationInJSONRow    = "brume: An Eloquent relation requires a model owner, not a JSON row."
-	panicNestedRelations      = "brume: nested relations are not supported yet"
-	panicExtrasOnSourceRows   = "brume: BelongsTo extras require an explicit writable source"
-	panicRelationAttributes   = "brume: Relation identity and ordering attributes cannot be editable row fields."
-	panicRelationRowFieldType = "brume: %s fields inside relation rows are not supported yet"
+	panicPickerJSONOrder     = "brume: associateBy, orderColumn and restoreRemoved require a picker relation; JSON selections keep their submitted order."
+	panicPickerOrdering      = "brume: Picker ordering requires multiple owned intermediary or pivot selections."
+	panicPickerOrderIdentity = "brume: Picker ordering cannot replace relation identity."
+	panicPickerOrderExtra    = "brume: Picker ordering is metadata, not an editable extra."
+	panicPivotIdentity       = "brume: Pivot identity and timestamps cannot be editable extras."
+	panicBelongsToMultiple   = "brume: BelongsTo picker requires multiple(false)."
+	panicRelationInJSONRow   = "brume: An Eloquent relation requires a model owner, not a JSON row."
+	panicNestedRelations     = "brume: nested relations are not supported yet"
+	panicExtrasOnSourceRows  = "brume: BelongsTo extras require an explicit writable source"
+	panicRelationAttributes  = "brume: Relation identity and ordering attributes cannot be editable row fields."
 )
 
 // RelationPicker chooses rows of options, searched page by page through the form's options
@@ -189,10 +187,7 @@ func (fld *Field) extraColumns() []string {
 	return out
 }
 
-// checkPicker is the registry's relation picker check (DeclarationRegistry, RelationPicker::
-// relationship and rulings G5b-R2 and R4): a picker in a JSON row or picker extras is refused,
-// a BelongsTo, Pivot or Direct picker in an Embeds block too (a JSON picker may sit there, its
-// selections a list in the block's object), and so is a repeater in picker extras (ruling T2-c).
+// JSON pickers travel with the owning row. Model relations need a stable owner ID.
 func (fld *Field) checkPicker() {
 	if owner := fld.form.owner; owner != nil {
 		if owner.typ == "repeater" && owner.relation() == relJSON && fld.relKind != relJSON {
@@ -200,7 +195,7 @@ func (fld *Field) checkPicker() {
 		}
 		_, hasIDs := owner.childStore().(source.ChildIDStore)
 		modelOwner := (owner.relation() == relBelongsTo && owner.relatedSource != nil) || (hasIDs && owner.relation() != relJSON)
-		embedded := owner.typ == "repeater" && owner.relation() == relJSON && fld.relKind == relJSON
+		embedded := owner.relation() == relJSON && fld.relKind == relJSON
 		if !embedded && !(modelOwner && (fld.relKind == relPivot || fld.relKind == relDirect)) {
 			panic(panicNestedRelations)
 		}
@@ -234,29 +229,14 @@ func (fld *Field) checkPicker() {
 			}
 		}
 	}
-	for _, c := range extras {
-		if c.rows != nil && fld.relKind == relJSON {
-			// A JSON repeater in picker extras (ruling T2-c); a relation repeater panics the same.
-			panic(panicNestedRelations)
-		}
-	}
 	checkRelationRowTypes(fld.selection)
 }
 
-// checkRelationRowTypes refuses what relation rows (a repeater's or a picker's extras) cannot
-// hold. Upload and remote support depend on the owning relation type. A relation
-// container inside is refused by its own check.
 func checkRelationRowTypes(form *Form) {
 	for _, c := range form.root().fields {
 		switch {
 		case c.typ == "relation" || c.relation() == relRepeater:
 			continue
-		case c.typ == "upload" && (form.owner == nil || form.owner.relation() == relJSON):
-			panic(fmt.Sprintf(panicRelationRowFieldType, "upload"))
-		case c.isEditor() && c.images.on && (form.owner == nil || form.owner.relation() == relJSON):
-			panic(fmt.Sprintf(panicRelationRowFieldType, c.typ))
-		case c.remote != nil && (form.owner == nil || form.owner.relation() == relJSON):
-			panic(fmt.Sprintf(panicRelationRowFieldType, "remote"))
 		case c.unique && c.uniqueSource == nil:
 			// Unique looks in the page's source, not the relation's table (fix round 1).
 			panic("brume: unique fields inside relation rows are not supported yet")
@@ -510,6 +490,7 @@ func (s *snapshot) selection(fld *Field, sel pickerSelection) (*obj, error) {
 	inJSON := fld.relKind == relJSON
 	callback := sel.rec
 	if inJSON {
+		sel.rec = source.Record(sel.json)
 		callback = s.rec
 	}
 	values, caps := newObj(), newObj()

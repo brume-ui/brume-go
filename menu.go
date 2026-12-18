@@ -41,7 +41,11 @@ func (a *Admin) menuFor(ctx context.Context, u auth.User, locale string) []map[s
 	}
 	a.mu.RLock()
 	defer a.mu.RUnlock()
-	return a.visibleItems(ctx, u, locale, a.menu)
+	items := a.menu
+	if a.management != nil {
+		items = append(append([]MenuItem{}, items...), a.management.items(ctx)...)
+	}
+	return a.visibleItems(ctx, u, locale, items)
 }
 
 func (a *Admin) visibleItems(ctx context.Context, u auth.User, locale string, items []MenuItem) []map[string]any {

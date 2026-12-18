@@ -81,7 +81,7 @@ func (f *Form) UploadSlotWithAncestors(env Env, path string, chain []upload.RowR
 		var rec source.Record
 		var locked bool
 		var err error
-		if len(d.parents) > 0 && declaredAt(r.declarations(), d.parents[len(d.parents)-1]).typ == "relation" {
+		if r.pickerIndex(d) >= 0 {
 			rec, locked, err = r.pickerOwner(env.Context, env, d, linksOf(chain), ancestors)
 		} else {
 			if len(ancestors) != 0 {
@@ -435,7 +435,7 @@ func (f *Form) eachUpload(clean map[string]any, fn func(s uploadSlotAt, values m
 				if err := fn(s, values, fld.path(), input); err != nil {
 					return err
 				}
-			case fld.typ == "relation" && fld.relKind != relJSON:
+			case fld.typ == "relation":
 				rows, _ := input.([]any)
 				if fld.singleSelection() && input != nil {
 					rows = []any{input}
@@ -611,6 +611,20 @@ func (f *Form) storedUploads(rec source.Record, recordKey *string) []storedUploa
 					paths = fld.storedPaths(source.Record(plain(row).(map[string]any)))
 				}
 				out = append(out, storedUpload{fld, chain, paths})
+			case fld.typ == "relation" && fld.relKind == relJSON:
+				record := rec
+				if row != nil {
+					record = source.Record(plain(row).(map[string]any))
+				}
+				picks, err := r.newSnapshot(record, Env{}).storedSelections(fld)
+				if err != nil {
+					continue
+				}
+				template := prefix + fld.path()
+				for _, pick := range picks {
+					child := ordered(map[string]any(pick.json)).(*obj)
+					walk(fld.selection, child, fld.rowPrefix(template), append(slices.Clone(chain), rowRef{Path: template, Key: pick.id, ID: pick.id}))
+				}
 			case fld.rows != nil && fld.relation() == relJSON:
 				var stored any
 				switch {

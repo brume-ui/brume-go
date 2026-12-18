@@ -4,12 +4,12 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.49`).
+Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.50`).
 
 ## Install
 
 ```sh
-go get github.com/brume-ui/brume-go@v0.1.0-alpha.10
+go get github.com/brume-ui/brume-go@v0.1.0-alpha.11
 ```
 
 Go 1.24 or newer.
@@ -1965,8 +1965,8 @@ would show in their screenshots.
   the browser blocks its scripts and the page stays blank. The status is still `500`.
 - **Timing**: an `Authenticator` should run a dummy password hash when the login doesn't exist,
   so unknown logins take as long as wrong passwords. Brume adds no padding.
-- **Remember me**: the login form's `remember` box is accepted and ignored in G1. A sign-in
-  lasts as long as the session.
+- **Remember me** extends the session to `Config.RememberLifetime` (30 days by default).
+  A negative duration disables extended login.
 
 ## Custom pages, forms and integrations
 
@@ -1999,13 +1999,13 @@ would show in their screenshots.
 
 ## Local candidate features
 
-Install UI alpha.49 from the frozen pnpm lockfile. The release includes tree dialogs, extended conditions, calendars and responsive tables.
+Install UI alpha.50 from the frozen pnpm lockfile. The release includes tree dialogs, extended conditions, calendars and responsive tables.
 
 - Implement `DetailResource.Show(request, record)` to expose a scoped detail page at `/<resource>/show/{id}`. Return `ErrForbidden` for additional row restrictions.
 - Use `Grid.ColumnGroup`, `Grid.Toolbar`, `Grid.RowTool` and `Filter.Header` to organize the list. Filters support `Where`, `WhereBetween`, `Year`, `Month`, `Day`, `FindInSet` and `JSON`.
 - Use `Form.Tree(...).Nodes(...).DialogTree(true)` for a searchable modal. RemoteTree("/admin/category-options") accepts pages of whole branches from TreePage. The demo includes a live promotion preview and address editor. Database checks run before commit for choice counts and previously awarded gifts.
 - Configure `Config.RememberLifetime` for persistent sign-in. A negative duration disables it. Set `Config.DraftStore` to a migrated `SQLDraftStore` to share drafts across processes. Share upload storage and signing keys too.
-- The independent module (`go get github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.10`) exposes `New[Product](db, scope)` with model hooks and scoped writes. Set ownership on create in your model. Run tests inside that module.
+- The independent module (`go get github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.11`) exposes `New[Product](db, scope)` with model hooks and scoped writes. Set ownership on create in your model. Run tests inside that module.
 - Generate a starting point with `go run ./cmd/brume-make admin Products -sqlite app.db products` or `go run ./cmd/brume-make admin Products -model product.go Product`. Review the inferred columns, permissions, and validation before registering the resource.
 - The optional `dbtest/compose.yaml` runs two disposable test databases for 90 seconds with `docker compose up --abort-on-container-exit`. In that directory, once both services are ready, run `go test ./... -count=1 -args -brume-local-pg -brume-local-mysql`. The suite drops and recreates tables. Use disposable databases exclusively.
 
@@ -2014,3 +2014,26 @@ The host supplies authentication, authorization and audit policy. SQL HasMany re
 ## Licence
 
 MIT. See [LICENSE](LICENSE).
+
+### Optional administration and model children
+
+Use a private SQLite database with `m, err := brume.NewManagement(db, "root")`.
+After checking the error, set the admin config's Authorizer to m and call
+`m.Register(admin)` once, checking its error. Keep authentication and CSRF
+protection enabled. Owners are trusted, stable host user IDs. Owners manage
+roles, active users, individual resource grants, local menu links and settings.
+Management writes create read-only audit entries. Read a setting with
+`m.Setting(ctx, name)`. Do not store credentials in these settings.
+
+Call `children, err := childSource.HasMany("order_id")` on the GORM integration
+source and pass the checked store to the parent relation. Use the same database
+and transaction for both. The parent key and child primary key are reserved.
+JSON picker extras support uploads, editor images, remote options and embedded
+JSON selections. A model relation still needs a persistent owner with stable IDs.
+Call `f.CheckResource()` on a completed form during startup to report declaration
+errors before serving requests.
+
+For MySQL or PostgreSQL, export the target schema's information_schema.columns
+rows as a JSON array in ordinal order, using lower-case column names. Run
+`brume-make admin Orders -mysql columns.json orders` or use `-postgres`.
+Review generated fields and permissions before registering the resource.

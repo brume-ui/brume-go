@@ -1,19 +1,22 @@
 # Brume 本機功能對照
 
-2026-12-18。Laravel alpha.16、Go alpha.10、Python 0.1.0a3 共用協定 0.4.0，前端依鎖檔安裝 npm alpha.49。
+2026-12-19。Laravel alpha.17、Go alpha.11、Python 0.1.0a4 共用協定 0.4.0，前端依鎖檔安裝 npm alpha.50。
 
 | 功能 | brume-go | brume-python | brume-laravel |
 | --- | --- | --- | --- |
-| 前端套件 | alpha.49 | alpha.49 | alpha.49 |
+| 前端套件 | alpha.50 | alpha.50 | alpha.50 |
 | 列表與表單 | Resource、行內編輯、動作 | Resource、欄位與行內編輯、列與批次動作、工具列、CSV 與 XLSX（全部、當頁、已選）、排序 | Resource、行內編輯、動作 |
 | 自訂頁、圖表 | GridLayout、Fragment、指標區間切換、表單 Widget | Dashboard、Page、Card、Metric | 自訂頁、元件、指標 |
-| 關聯 | HasMany 多層、Pivot、Direct、BelongsTo、分區挑選、軟刪除與復原關聯 | 關聯挑選器、巢狀重複欄位、主機回呼寫入 | Eloquent 關聯與挑選器 |
+| 關聯 | HasMany 多層、Pivot、Direct、BelongsTo、分區挑選、軟刪除與復原關聯 | 關聯挑選器、巢狀重複欄位、主機回呼或 SQLite 子列交易 | Eloquent 關聯與挑選器 |
 | 分步表單與草稿 | 分區驗證、檔案或資料庫、暫存附件續期 | 分步、頁籤、SQLite 草稿及附件 | 分步表單與資料庫草稿 |
 | 自訂前端 | React 欄位、顯示元件與一般元件註冊 | React 範本與 registry | 預編譯或 Vite |
-| 資料與產生器 | SQL 資料來源、GORM 模型、brume-make 讀取 SQLite 與 Go struct | 回呼、SQLite 與 dataclass 產生器 | Eloquent、brume:make 篩選與 HasMany |
+| 資料與產生器 | SQL 資料來源、GORM 模型、brume-make 讀取 SQLite、Go struct 及 MySQL/PostgreSQL 欄位匯出 | 回呼、SQLite、dataclass 和 MySQL/PostgreSQL 欄位產生器 | Eloquent、brume:make 篩選與 HasMany |
 | 多後台與擴充 | 主機分別建立 Admin | 主機掛載 Router | 啟動時指定、循序派送或獨立 PHP 程序 |
 | 唯讀詳情 | DetailResource | Resource.show | HasDetail 和 ShowsDetail |
 | 樹狀選擇視窗 | DialogTree | tree 加上 dialog 設定 | dialog、searchable、remoteTree |
+| 管理 | 選配 SQLite 管理員、角色、權限、選單、設定和操作紀錄 | 選配同六項管理功能 | 內建管理功能 |
+
+三端共用 ⌘K 或 Ctrl+K 搜尋頁面與工具列動作，日期與日期時間區間可分別開啟起訖日曆。
 
 ## 本機驗證
 
@@ -33,6 +36,6 @@
 ## 使用限制
 
 - Go 的 GORM 模型轉接器在獨立模組 `integrations/gorm`，請另跑 `go test ./...`。原本的 `source/gormsource` 只借用連線池。
-- Python 的正式主機需負責交易、關聯同步、上傳檔案永久保存、權限、CSRF 與密碼雜湊。圖片與 PDF 只做檔頭及大小識別。樹狀欄位支援 independent、leaves 和 all 三種模式。
-- Laravel 的動態 profile 派送需使用可信來源指定 profile。並行處理可使用 ProfileWorker，檔案與串流交給獨立 PHP-FPM pool。詳見 `brume-laravel/docs/app-profiles-and-extensions.md`。
+- Python 使用自訂回呼時，主機負責交易、關聯同步及附件保存。所有模式均須由主機整合身分驗證、授權及 CSRF。圖片與 PDF 只做檔頭及大小識別。樹狀欄位支援 independent、leaves 和 all 三種模式。
+- Laravel 的動態 profile 派送需使用可信來源指定 profile。並行處理可使用 ProfileWorker，上傳需共用暫存目錄，串流需在工作逾時前完成。詳見 `brume-laravel/docs/app-profiles-and-extensions.md`。
 - 三套詳情頁沿用 page 與列連結。樹狀視窗支援按完整根分支遠端搜尋與分頁。條件與視窗擴充需要相符的 renderer。

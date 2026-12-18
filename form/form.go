@@ -7,9 +7,11 @@ package form
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 
 	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/page"
@@ -495,4 +497,20 @@ func (f *Form) declarations() []declared {
 	}
 	walk(f, "", nil)
 	return out
+}
+
+// CheckResource validates a completed resource declaration at startup, before
+// serving any requests. Runtime panics and non-declaration failures propagate.
+func (f *Form) CheckResource() (err error) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			message, ok := failure.(string)
+			if !ok || !strings.HasPrefix(message, "brume:") {
+				panic(failure)
+			}
+			err = errors.New(message)
+		}
+	}()
+	f.check(true)
+	return nil
 }

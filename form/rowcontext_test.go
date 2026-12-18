@@ -147,3 +147,59 @@ func TestStoredFilesWalksRows(t *testing.T) {
 		t.Errorf("stored %v", got)
 	}
 }
+
+func TestJSONPickerAttachmentScope(t *testing.T) {
+	f := New("x")
+	f.RelationPicker("p", "P", products()).Extra(func(e *Form) {
+		e.Image("photo", "Photo")
+		e.Markdown("body", "Body").Images()
+		e.Select("c", "C").Remote(products(), nil)
+	})
+	env := Env{Locale: zh}
+	f.Envelope(env, "create")
+	for _, name := range []string{"photo", "body"} {
+		chain := []upload.RowRef{{Path: "p", ID: "2", Key: "2"}}
+		slot, err := f.UploadSlot(env, "p.0."+name, chain)
+		if err != nil || !slot.Editable || (name == "body" && !slot.Images) {
+			t.Fatal(slot, err)
+		}
+		chain[0].ID = "3"
+		if _, err = f.UploadSlot(env, "p.0."+name, chain); err == nil {
+			t.Fatal("accepted mismatched selection")
+		}
+	}
+}
+
+func TestNestedPickerUploadContext(t *testing.T) {
+	f := New("x")
+	f.RelationPicker("a", "A", products()).Extra(func(e *Form) {
+		e.RelationPicker("b", "B", products()).Extra(func(inner *Form) { inner.Image("photo", "Photo") })
+	})
+	env := Env{Locale: zh}
+	f.Envelope(env, "create")
+	chain := []upload.RowRef{{Path: "a", ID: "2", Key: "2"}, {Path: "a.*.b", ID: "2", Key: "2"}}
+	prefix := map[string]any{"path": "a", "key": "2", "id": "2"}
+	ancestors := []any{map[string]any{"path": "a", "rowContext": []any{}, "depends": map[string]any{}}, map[string]any{"path": "a.*.b", "rowContext": []any{prefix}, "depends": map[string]any{}}}
+	slot, err := f.UploadSlotWithAncestors(env, "a.0.b.0.photo", chain, ancestors)
+	if err != nil || !slot.Editable {
+		t.Fatal(slot, err)
+	}
+	prefix["key"] = "3"
+	if _, err = f.UploadSlotWithAncestors(env, "a.0.b.0.photo", chain, ancestors); err == nil {
+		t.Fatal("accepted mismatched picker prefix")
+	}
+}
+
+func TestPickerRepeaterAttachment(t *testing.T) {
+	f := New("x")
+	f.RelationPicker("a", "A", products()).Extra(func(e *Form) {
+		e.Repeater("lines", "Lines", func(inner *Form) { inner.Image("photo", "Photo") })
+	})
+	env := Env{Locale: zh}
+	f.Envelope(env, "create")
+	chain := []upload.RowRef{{Path: "a", ID: "2", Key: "2"}, {Path: "a.*.lines", Key: "new"}}
+	slot, err := f.UploadSlot(env, "a.0.lines.0.photo", chain)
+	if err != nil || !slot.Editable {
+		t.Fatal(slot, err)
+	}
+}

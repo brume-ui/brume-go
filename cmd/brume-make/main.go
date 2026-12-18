@@ -18,7 +18,7 @@ func generate(pkg, name string, fields []string) ([]byte, error) {
 	}
 	var columns, inputs strings.Builder
 	seen := map[string]bool{}
-	types := map[string]string{"text": "Text", "number": "Number", "email": "Email", "bool": "Switch", "date": "Date", "textarea": "Textarea"}
+	types := map[string]string{"text": "Text", "number": "Number", "email": "Email", "bool": "Switch", "date": "Date", "datetime": "Datetime", "time": "Time", "textarea": "Textarea"}
 	for _, spec := range fields {
 		field, kind, _ := strings.Cut(spec, ":")
 		parts := strings.Split(kind, ":")

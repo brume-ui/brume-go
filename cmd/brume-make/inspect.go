@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"os"
 	"os/exec"
 	"reflect"
 	"regexp"
@@ -27,9 +28,13 @@ func infer(name, typ string, required, unique bool) string {
 		kind = "bool"
 	case regexp.MustCompile("^(u?int|float|real|decimal|numeric|double|smallint|bigint)").MatchString(t):
 		kind = "number"
+	case t == "timestamp" || t == "datetime" || t == "timestamp without time zone" || t == "time.time":
+		kind = "datetime"
+	case t == "time":
+		kind = "time"
 	case t == "date":
 		kind = "date"
-	case t == "string" || t == "text" || length.MatchString(t):
+	case t == "varchar" || t == "character varying" || t == "string" || t == "text" || length.MatchString(t):
 		if lower == "email" {
 			kind = "email"
 		}
@@ -59,6 +64,36 @@ func inspect(mode, file, target string) ([]string, error) {
 		return nil, fmt.Errorf("invalid name")
 	}
 	switch mode {
+	case "-postgres", "-mysql":
+		// Accept metadata exported from information_schema, without passing credentials to the CLI.
+		data, err := os.ReadFile(file)
+		if err != nil {
+			return nil, err
+		}
+		var cols []struct {
+			Table     string `json:"table_name"`
+			Name      string `json:"column_name"`
+			Type      string `json:"data_type"`
+			Nullable  string `json:"is_nullable"`
+			Default   any    `json:"column_default"`
+			Width     int    `json:"character_maximum_length"`
+			Extra     string `json:"extra"`
+			Generated string `json:"is_generated"`
+			Key       string `json:"column_key"`
+			Identity  string `json:"is_identity"`
+		}
+		if err = json.Unmarshal(data, &cols); err != nil {
+			return nil, err
+		}
+		for _, c := range cols {
+			if c.Table != target || c.Key == "PRI" || c.Identity == "YES" || c.Generated == "ALWAYS" || strings.Contains(strings.ToLower(c.Extra), "generated") || strings.Contains(c.Extra, "auto_increment") || !token.IsIdentifier(c.Name) {
+				continue
+			}
+			if (c.Type == "varchar" || c.Type == "character varying") && c.Width > 0 && c.Width < 1000000 {
+				c.Type = fmt.Sprintf("varchar(%d)", c.Width)
+			}
+			add(infer(c.Name, c.Type, c.Nullable == "NO" && c.Default == nil, c.Key == "UNI"))
+		}
 	case "-sqlite":
 		data, err := exec.Command("sqlite3", "-readonly", "-json", file, "PRAGMA table_info('"+target+"')").Output()
 		if err != nil {
@@ -95,8 +130,15 @@ func inspect(mode, file, target string) ([]string, error) {
 			if ptr, ok := typ.(*ast.StarExpr); ok {
 				typ = ptr.X
 			}
-			id, ok := typ.(*ast.Ident)
-			if !ok {
+			var fieldType string
+			switch expr := typ.(type) {
+			case *ast.Ident:
+				fieldType = expr.Name
+			case *ast.SelectorExpr:
+				if name, ok := expr.X.(*ast.Ident); ok && name.Name == "time" && expr.Sel.Name == "Time" {
+					fieldType = "time.Time"
+				}
+			default:
 				continue
 			}
 			tags := map[string]string{}
@@ -118,7 +160,7 @@ func inspect(mode, file, target string) ([]string, error) {
 				if has("column") {
 					name = tags["column"]
 				}
-				t := id.Name
+				t := fieldType
 				if has("size") && t == "string" {
 					t = "varchar(" + tags["size"] + ")"
 				}

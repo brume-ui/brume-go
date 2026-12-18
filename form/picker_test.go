@@ -184,18 +184,6 @@ func TestPickerDeclarationChecks(t *testing.T) {
 			f.RelationPicker("p", "P", src).Direct(&fakeChildren{}).Extra(func(e *Form) { e.Text("note", "") })
 			render(f)
 		}, panicRelationAttributes},
-		"upload in extras": {func(f *Form) {
-			f.RelationPicker("p", "P", src).Extra(func(e *Form) { e.Image("photo", "") })
-			render(f)
-		}, "brume: upload fields inside relation rows are not supported yet"},
-		"editor images in extras": {func(f *Form) {
-			f.RelationPicker("p", "P", src).Extra(func(e *Form) { e.Markdown("body", "").Images() })
-			render(f)
-		}, "brume: markdown fields inside relation rows are not supported yet"},
-		"remote in extras": {func(f *Form) {
-			f.RelationPicker("p", "P", src).Extra(func(e *Form) { e.Select("c", "").Remote(src, nil) })
-			render(f)
-		}, "brume: remote fields inside relation rows are not supported yet"},
 		"order on json repeater": {func(f *Form) {
 			f.Repeater("items", "Items", func(r *Form) { r.Text("a", "") }).OrderColumn("position")
 			render(f)

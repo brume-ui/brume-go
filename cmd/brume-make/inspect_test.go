@@ -16,3 +16,16 @@ func TestInspectModel(t *testing.T) {
 		t.Fatal(fields, e)
 	}
 }
+
+func TestInspectSQLMetadata(t *testing.T) {
+	path := t.TempDir() + "/columns.json"
+	if err := os.WriteFile(path, []byte(`[{"table_name":"items","column_name":"label","data_type":"character varying","is_nullable":"NO","character_maximum_length":50},{"table_name":"items","column_name":"starts","data_type":"timestamp"},{"table_name":"items","column_name":"secret","data_type":"text"}]`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"-postgres", "-mysql"} {
+		cols, err := inspect(mode, path, "items")
+		if err != nil || strings.Join(cols, ",") != "label:text:required:max=50,starts:datetime" {
+			t.Fatal(cols, err)
+		}
+	}
+}

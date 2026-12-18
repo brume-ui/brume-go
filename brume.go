@@ -140,10 +140,11 @@ type Admin struct {
 	sweepMu         sync.Mutex
 	lastSweep       time.Time // the last opportunistic temp-file sweep
 
-	mu      sync.RWMutex
-	routes  map[string]*route
-	details map[string]*route
-	menu    []MenuItem
+	mu         sync.RWMutex
+	routes     map[string]*route
+	details    map[string]*route
+	menu       []MenuItem
+	management *Management
 
 	// serveEndpoint answers a grid endpoint; tests replace it to see the dispatch.
 	serveEndpoint func(g *grid.Grid, ctx context.Context, env grid.Env, w http.ResponseWriter, r *http.Request, ep grid.Endpoint, param string)

@@ -38,6 +38,15 @@ func TestJSONPickerFill(t *testing.T) {
 		raw    string
 		want   source.Record
 	}{
+		"nested extras with JSON storage": {
+			func(f *Form) {
+				f.RelationPicker("p", "P", products()).Extra(func(e *Form) {
+					e.Repeater("lines", "Lines", func(r *Form) { r.Text("note", "Note") })
+					e.RelationPicker("child", "Child", products())
+				})
+			}, source.Record{}, `{"p":[{"id":"2","lines":[{"_brume":{"key":"one"},"note":"OK"}],"child":[{"id":"3"}]}]}`,
+			source.Record{"p": `[{"id":"2","lines":[{"_brume":{"key":"one"},"note":"OK"}],"child":[{"id":"3"}]}]`},
+		},
 		"nested JSON picker": {
 			func(f *Form) {
 				f.Repeater("items", "Items", func(r *Form) { r.RelationPicker("p", "Pick", products()) })

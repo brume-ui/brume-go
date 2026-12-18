@@ -463,10 +463,6 @@ func TestRelationContainerPlacement(t *testing.T) {
 		fn   func(f *Form)
 		want string
 	}{
-		"json repeater in picker extras": {func(f *Form) {
-			f.RelationPicker("p", "P", products()).Extra(func(e *Form) { e.Repeater("lines", "L", func(r *Form) { r.Text("a", "A") }) })
-			render(f)
-		}, "brume: nested relations are not supported yet"},
 		"pivot picker in embeds": {func(f *Form) {
 			f.Embeds("meta", "M", func(e *Form) { e.RelationPicker("p", "P", products()).Pivot(bundleComponents()) })
 			render(f)

@@ -1,15 +1,15 @@
 # Vendored schema provenance
 
 This release uses
-`@brume-ui/brume-schema@0.1.0-alpha.49`, path `schema/v0.json`, installed using the
+`@brume-ui/brume-schema@0.1.0-alpha.50`, path `schema/v0.json`, installed using the
 frozen `frontend/pnpm-lock.yaml`. Its registry tarball is
-`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.49.tgz`.
+`https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.50.tgz`.
 Registry integrity:
-`sha512-MhmWIJAPmO1UDrycMRbzTwHkQwg1lyA0L7FvYe/KTQxeN/0GRwnHNZaFo/NnXrhp0tkHdB3eUOf1edgJ4CwMKA==`.
+`sha512-pb7LvduYzTx8ieZJvVlb1CMqkaMVqQaQfJqieo2PIzFWyGcerm6LL7oaCkboKrkop+qE9bfVm2p6qFG57b0kkw==`.
 Schema SHA-256: `6e0fca0f15cd29ca2626a29e8ddc380b000f984502261ae07af44be2517cdd02`.
 
 The base uses schema `0.4.0` (`brume.SchemaVersion`), published from UI commit
-`f8fd1c83c5e9963ad1068133e33e67a8e1c80139` by the `v0.1.0-alpha.49` release. It is the same UI commit that brume-laravel's `.ci/ui-integration.json` pins (Go has no such file; the commit is recorded here).
+`185af5d3411647539ecaec49e5e37ac1989c8472` by the `v0.1.0-alpha.50` release. It is the same UI commit that brume-laravel's `.ci/ui-integration.json` pins (Go has no such file; the commit is recorded here).
 Since alpha.14 it has gained, among others, the `richText` form field (`height`, `contentCss`, `images { accept, maxSize }`; value
 `string | null`), which is not a plain field: it is rejected in Action forms, quick-create
 forms and upload `extra` fields. Alpha.26 adds the plain `color` and `tel` form fields and the

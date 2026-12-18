@@ -74,3 +74,36 @@ func TestModel(t *testing.T) {
 		t.Fatal("expected soft-delete and failed create rollback", n)
 	}
 }
+
+func TestChildren(t *testing.T) {
+	db, err := orm.Open(sqlite.Open(":memory:"), &orm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AutoMigrate(&product{}); err != nil {
+		t.Fatal(err)
+	}
+	s, err := New[product](db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := s.HasMany("tenant")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	ids, err := c.SaveIDs(ctx, "7", source.ChildDiff{Rows: []source.ChildWrite{{Values: source.Record{"name": "one"}}}})
+	if err != nil || len(ids) != 1 {
+		t.Fatal(ids, err)
+	}
+	if err = c.Save(ctx, "8", source.ChildDiff{Removed: ids}); err == nil {
+		t.Fatal("foreign delete")
+	}
+	if err = c.Save(ctx, "7", source.ChildDiff{Removed: ids, Rows: []source.ChildWrite{{Values: source.Record{"tenant": 8}}}}); err == nil {
+		t.Fatal("foreign insert")
+	}
+	rows, err := c.Children(ctx, "7", "name")
+	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+}

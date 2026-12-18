@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/brume-ui/brume-go/source"
 	"slices"
 	"strings"
 
 	"github.com/brume-ui/brume-go/internal/phpval"
+	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/upload"
 )
 
@@ -111,21 +111,35 @@ func linksOf(chain []upload.RowRef) []chainLink {
 // of 1 to 512 bytes and no id; else ErrInvalidRowContext. Stored rows Go cannot read are an
 // error (a 500). recordKey is the key legacy rows hash (nil on create).
 func (f *Form) rowAt(ctx context.Context, d declared, chain []chainLink, recordKey *string) (*obj, source.Record, bool, error) {
+	return f.walkRows(ctx, d, chain, recordKey, 0, f.root().record, false)
+}
+
+// walkRows resumes at the first repeater following a verified picker selection.
+func (f *Form) walkRows(ctx context.Context, d declared, chain []chainLink, recordKey *string, start int, rec source.Record, locked bool) (*obj, source.Record, bool, error) {
 	r := f.root()
 	if len(chain) != len(d.parents) {
 		return nil, nil, false, ErrInvalidRowContext
 	}
 	decls := r.declarations()
 	var row *obj
-	rec := r.record
+	if start > 0 {
+		row = ordered(map[string]any(rec)).(*obj)
+	}
 	owner := recordKey
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	locked := false
 	ancestors := []rowRef{}
 	for i, parent := range d.parents {
 		link := chain[i]
+		if i < start {
+			ref := rowRef{Path: parent, Key: link.key}
+			if link.id != nil {
+				ref.ID = *link.id
+			}
+			ancestors = append(ancestors, ref)
+			continue
+		}
 		if link.path != parent || link.key == "" || len(link.key) > maxRowKey {
 			return nil, nil, false, ErrInvalidRowContext
 		}
