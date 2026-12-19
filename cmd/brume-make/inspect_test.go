@@ -29,3 +29,24 @@ func TestInspectSQLMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestLiveMetadataClients(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	row := `{"table_name":"orders","column_name":"title","data_type":"varchar","character_maximum_length":35,"is_nullable":"NO"}`
+	for client, output := range map[string]string{"psql": "[" + row + "]", "mysql": row} {
+		script := "#!/bin/sh\ncase \"$*\" in *information_schema.columns*orders*) echo '" + output + "' ;; *) exit 1;; esac\n"
+		if err := os.WriteFile(dir+"/"+client, []byte(script), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, mode := range []string{"-live-mysql", "-live-postgres"} {
+		got, err := inspect(mode, "shop", "orders")
+		if err != nil || len(got) != 1 || got[0] != "title:text:required:max=35" {
+			t.Fatal(mode, got, err)
+		}
+		if _, err = inspect(mode, "unexpected schema", "orders"); err == nil {
+			t.Fatal("invalid schema")
+		}
+	}
+}

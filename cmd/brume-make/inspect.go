@@ -64,9 +64,15 @@ func inspect(mode, file, target string) ([]string, error) {
 		return nil, fmt.Errorf("invalid name")
 	}
 	switch mode {
-	case "-postgres", "-mysql":
+	case "-postgres", "-mysql", "-live-postgres", "-live-mysql":
 		// Accept metadata exported from information_schema, without passing credentials to the CLI.
-		data, err := os.ReadFile(file)
+		var data []byte
+		var err error
+		if strings.HasPrefix(mode, "-live-") {
+			data, err = liveColumns(mode, file, target)
+		} else {
+			data, err = os.ReadFile(file)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -174,4 +180,18 @@ func inspect(mode, file, target string) ([]string, error) {
 		return nil, fmt.Errorf("no editable columns")
 	}
 	return specs, nil
+}
+
+// liveColumns accepts identifiers only. Credentials stay in native client configuration.
+func liveColumns(mode, schema, table string) ([]byte, error) {
+	valid := regexp.MustCompile("^[A-Za-z_][A-Za-z_0-9]*$")
+	if !valid.MatchString(schema) || !valid.MatchString(table) {
+		return nil, fmt.Errorf("invalid metadata identifier")
+	}
+	where := fmt.Sprintf(" FROM information_schema.columns WHERE table_schema='%s' AND table_name='%s'", schema, table)
+	if mode == "-live-postgres" {
+		return exec.Command("psql", "-X", "-w", "-At", "-v", "ON_ERROR_STOP=1", "-c", "SELECT json_agg(c ORDER BY ordinal_position) FROM (SELECT table_name,column_name,data_type,is_nullable,column_default,character_maximum_length,is_generated,is_identity,ordinal_position"+where+") c").Output()
+	}
+	rows, err := exec.Command("mysql", "--batch", "--skip-column-names", "--raw", "-e", "SELECT JSON_OBJECT('table_name',table_name,'column_name',column_name,'data_type',data_type,'is_nullable',is_nullable,'column_default',column_default,'character_maximum_length',character_maximum_length,'extra',extra,'column_key',column_key)"+where+" ORDER BY ordinal_position").Output()
+	return []byte("[" + strings.ReplaceAll(strings.TrimSpace(string(rows)), "\n", ",") + "]"), err
 }

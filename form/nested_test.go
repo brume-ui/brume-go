@@ -255,3 +255,43 @@ func TestPivotAttachment(t *testing.T) {
 		t.Fatal("file missing")
 	}
 }
+
+func TestChildJSONPicker(t *testing.T) {
+	store := &savingStore{}
+	f := New("O")
+	f.Repeater("lines", "L", func(r *Form) { r.RelationPicker("parts", "P", products()) }).HasMany(store)
+	env := Env{Locale: zh, OptionsURL: productOptions, SubmitURL: "/orders", FormID: "orders"}
+	envelopeJSON(t, f, env, "create")
+	_, bad := validateSave(t, f, env, `{"lines":[{"_brume":{"key":"x"},"parts":[{"id":"99"}]}]}`)
+	if bad == nil {
+		t.Fatal("unknown product accepted")
+	}
+	_, bad = validateSave(t, f, env, `{"lines":[{"_brume":{"key":"x"},"parts":[{"id":"2"}]}]}`)
+	if bad != nil {
+		t.Fatal(bad)
+	}
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.saved[0].Rows[0].Values["parts"]; got != `[{"id":"2"}]` {
+		t.Fatal(got)
+	}
+}
+
+func TestPivotJSONPicker(t *testing.T) {
+	store := &savingStore{}
+	f := New("Promo")
+	f.RelationPicker("products", "Products", products()).Pivot(store).Extra(func(r *Form) { r.RelationPicker("gifts", "Gifts", products()) })
+	env := productEnv()
+	envelopeJSON(t, f, env, "create")
+	_, bad := validateSave(t, f, env, `{"products":[{"id":"2","gifts":[{"id":"3"}]}]}`)
+	if bad != nil {
+		t.Fatal(bad)
+	}
+	if err := f.SaveRelations(context.Background(), "5"); err != nil {
+		t.Fatal(err)
+	}
+	if got := store.saved[0].Rows[0].Values["gifts"]; got != `[{"id":"3"}]` {
+		t.Fatal(got)
+	}
+}

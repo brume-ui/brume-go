@@ -1,0 +1,6 @@
+[
+  {"values":{"amount":1,"note":"ignored"},"status":200,"stored":"before"},
+  {"values":{"amount":2,"note":"discount"},"status":200,"stored":"discount"},
+  {"values":{"amount":2,"note":""},"status":422,"stored":"before"},
+  {"values":{"amount":1,"note":""},"status":200,"stored":"before"}
+]

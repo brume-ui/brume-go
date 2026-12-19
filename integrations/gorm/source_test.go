@@ -9,6 +9,8 @@ import (
 	"testing"
 )
 
+var testDialect = func() orm.Dialector { return sqlite.Open(":memory:") }
+
 type product struct {
 	ID        uint
 	Name      string `gorm:"size:80;not null"`
@@ -30,7 +32,7 @@ func (p *product) BeforeUpdate(*orm.DB) error {
 	return nil
 }
 func TestModel(t *testing.T) {
-	db, err := orm.Open(sqlite.Open(":memory:"), &orm.Config{})
+	db, err := orm.Open(testDialect(), &orm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +78,7 @@ func TestModel(t *testing.T) {
 }
 
 func TestChildren(t *testing.T) {
-	db, err := orm.Open(sqlite.Open(":memory:"), &orm.Config{})
+	db, err := orm.Open(testDialect(), &orm.Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,6 +106,45 @@ func TestChildren(t *testing.T) {
 	}
 	rows, err := c.Children(ctx, "7", "name")
 	if err != nil || len(rows) != 1 {
+		t.Fatal(rows, err)
+	}
+}
+
+type membership struct {
+	ID       uint
+	OwnerID  uint
+	MemberID uint
+}
+
+func TestRelationTable(t *testing.T) {
+	db, err := orm.Open(testDialect(), &orm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = db.AutoMigrate(&membership{}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := Relations[membership](db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := r.Pivot("owner_id", "member_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err = p.Save(ctx, "3", source.ChildDiff{Rows: []source.ChildWrite{{ID: "4", Values: source.Record{}}}}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := p.Children(ctx, "3", "")
+	if err != nil || len(rows) != 1 || rows[0].ID != "4" {
+		t.Fatal(rows, err)
+	}
+	d, err := r.Direct("owner_id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rows, err = d.Children(ctx, "7", ""); err != nil || len(rows) != 0 {
 		t.Fatal(rows, err)
 	}
 }

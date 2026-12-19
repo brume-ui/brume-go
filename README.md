@@ -9,7 +9,7 @@ Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.51`).
 ## Install
 
 ```sh
-go get github.com/brume-ui/brume-go@v0.1.0-alpha.12
+go get github.com/brume-ui/brume-go@v0.1.0-alpha.13
 ```
 
 Go 1.24 or newer.
@@ -2005,7 +2005,7 @@ Install UI alpha.51 from the frozen pnpm lockfile. The release includes tree dia
 - Use `Grid.ColumnGroup`, `Grid.Toolbar`, `Grid.RowTool` and `Filter.Header` to organize the list. Filters support `Where`, `WhereBetween`, `Year`, `Month`, `Day`, `FindInSet` and `JSON`.
 - Use `Form.Tree(...).Nodes(...).DialogTree(true)` for a searchable modal. RemoteTree("/admin/category-options") accepts pages of whole branches from TreePage. The demo includes a live promotion preview and address editor. Database checks run before commit for choice counts and previously awarded gifts.
 - Configure `Config.RememberLifetime` for persistent sign-in. A negative duration disables it. Set `Config.DraftStore` to a migrated `SQLDraftStore` to share drafts across processes. Share upload storage and signing keys too.
-- The independent module (`go get github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.12`) exposes `New[Product](db, scope)` with model hooks and scoped writes. Set ownership on create in your model. Run tests inside that module.
+- The independent module (`go get github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.13`) exposes `New[Product](db, scope)` with model hooks and scoped writes. Set ownership on create in your model. Run tests inside that module.
 - Generate a starting point with `go run ./cmd/brume-make admin Products -sqlite app.db products` or `go run ./cmd/brume-make admin Products -model product.go Product`. Review the inferred columns, permissions, and validation before registering the resource.
 - The optional `dbtest/compose.yaml` runs two disposable test databases for 90 seconds with `docker compose up --abort-on-container-exit`. In that directory, once both services are ready, run `go test ./... -count=1 -args -brume-local-pg -brume-local-mysql`. The suite drops and recreates tables. Use disposable databases exclusively.
 
@@ -2037,3 +2037,11 @@ For MySQL or PostgreSQL, export the target schema's information_schema.columns
 rows as a JSON array in ordinal order, using lower-case column names. Run
 `brume-make admin Orders -mysql columns.json orders` or use `-postgres`.
 Review generated fields and permissions before registering the resource.
+
+### Local alpha.13 adapter changes
+
+- Form predicates now include Gt, Gte, Lt, Lte and Contains. Use numeric bounds on numeric fields and string members on collections. A JSON picker can live on a HasMany child or on a pivot. Nested model writes still need stable child IDs. Use UniqueIn with an explicitly scoped source and enforce uniqueness in the database.
+- Use NewSQLManagement with sqlsource.SQLite, sqlsource.MySQL (8.4) or sqlsource.Postgres. Assign one database or isolated schema, authentication policy, secret and file namespace per admin. Existing NewManagement uses SQLite. For a business SQL source, Management.AuditedSource requires the same pool and dialect and an authenticated user. CRUD writes and audit events share a transaction. Host callbacks outside this wrapper need their own logging.
+- For trusted extensions provide matching Up and Down migration slices. Call Management.ChangeExtension with the desired revision and enabled flag. Revision zero means uninstalled. Only authorized operators should trigger migrations. Use transactional DML on MySQL. Register pages and menus at startup according to Management.ExtensionState.
+- The GORM module exposes Relations[JoinModel](db) for Pivot and Direct SQL stores. Use a model with one primary key. Supply tenant constraints explicitly with sqlsource.Scope. These adapters share the SQL pool and do not apply model hooks or implicit GORM scopes. HasMany and New retain model behavior.
+- For read-only metadata use brume-make admin Products -live-postgres public products or -live-mysql shop products. Configure a read-only account through the native client. The existing offline metadata flags still work.

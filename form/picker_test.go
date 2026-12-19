@@ -173,7 +173,7 @@ func TestPickerDeclarationChecks(t *testing.T) {
 		}, "brume: An Eloquent relation requires a model owner, not a JSON row."},
 
 		"picker in picker extras": {func(f *Form) {
-			f.RelationPicker("p", "P", src).Pivot(pivot()).Extra(func(e *Form) { e.RelationPicker("q", "Q", src) })
+			f.RelationPicker("p", "P", src).Pivot(pivot()).Extra(func(e *Form) { e.RelationPicker("q", "Q", src).Pivot(pivot()) })
 			render(f)
 		}, "brume: nested relations are not supported yet"},
 		"extras on belongsTo": {func(f *Form) {

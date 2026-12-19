@@ -145,6 +145,18 @@ func In(p Path, values ...any) Condition {
 	return c
 }
 
+// Numeric comparisons use the same finite operands as the renderer.
+func comparison(p Path, op string, value float64) Condition {
+	c := leaf(op, p)
+	c.value = operand(value)
+	return c
+}
+func Gt(p Path, v float64) Condition      { return comparison(p, "gt", v) }
+func Gte(p Path, v float64) Condition     { return comparison(p, "gte", v) }
+func Lt(p Path, v float64) Condition      { return comparison(p, "lt", v) }
+func Lte(p Path, v float64) Condition     { return comparison(p, "lte", v) }
+func Contains(p Path, v string) Condition { c := leaf("contains", p); c.value = v; return c }
+
 // Empty holds when the value at p is null, "" or an empty list (false and 0 are not empty).
 func Empty(p Path) Condition { return leaf("empty", p) }
 
@@ -197,7 +209,7 @@ func (c Condition) MarshalJSON() ([]byte, error) {
 		o.set("field", c.field).set("values", c.values)
 	case "empty":
 		o.set("field", c.field)
-	case "eq", "ne":
+	case "eq", "ne", "gt", "gte", "lt", "lte", "contains":
 		o.set("field", c.field).set("value", c.value)
 	default:
 		return nil, fmt.Errorf("brume: empty form condition")
@@ -302,6 +314,16 @@ func checkDependencies(decls []declared) {
 					panic("brume: Unknown declaration dependency: " + dep)
 				}
 				// These values only have an "is empty" test; there is nothing to compare with.
+				switch leaf.op {
+				case "gt", "gte", "lt", "lte":
+					if !slices.Contains([]string{"number", "slider", "decimal", "currency", "rate"}, target.typ) {
+						panic("brume: numeric condition requires a numeric field: " + template)
+					}
+				case "contains":
+					if !slices.Contains([]string{"checkbox", "multipleSelect", "tags"}, target.typ) {
+						panic("brume: contains requires a collection: " + template)
+					}
+				}
 				if leaf.op != "empty" && (target.isStructural() || target.typ == "map") {
 					panic("brume: Only an empty condition can test a " + target.typ + " field: " + template)
 				}

@@ -1,0 +1,10 @@
+[
+ {"qty":2,"tags":["vip"],"want":true},
+ {"qty":"2.00","tags":["vip"],"want":true},
+ {"qty":1,"tags":["vip"],"want":false},
+ {"qty":10,"tags":["vip"],"want":false},
+ {"qty":9,"tags":["VIP"],"want":false},
+ {"qty":true,"tags":["vip"],"want":false},
+ {"qty":null,"tags":["vip"],"want":false},
+ {"qty":3,"tags":[],"want":false}
+]

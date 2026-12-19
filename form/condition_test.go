@@ -2,6 +2,7 @@ package form
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 
@@ -122,5 +123,25 @@ func TestConditionOperands(t *testing.T) {
 			}()
 			fn()
 		}()
+	}
+}
+
+func TestSharedPromotions(t *testing.T) {
+	data, err := os.ReadFile("testdata/promotions.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	if err = json.Unmarshal(data, &rows); err != nil {
+		t.Fatal(err)
+	}
+	q := Root("qty")
+	for _, c := range []Condition{All(Gte(q, 2), Lt(q, 10), Contains(Root("tags"), "vip")), All(Gt(q, 1), Lte(q, 9), Contains(Root("tags"), "vip"))} {
+		contract.Assert(t, c, "Condition")
+		for _, r := range rows {
+			if got := (&validation{}).eval(c, map[string]condValue{"qty": {v: r["qty"]}, "tags": {v: r["tags"]}}); got != r["want"] {
+				t.Errorf("%v: %v", r, got)
+			}
+		}
 	}
 }

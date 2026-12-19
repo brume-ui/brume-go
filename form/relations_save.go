@@ -179,6 +179,20 @@ func (f *Form) childDiff(c *containerPlan) (source.ChildDiff, bool, error) {
 func (f *Form) rowColumns(rows *Form, values map[string]any, stored source.Record, path string) (source.Record, error) {
 	out := source.Record{}
 	for _, child := range rows.root().fields {
+		if child.typ == "relation" && child.relation() == relJSON && present(values, child.path()) {
+			raw, _ := lookup(values, child.path())
+			value, err := f.fillPickerAt(child, raw, path+"."+child.path(), stored)
+			if err != nil {
+				return nil, err
+			}
+			if value != nil && !child.embedded() {
+				value = phpJSONEncode(value)
+			}
+			if err := writeColumn(out, child.columnName(), value); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		if child.relationContainer() || child.typ == "display" || !present(values, child.path()) {
 			continue
 		}

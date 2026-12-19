@@ -310,3 +310,6 @@ func bytesToString(v any) any {
 	}
 	return v
 }
+
+// UsesDatabase checks that coordinated writes share the same transaction pool and dialect.
+func (s *Source) UsesDatabase(db *sql.DB, d Dialect) bool { return s.db == db && s.dialect == d }

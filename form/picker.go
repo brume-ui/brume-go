@@ -195,7 +195,7 @@ func (fld *Field) checkPicker() {
 		}
 		_, hasIDs := owner.childStore().(source.ChildIDStore)
 		modelOwner := (owner.relation() == relBelongsTo && owner.relatedSource != nil) || (hasIDs && owner.relation() != relJSON)
-		embedded := owner.relation() == relJSON && fld.relKind == relJSON
+		embedded := fld.relKind == relJSON && (owner.relation() == relJSON || owner.relation() == relRepeater || owner.relation() == relPivot)
 		if !embedded && !(modelOwner && (fld.relKind == relPivot || fld.relKind == relDirect)) {
 			panic(panicNestedRelations)
 		}

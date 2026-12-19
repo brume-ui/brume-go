@@ -176,11 +176,6 @@ func TestRelationRepeaterChecks(t *testing.T) {
 	}, "OrderColumn requires")
 
 	nested := "brume: nested relations are not supported yet"
-	has(t, "picker in rows", func() {
-		f := New("x")
-		f.Repeater("l", "L", func(r *Form) { r.RelationPicker("p", "P", products()) }).HasMany(lineStore())
-		render(f)
-	}, nested)
 	has(t, "relation repeater in rows", func() {
 		f := New("x")
 		f.Repeater("l", "L", func(r *Form) {

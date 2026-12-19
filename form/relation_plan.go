@@ -129,8 +129,11 @@ func (vd *validation) relationPlan(clean map[string]any) (*relationPlan, error) 
 				if err != nil {
 					return nil, err
 				}
-				if len(nested.containers) > 0 {
-					rr.nested = nested
+				for _, sub := range nested.containers {
+					if sub.fld.relation() != relJSON {
+						rr.nested = nested
+						break
+					}
 				}
 			}
 			c.rows = append(c.rows, rr)

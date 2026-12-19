@@ -87,3 +87,6 @@ func (d Dialect) placeholders(sql string) string {
 	}
 	return b.String()
 }
+
+// Bind numbers question-mark placeholders for this dialect.
+func (d Dialect) Bind(query string) string { return d.placeholders(query) }

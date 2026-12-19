@@ -1086,6 +1086,26 @@ func (vd *validation) eval(c Condition, values map[string]condValue) bool {
 		return o
 	}
 	switch c.op {
+	case "contains":
+		switch xs := v.(type) {
+		case []string:
+			return slices.Contains(xs, c.value.(string))
+		case []any:
+			return slices.Contains(xs, c.value)
+		}
+		return false
+	case "gt", "gte", "lt", "lte":
+		n, ok := asNumber(v)
+		if text, yes := v.(string); yes {
+			var err error
+			n, err = strconv.ParseFloat(text, 64)
+			ok = err == nil
+		}
+		if !ok || math.IsNaN(n) || math.IsInf(n, 0) {
+			return false
+		}
+		b := c.value.(float64)
+		return c.op == "gt" && n > b || c.op == "gte" && n >= b || c.op == "lt" && n < b || c.op == "lte" && n <= b
 	case "in":
 		return slices.ContainsFunc(c.values, func(o any) bool { return strictEqual(v, operand(o)) })
 	case "eq":
