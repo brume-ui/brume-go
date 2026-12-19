@@ -65,6 +65,6 @@ resource.field("note", "促銷備註", required=True,
                enable_when=("all", ("amount", "gte", 2), ("amount", "lt", 10)))
 ```
 
-工作區根目錄執行 `brume-python/.venv/bin/python brume-go/scripts/check_promotions.py`。8 個判斷案例另要求 VIP 標籤。4 個寫入案例單獨測試下限，先存舊值，再切換控制欄位，核對驗證及讀回結果。Go 使用 sqlsource，Laravel 使用 FormSaver 和 Eloquent，Python 使用 SQLiteRecords。這些是表單與儲存層測試，沒有覆蓋主機登入與 HTTP 中介層。
+工作區根目錄執行 `brume-python/.venv/bin/python brume-go/scripts/check_promotions.py`。8 個判斷案例另要求 VIP 標籤。4 個寫入案例單獨測試下限，先存舊值，再切換控制欄位，核對驗證及讀回結果。Go 使用 sqlsource，Laravel 使用 FormSaver 和 Eloquent，Python 使用 SQLiteRecords。三端測試用 HTTP PUT 送出相同的 values，核對 200、422、錯誤路徑和資料庫讀回。身分使用測試主機設定。
 
 Listbox 僅接受靜態選項。遠端分頁用關聯挑選器。快速建立及動作輸入使用 PlainFieldDef，需上傳或編輯關聯時開啟完整表單。
