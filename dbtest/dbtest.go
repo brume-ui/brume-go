@@ -36,6 +36,18 @@ var schema = map[sqlsource.Dialect]string{
 // code, amount, created_at, tenant). It skips t when d is not configured.
 func Open(t testing.TB, d sqlsource.Dialect) *sql.DB {
 	t.Helper()
+	db := openDatabase(t, d)
+	for _, stmt := range []string{"DROP TABLE IF EXISTS items", schema[d]} {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("%v: %s: %v", d, stmt, err)
+		}
+	}
+	return db
+}
+
+// openDatabase connects without changing any existing tables.
+func openDatabase(t testing.TB, d sqlsource.Dialect) *sql.DB {
+	t.Helper()
 	var driver, dsn string
 	switch d {
 	case sqlsource.SQLite:
@@ -61,11 +73,6 @@ func Open(t testing.TB, d sqlsource.Dialect) *sql.DB {
 	}
 	if err := db.Ping(); err != nil {
 		t.Fatalf("%v: unreachable: %v", d, err)
-	}
-	for _, stmt := range []string{"DROP TABLE IF EXISTS items", schema[d]} {
-		if _, err := db.Exec(stmt); err != nil {
-			t.Fatalf("%v: %s: %v", d, stmt, err)
-		}
 	}
 	return db
 }

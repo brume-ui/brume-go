@@ -22,7 +22,30 @@ type Extension struct {
 
 var extensionName = regexp.MustCompile("^[a-z][a-z0-9_]{0,62}$")
 
+// ManagementExtensions is optional for stores supporting SQL migrations.
+type ManagementExtensions interface {
+	ExtensionState(context.Context, string) (ExtensionState, error)
+	ChangeExtension(context.Context, Extension, ExtensionState) error
+}
+
+var errNoExtensions = errors.New("management store does not support extension migrations")
+
 func (m *Management) ExtensionState(ctx context.Context, name string) (ExtensionState, error) {
+	s, ok := m.store.(ManagementExtensions)
+	if !ok {
+		return ExtensionState{}, errNoExtensions
+	}
+	return s.ExtensionState(ctx, name)
+}
+func (m *Management) ChangeExtension(ctx context.Context, e Extension, want ExtensionState) error {
+	s, ok := m.store.(ManagementExtensions)
+	if !ok {
+		return errNoExtensions
+	}
+	return s.ChangeExtension(ctx, e, want)
+}
+
+func (m *SQLManagementStore) ExtensionState(ctx context.Context, name string) (ExtensionState, error) {
 	var s ExtensionState
 	err := m.db.QueryRowContext(ctx, m.dialect.Bind("SELECT revision,enabled FROM brume_extensions WHERE name=?"), name).Scan(&s.Revision, &s.Enabled)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -33,7 +56,7 @@ func (m *Management) ExtensionState(ctx context.Context, name string) (Extension
 
 // ChangeExtension runs trusted, transactional migrations. On MySQL use DML
 // only: schema changes can implicitly commit. The host owns admin authorization.
-func (m *Management) ChangeExtension(ctx context.Context, e Extension, want ExtensionState) error {
+func (m *SQLManagementStore) ChangeExtension(ctx context.Context, e Extension, want ExtensionState) error {
 	if !extensionName.MatchString(e.Name) || want.Revision < 0 || want.Revision > len(e.Up) || len(e.Up) != len(e.Down) || want.Enabled && want.Revision == 0 {
 		return errors.New("invalid extension target")
 	}

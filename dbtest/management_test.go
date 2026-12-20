@@ -75,27 +75,6 @@ func TestManagement(t *testing.T) {
 	}
 }
 
-func TestManagementDrivers(t *testing.T) {
-	Each(t, func(t *testing.T, db *sql.DB, d sqlsource.Dialect) {
-		m, err := brume.NewSQLManagement(db, d, "root")
-		if err != nil {
-			t.Fatal(err)
-		}
-		ctx := context.Background()
-		for _, q := range []string{"INSERT INTO brume_roles(id,title) VALUES(91,'reports')", "INSERT INTO brume_admins(subject,role_id,active) VALUES('1',91,1)", "INSERT INTO brume_grants(role_id,resource,ability) VALUES(91,'orders','view')", "INSERT INTO brume_settings(name,value) VALUES('currency','TWD')"} {
-			if _, err := db.Exec(q); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if !m.Can(ctx, parityUser{}, "orders", "view") || m.Can(ctx, parityUser{}, "Orders", "view") {
-			t.Fatal("grant scope")
-		}
-		if v, err := m.Setting(ctx, "currency"); err != nil || v != "TWD" {
-			t.Fatal(v, err)
-		}
-	})
-}
-
 func TestAuditBusiness(t *testing.T) {
 	db, err := sql.Open("sqlite", ":memory:")
 	if err != nil {

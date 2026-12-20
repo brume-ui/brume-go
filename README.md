@@ -2089,13 +2089,57 @@ MIT. See [LICENSE](LICENSE).
 
 ### Optional administration and model children
 
-Use a private SQLite database with `m, err := brume.NewManagement(db, "root")`.
-After checking the error, set the admin config's Authorizer to m and call
-`m.Register(admin)` once, checking its error. Keep authentication and CSRF
-protection enabled. Owners are trusted, stable host user IDs. Owners manage
-roles, active users, individual resource grants, local menu links and settings.
-Management writes create read-only audit entries. Read a setting with
-`m.Setting(ctx, name)`. Do not store credentials in these settings.
+#### Management storage
+
+Use one private database or schema per admin profile. The SQLite shortcut
+`brume.NewManagement(db, "root")` and the dialect-aware
+`brume.NewSQLManagement(db, dialect, "root")` initialize the management
+tables. Supported dialects are SQLite, PostgreSQL and MySQL 8.4. Startup
+reapplies the table creation statements without clearing existing records.
+MySQL DDL may implicitly commit, so fix any failed statement and retry startup.
+
+For a custom store or a wrapper around the SQL implementation, construct
+the authorizer explicitly. Here `cfg` already has authentication and a secret.
+
+```go
+store, err := brume.NewSQLManagementStore(db, sqlsource.Postgres)
+if err != nil { return err }
+m, err := brume.NewManagementWithStore(ctx, store, "root")
+if err != nil { return err }
+cfg.Authorizer = m
+admin, err := brume.New(cfg)
+if err != nil { return err }
+if err := m.Register(admin); err != nil { return err }
+```
+
+Owners are stable user IDs supplied by the host. Keep authentication and
+CSRF protection enabled. Only owners administer users, grants, roles, menus
+and settings. The log is read-only in the panel. For other users each check
+reads current grants on the primary and additional roles of an active user.
+Deleting a grant or an assignment, or disabling a user, takes effect on the
+next check. Store errors deny access. Read settings with `m.Setting(ctx, name)`.
+Keep credentials outside these settings.
+
+A replacement `brume.ManagementStore` implements the following operations.
+
+- `Migrate` prepares the schema on startup and must tolerate repeated calls.
+- `Granted`, `Setting` and `Menu` load the profile's data. Menu entries carry a
+  local path and resource key. Management checks the view permission.
+- `Source` supplies a transactional `ManagementSource` for each of `admins`,
+  `roles`, `assignments`, `grants`, `menus`, `settings` and `logs`.
+- `Audit` appends actor, operation, resource and record ID using the source's
+  transaction context. Return an error to roll back both changes.
+- `ManagementExtensions` is optional. The SQL store supports it. For audited
+  application CRUD, `m.AuditedSource` additionally requires a store implementing
+  `SharesDatabase(*sqlsource.Source) bool` to verify the pool and dialect.
+
+To check migrations, role changes, management HTTP writes and audit rollback,
+set `BRUME_TEST_PG_DSN` and `BRUME_TEST_MYSQL_DSN` for disposable databases.
+Run `BRUME_TEST_REQUIRE_DBS=1 go test -race -shuffle=on -count=2 -run '^TestManagementDrivers$' ./...`
+inside `dbtest/`. The test uses generated identities and cleans up only its
+own rows and temporary business table.
+
+#### Model children
 
 Call `children, err := childSource.HasMany("order_id")` on the GORM integration
 source and pass the checked store to the parent relation. Use the same database
