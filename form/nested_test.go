@@ -295,3 +295,70 @@ func TestPivotJSONPicker(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// A newly selected pivot also has an identity before the first link is saved.
+// Returning another ID must never redirect a nested write to a different resource.
+type invalidOwnerIDs struct {
+	savingStore
+	ids []string
+}
+
+func (s *invalidOwnerIDs) SaveIDs(context.Context, string, source.ChildDiff) ([]string, error) {
+	return s.ids, nil
+}
+
+func TestRejectUnstableOwnerIDs(t *testing.T) {
+	for name, ids := range map[string][]string{"missing": nil, "empty": {"", "3"}, "duplicate": {"2", "2"}, "changed": {"2", "4"}} {
+		t.Run(name, func(t *testing.T) {
+			owner := &invalidOwnerIDs{ids: ids}
+			parts := &trackedStore{}
+			f := New("Order")
+			f.RelationPicker("boxes", "Boxes", products()).Pivot(owner).Extra(func(e *Form) {
+				e.Repeater("parts", "Parts", func(p *Form) { p.Text("name", "Name") }).HasMany(parts)
+			})
+			_, verr := validateSave(t, f, productEnv(), `{"boxes":[{"id":"2","parts":[{"_brume":{"key":"a"},"name":"one"}]},{"id":"3","parts":[{"_brume":{"key":"b"},"name":"two"}]}]}`)
+			wantErrors(t, verr, nil)
+			if err := f.SaveRelations(context.Background(), "1"); err == nil || len(parts.parents) > 0 {
+				t.Fatalf("invalid owner IDs %v: %v, wrote under %v", ids, err, parts.parents)
+			}
+		})
+	}
+}
+
+func TestRejectModelChildWithoutStableOwner(t *testing.T) {
+	for _, kind := range []string{"JSONRows", "JSONPicker", "HasMany", "Pivot", "Direct", "ReadOnlyBelongsTo"} {
+		for _, child := range []string{"HasMany", "Pivot", "Direct"} {
+			t.Run(kind+"/"+child, func(t *testing.T) {
+				f := New("Order")
+				store := &savingStore{}
+				fields := func(r *Form) {
+					switch child {
+					case "HasMany":
+						r.Repeater("parts", "Parts", func(p *Form) { p.Text("name", "Name") }).HasMany(store)
+					case "Pivot":
+						r.RelationPicker("parts", "Parts", products()).Pivot(store)
+					case "Direct":
+						r.RelationPicker("parts", "Parts", products()).Direct(store)
+					}
+				}
+				switch kind {
+				case "JSONRows":
+					f.Repeater("boxes", "Boxes", fields)
+				case "HasMany":
+					f.Repeater("boxes", "Boxes", fields).HasMany(store)
+				case "JSONPicker":
+					f.RelationPicker("boxes", "Boxes", products()).Extra(fields)
+				case "Pivot":
+					f.RelationPicker("boxes", "Boxes", products()).Pivot(store).Extra(fields)
+				case "Direct":
+					f.RelationPicker("boxes", "Boxes", products()).Direct(store).Extra(fields)
+				case "ReadOnlyBelongsTo":
+					f.RelationPicker("boxes", "Boxes", products()).Multiple(false).BelongsTo("box_id").Extra(fields)
+				}
+				if f.CheckResource() == nil {
+					t.Fatal("accepted model child without stable owner")
+				}
+			})
+		}
+	}
+}

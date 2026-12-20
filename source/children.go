@@ -46,6 +46,8 @@ type ChildIdentity interface {
 
 // ChildIDStore returns one key per submitted row, in input order. This lets
 // nested HasMany rows write newly generated parent IDs in the same transaction.
+// Keys must be nonempty and unique in the batch. Return the original ID for
+// existing rows and for all picker selections, including newly attached ones.
 type ChildIDStore interface {
 	ChildStore
 	SaveIDs(context.Context, string, ChildDiff) ([]string, error)

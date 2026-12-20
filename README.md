@@ -1757,14 +1757,44 @@ func (memLines) IdentityColumns() []string { return []string{"id", "parent"} }
 - On create, children are written with the new record's key.
 - A selection or row that is reordered keeps its extras; undeclared link columns keep their values.
 
+#### Nested relations
+
+Each cell describes a child declared directly on the owner, including picker
+`Extra` fields. A JSON repeater or picker stores its children in the same
+document. The model columns require a stable owner key.
+
+| Owner | JSON repeater | JSON picker | HasMany | Pivot | Direct | BelongsTo |
+| --- | --- | --- | --- | --- | --- | --- |
+| Resource | Yes | Yes | Yes | Yes | Yes | Yes |
+| JSON repeater row | Yes | Yes | — | — | — | — |
+| JSON picker selection | Yes | Yes | — | — | — | — |
+| HasMany row | Yes | Yes | ID | ID | ID | — |
+| Pivot selection | Yes | Yes | ID | ID | ID | — |
+| Direct selection | Yes | Yes | ID | ID | ID | — |
+| Writable BelongsTo selection | Yes | Yes | Yes | Yes | Yes | — |
+
+- **ID** requires the owner's store to implement `source.ChildIDStore`. Its
+  `SaveIDs` must return one distinct, nonempty key per submitted row in order,
+  preserving existing keys and every selected ID. Only new HasMany rows get
+  generated keys. The entire batch is checked before descendant writes.
+- **—** is refused by `CheckResource`. BelongsTo extras require an explicit
+  writable source. Direct extras require identity columns.
+- Pivot JSON fields belong to the link. Model descendants belong to the
+  **selected record** and are shared by every parent selecting that record.
+  Expose these fields only to users allowed to edit the shared record.
+  Removing a link preserves that record and its model descendants.
+- A hard-deleted HasMany row or Pivot link is recreated on resubmission.
+  Configure foreign keys for child deletion. To restore a soft-deleted Pivot
+  link with its original primary key, use
+  `store.SoftDelete("deleted_at").RestoreRemoved()` and a unique constraint
+  on the parent/related pair. Direct detaches and reattaches an existing row.
+  Clearing BelongsTo removes the reference. JSON items are removed and re-added.
+- Run `go test -run TestRelationOwnerMatrix -count=1` in `dbtest/` for the
+  SQLite HTTP lifecycle checks. See `cmd/brume-demo/advanced.go` for setup.
+
 #### Limits
 
-- A HasMany row can hold nested HasMany repeaters and Pivot or Direct pickers. Its store
-  must implement `source.ChildIDStore` so the framework can associate newly created rows.
-  Configure foreign keys for child deletion. See `cmd/brume-demo/advanced.go`.
-- HasMany rows support remote fields and uploads. Pivot, Direct and BelongsTo extras can load remote options using the parent picker context.
-  Model-backed picker extras support uploads and nested children with a ChildIDStore or a writable BelongsTo source. Nested writes under Pivot use the selected record ID, so only expose them when the user can edit that shared record. Use UniqueIn with a scoped child source. Relation editors may enable Images().
-- JSON repeater rows support JSON pickers with per-row validation and storage.
+- HasMany rows support remote fields and uploads. Pivot, Direct and BelongsTo extras can load remote options using the parent picker context. Use UniqueIn with a scoped child source. Relation editors may enable Images().
 - A Pivot, Direct or BelongsTo picker, or a HasMany repeater, inside an `Embeds` block panics
   `An Eloquent relation requires a model owner, not a JSON row.`.
 - An action form and quick create refuse relation fields with the existing plain-fields panic

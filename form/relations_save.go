@@ -102,15 +102,19 @@ func (f *Form) savePlan(ctx context.Context, parent string, p *relationPlan) err
 			if len(ids) != len(c.rows) {
 				return errors.New("brume: child store returned wrong number of IDs")
 			}
+			// Check the whole batch before invoking any descendant store. A new
+			// picker link already has a selected ID, unlike a new HasMany row.
 			seen := map[string]bool{}
 			for i, row := range c.rows {
 				id := ids[i]
-				if id == "" || seen[id] || row.exists && id != row.id {
+				if id == "" || seen[id] || row.id != "" && id != row.id {
 					return errors.New("brume: invalid saved child identity")
 				}
 				seen[id] = true
+			}
+			for i, row := range c.rows {
 				if row.nested != nil {
-					if err := f.savePlan(ctx, id, row.nested); err != nil {
+					if err := f.savePlan(ctx, ids[i], row.nested); err != nil {
 						return wrapFieldErr(err, row.path)
 					}
 				}
