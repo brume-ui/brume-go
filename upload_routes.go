@@ -103,7 +103,7 @@ func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id str
 		notFound()
 		return
 	}
-	src := rt.res.res.Source(r)
+	src := a.resourceSource(r, rt)
 	if src == nil {
 		serverError("brume: resource", errNoSource)
 		return
@@ -357,7 +357,7 @@ func (a *Admin) keepUpload(st *reqState, rt *route, slot form.UploadSlot, id str
 	}
 	in.part = name // discarded if sealing fails
 	c := upload.Claims{
-		User: st.user.ID(), Form: formID(rt.uri), Field: slot.Path, Row: slot.Row, Temp: name,
+		User: st.user.ID(), Form: a.formID(rt.uri), Field: slot.Path, Row: slot.Row, Temp: name,
 		Mime: mime, Size: in.size, Name: in.name, Expires: a.uploads.Clock().Add(a.uploads.TTL).UTC().Truncate(time.Second),
 	}
 	if edit {

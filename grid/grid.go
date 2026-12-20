@@ -78,6 +78,15 @@ func (g *Grid) Description(s string) *Grid { g.description = s; return g }
 // Source sets where the rows come from. Its base scope bounds everything the grid shows or acts on.
 func (g *Grid) Source(s source.DataSource) *Grid { g.src = s; return g }
 
+// BindProfile checks the configured source and scopes even explicitly assigned grid IDs.
+func (g *Grid) BindProfile(name string, allow func(source.DataSource) bool) error {
+	if !allow(g.src) {
+		return errors.New("brume: grid source belongs to another profile")
+	}
+	g.id = name + ":" + g.id
+	return nil
+}
+
 // PerPage sets the default rows a page and, when given, the per-page options (else 10, 20, 50
 // and 100). The default is always one of the options: the list is merged, de-duplicated and
 // sorted.

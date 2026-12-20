@@ -144,7 +144,7 @@ func (a *Admin) serveResourceAction(w *sessionWriter, r *http.Request, rt *route
 		a.resourceNotFound(w, r)
 		return
 	}
-	src := rt.res.res.Source(r)
+	src := a.resourceSource(r, rt)
 	if src == nil {
 		a.logger.Error("brume: resource", "err", errNoSource, "path", r.URL.Path)
 		a.serverError(w, r)
@@ -246,7 +246,7 @@ func (a *Admin) formEnv(r *http.Request, rt *route, src source.DataSource, id st
 		ListURL:    u.list(),
 		UploadURL:  u.endpoint(id, "upload"),
 		OptionsURL: u.endpoint(id, "form-options"), StepURL: u.endpoint(id, "step"), DraftURL: u.endpoint(id, "draft"),
-		FormID:     formID(rt.uri),
+		FormID:     a.formID(rt.uri),
 		Creatable:  rt.res.creatable(r),
 		RecordKey:  id,
 		Uploads:    a.uploads,
@@ -385,7 +385,7 @@ func (a *Admin) serveFormOptions(w *sessionWriter, r *http.Request, rt *route, i
 		notFound()
 		return
 	}
-	src := rt.res.res.Source(r)
+	src := a.resourceSource(r, rt)
 	if src == nil {
 		serverError("brume: resource", errNoSource)
 		return

@@ -123,6 +123,7 @@ type RichTextConfig struct {
 // prefix and the prefix with a trailing slash (mux.Handle("/admin", a);
 // mux.Handle("/admin/", a)).
 type Admin struct {
+	profile    *Profile
 	cfg        Config
 	prefix     string // "" or "/admin" (no trailing slash)
 	locales    []string
@@ -468,6 +469,17 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.NotFound(w, r)
 		return
+	}
+	if a.profile != nil {
+		if existing, ok := ProfileFrom(r.Context()); ok && existing != a.profile {
+			http.Error(w, "profile mismatch", http.StatusForbidden)
+			return
+		}
+		r = r.WithContext(context.WithValue(r.Context(), profileContextKey{}, a.profile))
+		if strings.HasPrefix(rest, profileFiles) {
+			a.profile.files.ServeHTTP(w, r)
+			return
+		}
 	}
 	if strings.HasPrefix(rest, assetsPath+"/") {
 		a.assets.ServeHTTP(w, r)

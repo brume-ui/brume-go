@@ -2089,6 +2089,69 @@ MIT. See [LICENSE](LICENSE).
 
 ### Optional administration and model children
 
+#### Two back offices on one host
+
+Use `NewProfiles` when each back office has a private SQL database, login
+realm and file tree. Existing single-admin applications can keep `New`.
+For example, given two open databases, authenticators and independent random
+secrets of at least 32 bytes each, mount both paths on one server:
+
+```go
+panels, err := brume.NewProfiles(ctx, "/srv/shop/private",
+    brume.ProfileConfig{
+        Name: "east", DB: eastDB, Dialect: sqlsource.Postgres, Owners: []string{"1"},
+        Config: brume.Config{Prefix: "/ops/east", Auth: eastAuth, Secret: eastSecret, SecureCookies: true},
+    },
+    brume.ProfileConfig{
+        Name: "west", DB: westDB, Dialect: sqlsource.Postgres, Owners: []string{"1"},
+        Config: brume.Config{Prefix: "/ops/west", Auth: westAuth, Secret: westSecret, SecureCookies: true},
+    },
+)
+if err != nil { return err }
+for _, name := range []string{"east", "west"} {
+    panel, _ := panels.Lookup(name)
+    // The application's items Resource returns this source from Source(r).
+    panel.Admin.Resource("/items", "Items", items{src: panel.Source("items")},
+        brume.PermissionKey("items"))
+}
+mux.Handle("/ops/", panels)
+```
+
+- Keep names stable and unique within the deployment. Use a lowercase letter
+  followed by up to 47 lowercase letters, digits, underscores or hyphens.
+  Prefixes are explicit, non-overlapping paths without trailing slashes.
+  The constructor rejects duplicate names, secrets and pools, missing owners,
+  or overrides of Authorizer, SessionCookieName, Storage, UploadTemp, DraftDir
+  or DraftStore. The caller closes the databases.
+- Each database records its name and prefix in the singleton `brume_profile`
+  row. Reopening with the same pair reruns idempotent management and draft
+  migrations. A second pool pointing at that database with a different pair
+  fails, including after restart. Plan database and file migrations explicitly
+  before renaming a profile or changing its prefix. Startup is not a transaction
+  across databases and directories. If a later migration fails, earlier
+  bindings can remain. Correct the setup and retry with those same bindings.
+- Each Admin has its own registered Management, cookie path, named session
+  cookie, upload signatures, SQL drafts, form and grid IDs and login throttle
+  namespace. The XSRF cookie keeps its standard name under each prefix.
+  Store the trusted private directory outside any static file server.
+  Uploads use `<name>/upload-temp` and `<name>/files`. Serve saved files
+  through the profile handler, which checks login and `profile_files.view`,
+  and sends `Cache-Control: private, no-store`. This grant covers **all**
+  files in that profile. Schedule `panel.Admin.CleanUploads` for each panel.
+- The server selects `brume.ProfileFrom(r.Context())` by path. Use
+  `panel.CacheKey("items:1")` for host cache entries. Resource and grid
+  sources must implement `UsesDatabase(*sql.DB, sqlsource.Dialect) bool`
+  and match that profile. A mismatched source is a server configuration error.
+  Host code still owns authentication (including any CurrentUser cookies),
+  custom pages, relations, option queries, actions, workers and caches. Bind
+  their dependencies to that same panel and never select a database by a
+  submitted field. Paths share one browser origin. Only serve mutually
+  trusted frontends on the same host.
+
+Run `cd dbtest && go test -race -run '^TestProfiles$' -count=2 .` for the
+SQLite HTTP example with a shared cookie jar, parallel saves of ID 1, and
+cross-profile session, CSRF, upload, file and database rejection checks.
+
 #### Management storage
 
 Use one private database or schema per admin profile. The SQLite shortcut

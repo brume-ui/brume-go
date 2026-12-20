@@ -84,6 +84,9 @@ func defaultGridID(path string) string {
 func (a *Admin) buildGrid(w http.ResponseWriter, r *http.Request, rt *route, asJSON bool) *grid.Grid {
 	g := grid.New(rt.title).ID(defaultGridID(a.url(rt.uri)))
 	err := rt.grid(r, g)
+	if err == nil && a.profile != nil {
+		err = g.BindProfile(a.profile.name, a.profile.accepts)
+	}
 	if err == nil {
 		return g
 	}

@@ -187,6 +187,9 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	key := throttleKey(login, clientIP(r))
+	if a.profile != nil {
+		key = a.profile.CacheKey(key)
+	}
 	too, retry, err := a.throttle.TooMany(ctx, key)
 	if err != nil {
 		// Fail closed: without the throttle's answer the password is not tried.

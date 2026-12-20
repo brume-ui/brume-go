@@ -151,7 +151,7 @@ func (a *Admin) Resource(uri, name string, res Resource, opts ...RouteOption) {
 			panic("brume: ambiguous detail page")
 		}
 		a.details[pattern] = &route{title: name, permission: rt.permission, param: "id", build: func(r *http.Request) (PageNode, error) {
-			src := detail.Source(r)
+			src := a.resourceSource(r, rt)
 			if src == nil {
 				return nil, errNoSource
 			}
@@ -174,7 +174,7 @@ func (a *Admin) Resource(uri, name string, res Resource, opts ...RouteOption) {
 // resourceGrid declares rt's list: the Resource's Source and Grid, its delete through the form
 // hooks, and, when the Resource is creatable, its quick create through the create save.
 func (a *Admin) resourceGrid(r *http.Request, rt *route, g *grid.Grid) error {
-	src := rt.res.res.Source(r)
+	src := a.resourceSource(r, rt)
 	if src == nil {
 		return errNoSource
 	}
@@ -214,7 +214,10 @@ func (rr *resourceRoute) creatable(r *http.Request) bool {
 
 // formID is a Resource's formId: "brume." and its uri with slashes as dots ("brume.orders"),
 // Laravel's route-name prefix, whatever Config.Prefix is.
-func formID(uri string) string {
+func (a *Admin) formID(uri string) string {
+	if a.profile != nil {
+		uri = "/" + a.profile.name + uri
+	}
 	if p := strings.Trim(uri, "/"); p != "" {
 		return "brume." + strings.ReplaceAll(p, "/", ".")
 	}

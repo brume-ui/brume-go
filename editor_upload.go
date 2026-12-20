@@ -61,7 +61,7 @@ func (a *Admin) storeEditorImage(ctx context.Context, st *reqState, rt *route, s
 	if limit := a.cfg.MaxImageDimension; max(w, h) > limit {
 		return refuse("form.rich_text_image_dimensions", map[string]string{"max": strconv.Itoa(limit)})
 	}
-	dir := strings.Trim(slot.ImageDir(formID(rt.uri)), "/")
+	dir := strings.Trim(slot.ImageDir(a.formID(rt.uri)), "/")
 	if !upload.SafePath(dir) {
 		return nil, nil, errors.New("brume: unsafe editor image directory")
 	}
