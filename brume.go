@@ -74,6 +74,8 @@ type Config struct {
 	// Storage keeps the files of image and file fields (upload.Local, say). Without it a
 	// form with an upload field answers 500 when a file is uploaded or shown.
 	Storage upload.Storage
+	// PrivateUploads configures shared private storage instead of Storage and UploadTemp.
+	PrivateUploads *PrivateUploads
 	// UploadTemp is the private directory uploads wait in until their form is saved; default
 	// <os.TempDir>/brume-uploads-<hash of Secret>. It is created 0700.
 	UploadTemp string
@@ -129,6 +131,7 @@ type RichTextConfig struct {
 // mux.Handle("/admin/", a)).
 type Admin struct {
 	profile    *Profile
+	files      http.Handler
 	cfg        Config
 	prefix     string // "" or "/admin" (no trailing slash)
 	locales    []string
@@ -267,9 +270,6 @@ func New(cfg Config) (*Admin, error) {
 	case cfg.MaxImageDimension == 0:
 		cfg.MaxImageDimension = defaultMaxImageDimension
 	}
-	if cfg.UploadTemp == "" {
-		cfg.UploadTemp = upload.DefaultTempDir(cfg.Secret)
-	}
 	tokens, err := upload.NewTokens(cfg.Secret)
 	if err != nil {
 		return nil, err
@@ -282,6 +282,14 @@ func New(cfg Config) (*Admin, error) {
 	prefix = strings.TrimRight(prefix, "/")
 	if prefix != "" && !strings.HasPrefix(prefix, "/") {
 		prefix = "/" + prefix
+	}
+	if p := cfg.PrivateUploads; p != nil {
+		if err := p.configure(&cfg, prefix); err != nil {
+			return nil, err
+		}
+	}
+	if cfg.UploadTemp == "" {
+		cfg.UploadTemp = upload.DefaultTempDir(cfg.Secret)
 	}
 	cookiePath := prefix
 	if cookiePath == "" {
@@ -314,7 +322,7 @@ func New(cfg Config) (*Admin, error) {
 		serveEndpoint: (*grid.Grid).ServeEndpoint,
 
 		uploads: &upload.Uploads{
-			Storage: cfg.Storage, Temp: upload.Temp{Dir: cfg.UploadTemp}, Tokens: tokens,
+			Verify: cfg.PrivateUploads != nil, Storage: cfg.Storage, Temp: upload.Temp{Dir: cfg.UploadTemp}, Tokens: tokens,
 			TTL: cfg.UploadTTL, Logger: cfg.Logger,
 		},
 		uploadThrottle:  auth.NewMemoryThrottle(uploadMaxPerMinute, time.Minute),
@@ -325,6 +333,9 @@ func New(cfg Config) (*Admin, error) {
 	}
 	if a.throttle = cfg.Throttle; a.throttle == nil {
 		a.throttle = auth.NewMemoryThrottle(loginMaxAttempts, loginDecay)
+	}
+	if cfg.PrivateUploads != nil {
+		a.files = a.privateHandler()
 	}
 	a.routes["/"] = &route{build: a.defaultHome}
 	return a, nil
@@ -484,10 +495,10 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		r = r.WithContext(context.WithValue(r.Context(), profileContextKey{}, a.profile))
-		if strings.HasPrefix(rest, profileFiles) {
-			a.profile.files.ServeHTTP(w, r)
-			return
-		}
+	}
+	if a.files != nil && strings.HasPrefix(rest, privateFiles) {
+		a.files.ServeHTTP(w, r)
+		return
 	}
 	if strings.HasPrefix(rest, assetsPath+"/") {
 		a.assets.ServeHTTP(w, r)

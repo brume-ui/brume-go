@@ -265,10 +265,10 @@ type archivePlan struct {
 // archiveItem is one file of the new value: a kept stored path, or a claimed token's temp file
 // and the path it is stored at, and the extra it is stored with (nil without Extra).
 type archiveItem struct {
-	key   string // the value path errors are reported at
-	final string
-	temp  string // "" for a kept path
-	extra map[string]any
+	claims upload.Claims
+	key    string // the value path errors are reported at
+	final  string
+	extra  map[string]any
 }
 
 // uploadSlotAt is one upload field value Archive plans: the field, its concrete path
@@ -358,14 +358,14 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 	}
 	for _, p := range plans {
 		for _, it := range p.items {
-			if it.temp == "" {
+			if it.claims.Temp == "" {
 				continue
 			}
-			if err := u.Temp.Claim(it.temp); err != nil {
+			if err := u.Temp.Claim(it.claims.Temp); err != nil {
 				release()
 				return foreignUpload(env, it.key)
 			}
-			claimed = append(claimed, it.temp)
+			claimed = append(claimed, it.claims.Temp)
 		}
 	}
 	var written []string
@@ -385,8 +385,11 @@ func (f *Form) Archive(ctx context.Context, env Env, clean map[string]any) error
 
 	for _, p := range plans {
 		for _, it := range p.items {
-			if it.temp != "" {
-				if err := store(ctx, u, it.temp, it.final); err != nil {
+			if it.claims.Temp != "" {
+				if err := store(ctx, u, it.claims, it.final); err != nil {
+					if errors.Is(err, upload.ErrInvalidToken) {
+						return foreignUpload(env, it.key)
+					}
 					return err
 				}
 				written = append(written, it.final)
@@ -540,7 +543,7 @@ func (fld *Field) archivePlan(ctx context.Context, env Env, rec source.Record, s
 			if err != nil {
 				return archivePlan{}, err
 			}
-			plan.items = append(plan.items, archiveItem{key: key, final: dir + "/" + newUUID() + "." + ext, temp: c.Temp, extra: extra})
+			plan.items = append(plan.items, archiveItem{key: key, final: dir + "/" + newUUID() + "." + ext, claims: c, extra: extra})
 			continue
 		}
 		p, ok := kept1.(string)
@@ -795,12 +798,15 @@ func jsonString(v any) string {
 }
 
 // store copies the claimed temp file name to final on the Storage.
-func store(ctx context.Context, u *upload.Uploads, name, final string) error {
-	f, err := u.Temp.OpenClaimed(name)
+func store(ctx context.Context, u *upload.Uploads, c upload.Claims, final string) error {
+	f, err := u.Temp.OpenClaimed(c.Temp)
 	if err != nil {
 		return fmt.Errorf("brume: unable to archive upload: %w", err)
 	}
 	defer f.Close()
+	if u.Verify && !c.Matches(f) {
+		return upload.ErrInvalidToken
+	}
 	if err := u.Storage.Put(ctx, final, f); err != nil {
 		return fmt.Errorf("brume: unable to archive upload: %w", err)
 	}

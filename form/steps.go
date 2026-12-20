@@ -202,6 +202,17 @@ func (f *Form) DraftAttachments(env Env, values map[string]any, until time.Time,
 					if !valid {
 						continue
 					}
+					if u.Verify {
+						f, err := u.Temp.Open(c.Temp)
+						if err != nil {
+							continue
+						}
+						ok := c.Matches(f)
+						f.Close()
+						if !ok {
+							continue
+						}
+					}
 					token := item["token"].(string)
 					if !until.IsZero() && until.After(c.Expires) {
 						c.Expires = until

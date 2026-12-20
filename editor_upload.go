@@ -66,6 +66,9 @@ func (a *Admin) storeEditorImage(ctx context.Context, st *reqState, rt *route, s
 		return nil, nil, errors.New("brume: unsafe editor image directory")
 	}
 	path := dir + "/" + newUUID() + "." + ext
+	if p := a.cfg.PrivateUploads; p != nil && p.Validate != nil && p.Validate(ctx, mime, io.NewSectionReader(file, 0, in.size)) != nil {
+		return nil, bpage.Invalid("file", "File validation failed."), nil
+	}
 	if err := a.uploads.Storage.Put(ctx, path, io.NewSectionReader(file, 0, in.size)); err != nil {
 		return nil, nil, err
 	}

@@ -26,6 +26,13 @@ type Storage interface {
 	URL(path string) string
 }
 
+// PrivateStorage supports authenticated reads. Brume uses its own protected
+// route instead of the backend URL. Open returns a stream the caller must close.
+type PrivateStorage interface {
+	Storage
+	Open(context.Context, string) (io.ReadCloser, error)
+}
+
 // ErrUnsafePath is the error for a path SafePath refuses.
 var ErrUnsafePath = errors.New("upload: unsafe path")
 
@@ -66,6 +73,7 @@ func Raster(mime string) bool {
 // Plumbing used by brume.Admin and package form; hosts configure uploads through brume.Config.
 // These may change before v0.2.
 type Uploads struct {
+	Verify  bool    // require token-bound contents before using a private temp file
 	Storage Storage // nil: upload fields cannot be used
 	Temp    Temp
 	Tokens  *Tokens

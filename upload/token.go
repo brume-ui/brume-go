@@ -16,6 +16,7 @@ import (
 // accepts the token only for the same user, form, field, row and record (C§3.1); the temp file
 // name is random and never derived from the token.
 type Claims struct {
+	Digest  string    `json:"d,omitempty"`
 	User    string    `json:"u"`
 	Form    string    `json:"f"`
 	Field   string    `json:"t"`           // the field's template: its path, items.*.photo inside repeater rows

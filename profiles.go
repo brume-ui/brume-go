@@ -5,8 +5,8 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
-	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -14,7 +14,6 @@ import (
 	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/sqlsource"
-	"github.com/brume-ui/brume-go/upload"
 )
 
 // ProfileConfig binds one administration path to a dedicated SQL database.
@@ -25,7 +24,10 @@ type ProfileConfig struct {
 	DB      *sql.DB
 	Dialect sqlsource.Dialect
 	Owners  []string
-	Config  Config
+	// Additional checks applied after profile_files.view.
+	CanDownload    func(context.Context, auth.User, string) bool
+	ValidateUpload func(context.Context, string, io.Reader) error
+	Config         Config
 }
 
 // Profile is one isolated Admin and its management policy. The caller owns DB.
@@ -35,7 +37,6 @@ type Profile struct {
 	name       string
 	db         *sql.DB
 	dialect    sqlsource.Dialect
-	files      http.Handler
 }
 
 func (p *Profile) Name() string { return p.name }
@@ -80,6 +81,9 @@ func NewProfiles(ctx context.Context, dir string, configs ...ProfileConfig) (*Pr
 		if _, err := NewSQLManagementStore(c.DB, c.Dialect); err != nil {
 			return nil, err
 		}
+		if cfg.PrivateUploads != nil {
+			return nil, errors.New("brume: profile owns its private directory")
+		}
 		if _, err := New(cfg); err != nil {
 			return nil, fmt.Errorf("brume: profile %s: %w", c.Name, err)
 		}
@@ -104,34 +108,18 @@ func NewProfiles(ctx context.Context, dir string, configs ...ProfileConfig) (*Pr
 	return ps, nil
 }
 
-const profileFiles = "/_brume/files/"
-
 func buildProfile(ctx context.Context, dir string, c ProfileConfig) (*Profile, error) {
 	store, err := NewSQLManagementStore(c.DB, c.Dialect)
 	if err != nil {
 		return nil, err
 	}
 	base := filepath.Join(dir, c.Name)
-	files := filepath.Join(base, "files")
+
 	cfg := c.Config
 	cfg.Secret = append([]byte(nil), cfg.Secret...)
 	cfg.SessionCookieName = "brume_" + c.Name + "_session"
-	cfg.UploadTemp = filepath.Join(base, "upload-temp")
-	cfg.Storage = upload.Local{Dir: files, BaseURL: cfg.Prefix + strings.TrimSuffix(profileFiles, "/")}
 	drafts := SQLDraftStore{DB: c.DB, Dialect: c.Dialect}
 	cfg.DraftStore = drafts
-	for _, path := range []string{base, files, cfg.UploadTemp} {
-		if err := os.MkdirAll(path, 0700); err != nil {
-			return nil, err
-		}
-		info, err := os.Lstat(path)
-		if err != nil {
-			return nil, err
-		}
-		if !info.IsDir() {
-			return nil, errors.New("profile storage must be a private directory")
-		}
-	}
 	// An independent *sql.DB does not imply an independent database. Keep one
 	// durable binding in the database and verify it again at each startup.
 	if _, err := c.DB.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS brume_profile (id INTEGER PRIMARY KEY, name VARCHAR(48) NOT NULL, prefix VARCHAR(255) NOT NULL)"); err != nil {
@@ -161,6 +149,9 @@ func buildProfile(ctx context.Context, dir string, c ProfileConfig) (*Profile, e
 		return nil, err
 	}
 	cfg.Authorizer = m
+	cfg.PrivateUploads = &PrivateUploads{Dir: base, Validate: c.ValidateUpload, CanDownload: func(ctx context.Context, user auth.User, path string) bool {
+		return m.Can(ctx, user, "profile_files", "view") && (c.CanDownload == nil || c.CanDownload(ctx, user, path))
+	}}
 	a, err := New(cfg)
 	if err != nil {
 		return nil, err
@@ -170,32 +161,6 @@ func buildProfile(ctx context.Context, dir string, c ProfileConfig) (*Profile, e
 	if err := m.Register(a); err != nil {
 		return nil, err
 	}
-	p.files = a.RequireUser(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u, _ := auth.UserFrom(r.Context())
-		if !m.Can(r.Context(), u, "profile_files", "view") {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		path := strings.TrimPrefix(r.URL.Path, a.prefix+profileFiles)
-		if !upload.SafePath(path) {
-			http.NotFound(w, r)
-			return
-		}
-		f, err := os.OpenInRoot(files, path)
-		if err != nil {
-			http.NotFound(w, r)
-			return
-		}
-		defer f.Close()
-		info, err := f.Stat()
-		if err != nil || !info.Mode().IsRegular() {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		http.ServeContent(w, r, info.Name(), info.ModTime(), f)
-	}))
 	return p, nil
 }
 

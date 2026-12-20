@@ -186,7 +186,7 @@ func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id str
 	if slot.Editor {
 		resp, refusal, err = a.storeEditorImage(ctx, st, rt, slot, &in)
 	} else {
-		resp, refusal, err = a.keepUpload(st, rt, slot, id, rec != nil, &in)
+		resp, refusal, err = a.keepUpload(ctx, st, rt, slot, id, rec != nil, &in)
 	}
 	switch {
 	case err != nil:
@@ -337,7 +337,7 @@ func (a *Admin) judgeUpload(f *form.Form, env form.Env, in uploadInput) (form.Up
 // keepUpload runs checks 7 and 8 of serveUpload on the received file, then keeps it under its
 // temp name and answers its UploadTempResponse. The token binds the user, the form, the field
 // template, the row chain and the record (create when edit is false).
-func (a *Admin) keepUpload(st *reqState, rt *route, slot form.UploadSlot, id string, edit bool, in *uploadInput) (map[string]any, *bpage.ValidationError, error) {
+func (a *Admin) keepUpload(ctx context.Context, st *reqState, rt *route, slot form.UploadSlot, id string, edit bool, in *uploadInput) (map[string]any, *bpage.ValidationError, error) {
 	if in.size > slot.MaxSize {
 		msg := i18n.T(st.locale, "form.upload_too_large", map[string]string{"max": humanSize(slot.MaxSize)})
 		return nil, bpage.Invalid("file", msg), nil
@@ -346,10 +346,20 @@ func (a *Admin) keepUpload(st *reqState, rt *route, slot form.UploadSlot, id str
 	if err != nil {
 		return nil, nil, err
 	}
+	defer file.Close()
 	mime, ext := upload.Sniff(file, in.size)
-	file.Close()
 	if ext == "" || len(slot.Accept) > 0 && !contains(slot.Accept, mime) {
 		return nil, bpage.Invalid("file", "Unsupported file type."), nil
+	}
+	var digest string
+	if p := a.cfg.PrivateUploads; p != nil {
+		if p.Validate != nil && p.Validate(ctx, mime, io.NewSectionReader(file, 0, in.size)) != nil {
+			return nil, bpage.Invalid("file", "File validation failed."), nil
+		}
+		digest, err = upload.Digest(file, in.size)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	name, err := a.uploads.Temp.Commit(in.part, ext)
 	if err != nil {
@@ -357,7 +367,7 @@ func (a *Admin) keepUpload(st *reqState, rt *route, slot form.UploadSlot, id str
 	}
 	in.part = name // discarded if sealing fails
 	c := upload.Claims{
-		User: st.user.ID(), Form: a.formID(rt.uri), Field: slot.Path, Row: slot.Row, Temp: name,
+		Digest: digest, User: st.user.ID(), Form: a.formID(rt.uri), Field: slot.Path, Row: slot.Row, Temp: name,
 		Mime: mime, Size: in.size, Name: in.name, Expires: a.uploads.Clock().Add(a.uploads.TTL).UTC().Truncate(time.Second),
 	}
 	if edit {
@@ -413,7 +423,12 @@ func (a *Admin) servePreview(w *sessionWriter, r *http.Request, token string) {
 		return
 	}
 	defer f.Close()
+	if a.uploads.Verify && !c.Matches(f) {
+		a.fail(w, r, a.NotFoundPage(r))
+		return
+	}
 	h := w.Header()
+	h.Set("Cache-Control", "private, no-store")
 	h.Set("Content-Type", c.Mime)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'")
@@ -429,9 +444,14 @@ func (a *Admin) servePreview(w *sessionWriter, r *http.Request, token string) {
 
 // CleanUploads deletes the temp files of uploads older than Config.UploadTTL (whose tokens have
 // expired) from Config.UploadTemp; files whose names Brume did not make are never touched. Run
-// it from a scheduler (hourly, say). Upload requests also sweep at most once an hour.
-func (a *Admin) CleanUploads(_ context.Context) error {
-	return a.uploads.Temp.Clean(a.uploads.Clock(), a.uploads.TTL)
+// it from a scheduler (hourly, say). In private mode this also retries failed
+// object deletions. Requests only sweep temporary files, at most once an hour.
+func (a *Admin) CleanUploads(ctx context.Context) error {
+	err := a.uploads.Temp.Clean(a.uploads.Clock(), a.uploads.TTL)
+	if objects, ok := a.uploads.Storage.(protectedObjects); ok {
+		return errors.Join(err, objects.retry(ctx))
+	}
+	return err
 }
 
 // sweepUploads runs CleanUploads at most once per sweepInterval; errors are logged.

@@ -87,3 +87,26 @@ func (l Local) URL(path string) string {
 	}
 	return strings.TrimRight(l.BaseURL, "/") + "/" + strings.Join(segs, "/")
 }
+
+// Open reads a regular object below Dir without permitting path traversal.
+func (l Local) Open(ctx context.Context, path string) (io.ReadCloser, error) {
+	if !SafePath(path) {
+		return nil, ErrUnsafePath
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenInRoot(l.Dir, path)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil || !info.Mode().IsRegular() {
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		return nil, fs.ErrNotExist
+	}
+	return f, nil
+}

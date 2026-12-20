@@ -573,9 +573,63 @@ mux.HandleFunc("GET /uploads/", func(w http.ResponseWriter, r *http.Request) {
 })
 ```
 
-Brume never serves stored files, so its sign-in and permissions do not cover them: anyone with
-a file's URL can fetch it. The random names make URLs hard to guess, but if the files need
-access control, check it in your handler (or have a `Storage` answer signed URLs).
+The public storage example above serves files directly. Anyone with a URL
+can fetch one. For authorization on every download, use private storage.
+
+#### Private uploads across nodes
+
+Every node needs the same secret, prefix, clock settings, upload TTL, access
+policies, transactional resource database and SQL draft store. Mount a trusted
+shared POSIX directory outside the web root with atomic rename and consistent
+modification times. Use one dedicated root per admin. Keep the directories
+private and allow access only to the service account.
+
+```go
+drafts := brume.SQLDraftStore{DB: db, Dialect: sqlsource.Postgres}
+if err := drafts.Migrate(ctx); err != nil { return err }
+cfg.DraftStore = drafts
+cfg.PrivateUploads = &brume.PrivateUploads{
+    Dir: "/srv/shop/shared/private",
+    // Optional separate backend. Otherwise objects go in Dir/files.
+    Objects: upload.Local{Dir: "/srv/shop/private-objects"},
+    CanDownload: func(ctx context.Context, u auth.User, key string) bool {
+        var allowed bool
+        err := db.QueryRowContext(ctx,
+            "SELECT EXISTS (SELECT 1 FROM items WHERE cover=$1 AND owner_id=$2)",
+            key, u.ID()).Scan(&allowed)
+        return err == nil && allowed
+    },
+    // Optional scanner, in addition to built-in size and type checks.
+    Validate: scanFile, // func(context.Context, string, io.Reader) error
+}
+```
+
+- Leave `Storage` and `UploadTemp` unset. Provision the optional independent
+  object directory with mode 0700, or implement `upload.PrivateStorage`
+  (`Storage` plus `Open(context.Context, string) (io.ReadCloser, error)`).
+  Keep the backend private, make Delete idempotent and clean up incomplete
+  writes if Put fails. Brume always generates an authenticated
+  `<prefix>/_brume/files/...` URL. The mandatory download policy receives
+  the current user and a relative key. Check live record ownership and
+  grants before returning true. Responses use `private, no-store`.
+- Node A writes to `Dir/upload-temp` after size and MIME checks. A scanner
+  error rejects the upload. The sealed token binds a SHA-256 digest to the
+  user, form slot and record. Private mode verifies the bytes on preview,
+  draft restoration or renewal, and again after claiming the file for save.
+  Legacy tokens without a digest need a fresh upload. Node B can save a
+  stepped form draft, reload the edit page and submit the renewed token
+  under `page.draft.uploads`. A claim can be consumed only once.
+- Rollback deletes the new object and releases the claim for retry.
+  Failed object deletions leave signed retry markers under `Dir/delete-retry`.
+  Run `admin.CleanUploads(ctx)` and `admin.CleanDrafts(ctx)` on a schedule,
+  alert on errors, and drain retries before rotating secrets or replacing
+  the backend. Upload traffic alone only sweeps temporary files. Reconcile
+  orphan objects after a crash between storage and SQL writes. Brume never
+  deletes an unreferenced final object based solely on its age.
+- `NewProfiles` uses private storage automatically. ProfileConfig accepts
+  `ValidateUpload` and a supplementary `CanDownload` after `profile_files.view`.
+  Run `cd dbtest && go test -race -run '^(TestSharedPrivateUploads|TestProfiles)$' .`
+  for independent handlers, SQL pools and shared disk tests.
 
 **Cleaning temp uploads**: files that were uploaded but never saved stay in `UploadTemp` until
 `admin.CleanUploads(ctx)` deletes those older than `UploadTTL`. Upload requests also sweep at
@@ -626,7 +680,7 @@ Behaviour worth knowing:
   the newly stored files but cannot undo a row write already made. A failure after the row write
   (a `Saved` hook's error, say) leaves the row pointing at a file that was just deleted, so the
   record references a missing file; the record's old file may also be left behind.
-- **Uploads are per instance.** `UploadTemp` is a local directory and the upload throttle is in
+- **Upload throttles are per instance.** `UploadTemp` is a local directory and the upload throttle is in
   memory: with several instances, the upload and the save must reach the same instance (sticky
   sessions) or share `UploadTemp` (a shared volume), and the 60-a-minute limit is per instance.
 - **A `Saving` hook cannot set the record key.** Changing the key, on create too, answers a 422
@@ -2121,7 +2175,7 @@ mux.Handle("/ops/", panels)
   followed by up to 47 lowercase letters, digits, underscores or hyphens.
   Prefixes are explicit, non-overlapping paths without trailing slashes.
   The constructor rejects duplicate names, secrets and pools, missing owners,
-  or overrides of Authorizer, SessionCookieName, Storage, UploadTemp, DraftDir
+  or overrides of Authorizer, SessionCookieName, Storage, PrivateUploads, UploadTemp, DraftDir
   or DraftStore. The caller closes the databases.
 - Each database records its name and prefix in the singleton `brume_profile`
   row. Reopening with the same pair reruns idempotent management and draft
@@ -2136,8 +2190,8 @@ mux.Handle("/ops/", panels)
   Store the trusted private directory outside any static file server.
   Uploads use `<name>/upload-temp` and `<name>/files`. Serve saved files
   through the profile handler, which checks login and `profile_files.view`,
-  and sends `Cache-Control: private, no-store`. This grant covers **all**
-  files in that profile. Schedule `panel.Admin.CleanUploads` for each panel.
+  and sends `Cache-Control: private, no-store`. By default the grant covers all
+  files in that profile. Set ProfileConfig.CanDownload to narrow it. Schedule `panel.Admin.CleanUploads` for each panel.
 - The server selects `brume.ProfileFrom(r.Context())` by path. Use
   `panel.CacheKey("items:1")` for host cache entries. Resource and grid
   sources must implement `UsesDatabase(*sql.DB, sqlsource.Dialect) bool`
