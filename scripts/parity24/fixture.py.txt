@@ -1,0 +1,46 @@
+# Only injected into the temporary demo by prepare_python.py.
+import json
+from brume import Field
+from brume.persistence import SQLiteRecords
+from brume.storage import Storage
+
+parity_deny = Path(os.environ["PARITY_DENY"])
+if not parity_deny.is_absolute():
+    raise RuntimeError("Expected an absolute PARITY_DENY file path")
+parity_db = Path(__file__).with_name("parity24.sqlite")
+parity_store = SQLiteRecords(parity_db, "products")
+if parity_store.find(None, "1") is None:
+    seed = Path(__file__).with_name("parity24.json")
+    for item in json.loads(seed.read_text(encoding="utf-8")):
+        key = item.pop("id")
+        if parity_store.save(None, None, item)["id"] != str(key):
+            raise RuntimeError("Expected consecutive parity seed IDs starting at one")
+
+
+def parity_authorize(request, action, key):
+    if current_user(request) is None:
+        return False
+    if action == "view":
+        return True
+    return action == "update" and not parity_deny.exists()
+
+
+parity_grid = Grid("parity", title="商品")
+parity_grid.column("name", "商品名稱")
+parity_grid.column("qty", "數量").numeric().sortable()
+parity = Resource(
+    parity_grid,
+    fetch=parity_store.fetch,
+    find=parity_store.find,
+    save=parity_store.save,
+    csrf=check_csrf,
+    authorize=parity_authorize,
+)
+parity.field("name", "商品名稱", required=True)
+parity.field("qty", "數量", "number", required=True)
+parity.field("items", "品項", "repeater", children=(Field("sku", "貨號", required=True),))
+parity.section("basic", "基本資料", "name", "qty")
+parity.section("details", "商品明細", "items")
+parity.layout = "steps"
+parity.drafts = Storage(Path(__file__).with_name("parity24-drafts.sqlite"))
+router.resource("/parity", parity)

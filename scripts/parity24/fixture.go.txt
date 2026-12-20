@@ -1,0 +1,73 @@
+package main
+
+import (
+	"database/sql"
+	_ "embed"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+
+	brume "github.com/brume-ui/brume-go"
+	"github.com/brume-ui/brume-go/form"
+	"github.com/brume-ui/brume-go/grid"
+	"github.com/brume-ui/brume-go/source"
+	"github.com/brume-ui/brume-go/source/sqlsource"
+)
+
+//go:embed parity_seed.json
+var paritySeed string
+
+type parityResource struct {
+	db   *sql.DB
+	deny string
+}
+
+func registerParity(admin *brume.Admin, db *sql.DB) error {
+	deny := os.Getenv("PARITY_DENY")
+	if !filepath.IsAbs(deny) {
+		return fmt.Errorf("PARITY_DENY must be an absolute path")
+	}
+	if _, err := db.Exec("CREATE TABLE parity_products (id INTEGER PRIMARY KEY, name TEXT NOT NULL, qty INTEGER NOT NULL, items TEXT NOT NULL)"); err != nil {
+		return err
+	}
+	if _, err := db.Exec(`INSERT INTO parity_products(id,name,qty,items)
+		SELECT json_extract(value,'$.id'), json_extract(value,'$.name'),
+		       json_extract(value,'$.qty'), json_extract(value,'$.items')
+		FROM json_each(?)`, paritySeed); err != nil {
+		return err
+	}
+	admin.Resource("/parity", "商品", parityResource{db: db, deny: deny}, brume.PermissionKey("parity"))
+	return nil
+}
+
+func (p parityResource) Source(*http.Request) source.DataSource {
+	return sqlsource.New(p.db, sqlsource.SQLite, "parity_products")
+}
+
+func (p parityResource) EditableRows(*http.Request) func(source.Record) bool {
+	return func(source.Record) bool {
+		_, err := os.Stat(p.deny)
+		return os.IsNotExist(err)
+	}
+}
+
+func (parityResource) Grid(_ *http.Request, g *grid.Grid) error {
+	g.Column("name", "商品名稱").Primary()
+	g.Column("qty", "數量").Numeric().Sortable()
+	return nil
+}
+
+func (parityResource) Form(_ *http.Request, f *form.Form) error {
+	f.Steps()
+	f.Section("基本資料", func(f *form.Form) {
+		f.Text("name", "商品名稱").Required()
+		f.Number("qty", "數量").Required()
+	})
+	f.Section("商品明細", func(f *form.Form) {
+		f.Repeater("items", "品項", func(row *form.Form) {
+			row.Text("sku", "貨號").Required()
+		})
+	})
+	return nil
+}

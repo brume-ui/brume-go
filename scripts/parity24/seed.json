@@ -1,0 +1,5 @@
+[
+  {"id":1,"name":"Tea","qty":30,"items":[{"sku":"A01"}]},
+  {"id":2,"name":"Milk","qty":2,"items":[{"sku":"B02"}]},
+  {"id":3,"name":"Coffee","qty":10,"items":[{"sku":"C03"}]}
+]

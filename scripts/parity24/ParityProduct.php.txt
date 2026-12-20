@@ -1,0 +1,14 @@
+<?php
+
+namespace Workbench\App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+
+class ParityProduct extends Model
+{
+    protected $fillable = ['name', 'qty', 'items'];
+
+    protected $casts = ['items' => 'array', 'qty' => 'integer'];
+
+    public $timestamps = false;
+}

@@ -1,0 +1,29 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('parity_products', function (Blueprint $table) {
+            $table->id();
+            $table->string('name');
+            $table->integer('qty');
+            $table->text('items');
+        });
+        $seed = file_get_contents(dirname(__DIR__).'/parity-seed.json');
+        foreach (json_decode($seed, true, flags: JSON_THROW_ON_ERROR) as $record) {
+            $record['items'] = json_encode($record['items'], JSON_THROW_ON_ERROR);
+            DB::table('parity_products')->insert($record);
+        }
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('parity_products');
+    }
+};

@@ -1,0 +1,46 @@
+<?php
+
+namespace Workbench\App\Http\Controllers;
+
+use Brume\Form\Form;
+use Brume\Grid\Grid;
+use Brume\Resource\Resource;
+use Closure;
+use Illuminate\Http\Request;
+use Workbench\App\Models\ParityProduct;
+
+class ParityController extends Resource
+{
+    protected string $model = ParityProduct::class;
+
+    protected string $name = '商品';
+
+    protected function grid(Grid $grid): void
+    {
+        $grid->title('商品')->defaultSort('id', 'asc');
+        $grid->column('name', '商品名稱')->primary();
+        $grid->column('qty', '數量')->numeric()->sortable();
+    }
+
+    protected function form(Form $form): void
+    {
+        $form->steps(true);
+        $form->section('基本資料', function (Form $fields) {
+            $fields->text('name', '商品名稱')->required();
+            $fields->number('qty', '數量')->required();
+        });
+        $form->section('商品明細', function (Form $fields) {
+            $fields->repeater('items', '品項', function (Form $row) {
+                $row->text('sku', '貨號')->required();
+            });
+        });
+    }
+
+    protected function editableRows(Request $request): ?Closure
+    {
+        $flag = getenv('PARITY_DENY');
+
+        return static fn (ParityProduct $record): bool => $record->getKey() === 1
+            && $flag !== false && $flag !== '' && ! is_file($flag);
+    }
+}
