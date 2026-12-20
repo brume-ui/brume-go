@@ -169,9 +169,9 @@ func (s *SQLManagementStore) syncExtensionPages(ctx context.Context, tx *sql.Tx,
 				continue
 			}
 			// Uninstall detaches manually edited menu rows without deleting them.
-			q := "DELETE FROM brume_menus WHERE id=? AND path=? AND title=? AND resource=?"
+			q := "DELETE FROM brume_menus WHERE parent_id IS NULL AND id=? AND path=? AND title=? AND resource=?"
 			if s.dialect == sqlsource.MySQL {
-				q = `DELETE FROM brume_menus WHERE id=?
+				q = `DELETE FROM brume_menus WHERE parent_id IS NULL AND id=?
                     AND CAST(path AS BINARY)=CAST(? AS BINARY)
                     AND CAST(title AS BINARY)=CAST(? AS BINARY)
                     AND CAST(resource AS BINARY)=CAST(? AS BINARY)`

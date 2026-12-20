@@ -20,10 +20,11 @@ import (
 // Set Config.Prefix, Secret and authentication. Profiles sets the authorizer,
 // session name, draft store, temporary uploads and private file storage.
 type ProfileConfig struct {
-	Name    string
-	DB      *sql.DB
-	Dialect sqlsource.Dialect
-	Owners  []string
+	Name        string
+	DB          *sql.DB
+	Dialect     sqlsource.Dialect
+	Owners      []string
+	GuardOwners []GuardIdentity
 	// Additional checks applied after profile_files.view.
 	CanDownload    func(context.Context, auth.User, string) bool
 	ValidateUpload func(context.Context, string, io.Reader) error
@@ -70,8 +71,13 @@ func NewProfiles(ctx context.Context, dir string, configs ...ProfileConfig) (*Pr
 	}
 	for i, c := range configs {
 		cfg := c.Config
-		if !profileName.MatchString(c.Name) || !profilePath.MatchString(cfg.Prefix) || len(cfg.Prefix) > 255 || len(cfg.Secret) < 32 || c.DB == nil || len(c.Owners) == 0 {
+		if !profileName.MatchString(c.Name) || !profilePath.MatchString(cfg.Prefix) || len(cfg.Prefix) > 255 || len(cfg.Secret) < 32 || c.DB == nil || len(c.Owners)+len(c.GuardOwners) == 0 {
 			return nil, fmt.Errorf("brume: invalid profile %q", c.Name)
+		}
+		for _, o := range c.GuardOwners {
+			if !auth.ValidGuard(o.Guard) || strings.TrimSpace(o.Subject) == "" {
+				return nil, errors.New("brume: invalid profile owner")
+			}
 		}
 		for _, owner := range c.Owners {
 			if strings.TrimSpace(owner) == "" {
@@ -141,7 +147,11 @@ func buildProfile(ctx context.Context, dir string, c ProfileConfig) (*Profile, e
 	if name != c.Name || prefix != cfg.Prefix {
 		return nil, errors.New("database bound to a different profile")
 	}
-	m, err := NewManagementWithStore(ctx, store, c.Owners...)
+	owners := append([]GuardIdentity{}, c.GuardOwners...)
+	for _, id := range c.Owners {
+		owners = append(owners, GuardIdentity{auth.DefaultGuard, id})
+	}
+	m, err := NewGuardedManagement(ctx, store, owners...)
 	if err != nil {
 		return nil, err
 	}

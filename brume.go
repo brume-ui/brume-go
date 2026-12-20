@@ -187,6 +187,7 @@ func PermissionKey(key string) RouteOption {
 const (
 	assetsPath               = "/_brume/assets"
 	localeCookie             = "brume_locale"
+	userGuardKey             = "brume.guard"
 	userIDKey                = "brume.user_id"
 	maxBodyBytes             = 8 << 20
 	defaultUploadTTL         = 24 * time.Hour
@@ -463,7 +464,7 @@ func sessionFrom(r *http.Request) *session.Session {
 // ErrUserNotFound (or a nil user) is a guest; any other Find error is returned.
 func (a *Admin) resolveUser(r *http.Request, sess *session.Session) (auth.User, error) {
 	if a.cfg.CurrentUser != nil {
-		if u, ok := a.cfg.CurrentUser(r); ok && u != nil {
+		if u, ok := a.cfg.CurrentUser(r); ok && auth.Guard(u) != "" {
 			return u, nil
 		}
 		return nil, nil
@@ -479,6 +480,13 @@ func (a *Admin) resolveUser(r *http.Request, sess *session.Session) (auth.User, 
 		return nil, nil
 	case err != nil:
 		return nil, err
+	}
+	guard, exists := sess.Get(userGuardKey)
+	if !exists {
+		guard = auth.DefaultGuard
+	}
+	if u == nil || u.ID() != id || auth.Guard(u) == "" || guard != auth.Guard(u) {
+		return nil, nil
 	}
 	return u, nil
 }
@@ -542,7 +550,7 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if st.user = u; u != nil {
 		r = r.WithContext(auth.WithUser(r.Context(), u))
 		if t := optrace.From(r.Context()); t != nil {
-			t.Actor = u.ID()
+			t.Actor = auth.Subject(u)
 		}
 	}
 	a.route(sw, r, rest)

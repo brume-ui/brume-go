@@ -2314,7 +2314,7 @@ if err != nil { return err }
 if err := m.Register(admin); err != nil { return err }
 ```
 
-Owners are stable user IDs supplied by the host. Keep authentication and
+Owner IDs supplied to these constructors belong to the default guard. Keep authentication and
 CSRF protection enabled. Only owners administer users, grants, roles, menus
 and settings. The log is read-only in the panel. For other users each check
 reads current grants on the primary and additional roles of an active user.
@@ -2322,11 +2322,70 @@ Deleting a grant or an assignment, or disabling a user, takes effect on the
 next check. Store errors deny access. Read settings with `m.Setting(ctx, name)`.
 Keep credentials outside these settings.
 
+##### Multiple login guards and managed navigation
+
+Keep the host's `CurrentUser` and `LoginURL`. When two authenticated
+realms can issue the same user ID, have the user implement
+`auth.GuardedUser`. Resolve the realm from a verified host session.
+Never accept a guard from client headers, form values or query parameters.
+
+```go
+type staffMember struct{ auth.User }
+func (staffMember) BrumeGuard() string { return "staff" }
+```
+
+For example, use the following owner policy in place of the constructor
+above. The owner has ID 42 in the staff realm only.
+
+```go
+m, err := brume.NewGuardedManagement(ctx, store,
+    brume.GuardIdentity{Guard: "staff", Subject: "42"},
+)
+if err != nil { return err }
+```
+
+- For profiles use `ProfileConfig.GuardOwners` alongside the default
+  guard's `Owners`. Plain users and pre-upgrade sessions use `default`.
+  An explicit guard must match `[a-z][a-z0-9_-]{0,47}`. Invalid identities
+  are guests. Built-in login pins both the ID and guard returned by
+  `Attempt` and checks them again on `Find`. Since `Find` receives just
+  the ID, use host authentication for ambiguous lookups.
+- Each administrator row has a unique pair of `guard_name` and `subject`.
+  Grant roles to that row's numeric ID. Role definitions are shared in a
+  profile. Host callbacks still receive the raw user. Check both guard and
+  ID in host policies, or use `auth.Subject(u)` for scoped keys. This is
+  the identity used by UI state, drafts, temporary uploads and audit
+  actors. The prefix `@brume:` is reserved. If old IDs used it, expire old
+  temporary uploads, drafts and sessions before enabling named guards.
+- Create a group by leaving path and resource empty. Give its children
+  the group's numeric `parent_id`, leaving this blank at the root. A leaf
+  needs an exact registered local path without the admin prefix, and
+  its resource must match the route's `PermissionKey`. For example,
+  register `/orders` with `brume.PermissionKey("orders")` and enter
+  `/orders` and `orders` in the menu. The route enforces `orders.view`
+  on direct requests. Menu entries never grant access or protect an
+  otherwise open route. Missing or mismatched routes, disabled extension
+  pages, orphans, cycles, levels beyond 32 and empty groups are omitted.
+- Run one migration at a time before serving traffic. The built-in schema
+  upgrade assigns existing rows to `default`, preserves IDs and assignments
+  and leaves old links at the root. SQLite rebuilds the administrator table
+  in a transaction, retaining its sequence even when empty. Startup refuses
+  to rebuild a customized SQLite table, including extra columns, indexes,
+  triggers and inbound foreign keys. Migrate these tables manually, preserving
+  local objects while replacing the subject constraint with a unique pair of
+  `guard_name` and `subject`. For the original schema migration test,
+  run `BRUME_TEST_REQUIRE_DBS=1 go test -race -count=2 -run '^TestGuardDrivers$' .`
+  first in `dbtest/` with fresh disposable PostgreSQL and MySQL databases.
+
 A replacement `brume.ManagementStore` implements the following operations.
 
 - `Migrate` prepares the schema on startup and must tolerate repeated calls.
 - `Granted`, `Setting` and `Menu` load the profile's data. Menu entries carry a
   local path and resource key. Management checks the view permission.
+  Supply unique positive `ID` and `ParentID` references for grouped items.
+  Implement `GuardManagementStore.GrantedForGuard` and accept `guard_name`
+  and `parent_id` in management sources to expose the new editing fields.
+  Legacy stores only supply grants to the default guard.
 - `Source` supplies a transactional `ManagementSource` for each of `admins`,
   `roles`, `assignments`, `grants`, `menus`, `settings` and `logs`.
 - `Audit` appends actor, operation, resource and record ID using the source's

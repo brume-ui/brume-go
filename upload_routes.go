@@ -12,6 +12,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
 	bpage "github.com/brume-ui/brume-go/page"
@@ -79,7 +80,7 @@ func (a *Admin) serveUpload(w *sessionWriter, r *http.Request, rt *route, id str
 		a.logger.Error(what, "err", err, "path", r.URL.Path)
 		failJSON(w, r, a.ServerErrorPage(r))
 	}
-	key := "brume-upload:" + rt.uri + "|" + ability + "|" + st.user.ID()
+	key := "brume-upload:" + rt.uri + "|" + ability + "|" + auth.Subject(st.user)
 	too, retry, err := a.uploadThrottle.TooMany(ctx, key)
 	if err != nil {
 		serverError("brume: upload throttle", err)
@@ -367,7 +368,7 @@ func (a *Admin) keepUpload(ctx context.Context, st *reqState, rt *route, slot fo
 	}
 	in.part = name // discarded if sealing fails
 	c := upload.Claims{
-		Digest: digest, User: st.user.ID(), Form: a.formID(rt.uri), Field: slot.Path, Row: slot.Row, Temp: name,
+		Digest: digest, User: auth.Subject(st.user), Form: a.formID(rt.uri), Field: slot.Path, Row: slot.Row, Temp: name,
 		Mime: mime, Size: in.size, Name: in.name, Expires: a.uploads.Clock().Add(a.uploads.TTL).UTC().Truncate(time.Second),
 	}
 	if edit {
@@ -413,7 +414,7 @@ func (a *Admin) servePreview(w *sessionWriter, r *http.Request, token string) {
 	}
 	st := a.state(r)
 	c, err := a.uploads.Tokens.Open(token, a.uploads.Clock())
-	if err != nil || c.User != st.user.ID() || !upload.Raster(c.Mime) {
+	if err != nil || c.User != auth.Subject(st.user) || !upload.Raster(c.Mime) {
 		a.fail(w, r, a.NotFoundPage(r))
 		return
 	}

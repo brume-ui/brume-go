@@ -7,6 +7,8 @@ import (
 	"maps"
 	"strings"
 
+	"github.com/brume-ui/brume-go/auth"
+	brumepage "github.com/brume-ui/brume-go/page"
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/sqlsource"
 )
@@ -38,9 +40,9 @@ func (s *SQLManagementStore) Migrate(ctx context.Context) error {
 		"extensions(name TEXT NOT NULL UNIQUE,revision INTEGER NOT NULL,enabled INTEGER NOT NULL)",
 		"extension_pages(name TEXT NOT NULL,path VARCHAR(191) NOT NULL UNIQUE,title TEXT NOT NULL,resource TEXT NOT NULL,menu_id BIGINT NOT NULL UNIQUE)",
 		"assignments(admin_id INTEGER NOT NULL,role_id INTEGER NOT NULL, UNIQUE(admin_id,role_id))",
-		"admins(subject TEXT NOT NULL UNIQUE,role_id INTEGER NOT NULL,active INTEGER NOT NULL)",
+		"admins(subject TEXT NOT NULL,role_id INTEGER NOT NULL,active INTEGER NOT NULL,guard_name VARCHAR(48) NOT NULL DEFAULT 'default', UNIQUE(guard_name,subject))",
 		"grants(role_id INTEGER NOT NULL,resource TEXT NOT NULL,ability TEXT NOT NULL, UNIQUE(role_id,resource,ability))",
-		"menus(title TEXT NOT NULL,path TEXT NOT NULL,resource TEXT NOT NULL)",
+		"menus(title TEXT NOT NULL,path TEXT NOT NULL,resource TEXT NOT NULL,parent_id BIGINT)",
 		"settings(name TEXT NOT NULL UNIQUE,value TEXT NOT NULL)",
 		"logs(actor TEXT,operation TEXT,resource TEXT,record_id TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP)",
 	} {
@@ -53,6 +55,7 @@ func (s *SQLManagementStore) Migrate(ctx context.Context) error {
 		case sqlsource.MySQL:
 			id = "BIGINT PRIMARY KEY AUTO_INCREMENT"
 			cols = strings.ReplaceAll(cols, "created TEXT", "created TIMESTAMP")
+			cols = strings.ReplaceAll(cols, "guard_name VARCHAR(48)", "guard_name VARCHAR(48) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin")
 			cols = strings.ReplaceAll(cols, "path VARCHAR(191)", "path VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin")
 			for _, f := range []string{"title", "subject", "resource", "ability", "name"} {
 				cols = strings.ReplaceAll(cols, f+" TEXT", f+" VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin")
@@ -61,6 +64,9 @@ func (s *SQLManagementStore) Migrate(ctx context.Context) error {
 		if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS brume_"+name+"(id "+id+","+cols); err != nil {
 			return err
 		}
+	}
+	if err := upgradeGuards(ctx, tx, s.dialect); err != nil {
+		return err
 	}
 	return tx.Commit()
 }
@@ -81,9 +87,15 @@ func (s *SQLManagementStore) reader(ctx context.Context) managementReader {
 }
 
 func (s *SQLManagementStore) Granted(ctx context.Context, subject, key, ability string) (bool, error) {
+	return s.GrantedForGuard(ctx, auth.DefaultGuard, subject, key, ability)
+}
+func (s *SQLManagementStore) GrantedForGuard(ctx context.Context, guard, subject, key, ability string) (bool, error) {
+	if !auth.ValidGuard(guard) || subject == "" {
+		return false, nil
+	}
 	var one int
 	err := s.reader(ctx).QueryRowContext(ctx, s.dialect.Bind(`SELECT 1 FROM brume_admins a JOIN brume_roles r ON (a.role_id=r.id OR EXISTS(SELECT 1 FROM brume_assignments x WHERE x.admin_id=a.id AND x.role_id=r.id))
- JOIN brume_grants g ON g.role_id=r.id WHERE a.subject=? AND a.active=1 AND g.resource=? AND g.ability=? LIMIT 1`), subject, key, ability).Scan(&one)
+ JOIN brume_grants g ON g.role_id=r.id WHERE a.guard_name=? AND a.subject=? AND a.active=1 AND g.resource=? AND g.ability=? LIMIT 1`), guard, subject, key, ability).Scan(&one)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, nil
 	}
@@ -99,13 +111,15 @@ func (s *SQLManagementStore) Source(_ context.Context, name string) ManagementSo
 	switch name {
 	case "admins":
 		return adminRecords{sqlsource.New(s.db, s.dialect, "brume_admins")}
-	case "roles", "assignments", "grants", "menus", "logs", "settings":
+	case "menus":
+		return menuRecords{sqlsource.New(s.db, s.dialect, "brume_menus"), s}
+	case "roles", "assignments", "grants", "logs", "settings":
 		return sqlsource.New(s.db, s.dialect, "brume_"+name)
 	}
 	return nil
 }
 func (s *SQLManagementStore) Menu(ctx context.Context) ([]ManagementMenu, error) {
-	rows, err := s.reader(ctx).QueryContext(ctx, `SELECT m.title,m.path,m.resource,COALESCE(p.name,'') FROM brume_menus m
+	rows, err := s.reader(ctx).QueryContext(ctx, `SELECT m.id,COALESCE(m.parent_id,0),m.title,m.path,m.resource,COALESCE(p.name,'') FROM brume_menus m
  LEFT JOIN brume_extension_pages p ON p.menu_id=m.id
  LEFT JOIN brume_extensions e ON e.name=p.name
  WHERE p.id IS NULL OR e.enabled=1 ORDER BY m.id`)
@@ -116,7 +130,7 @@ func (s *SQLManagementStore) Menu(ctx context.Context) ([]ManagementMenu, error)
 	var items []ManagementMenu
 	for rows.Next() {
 		var item ManagementMenu
-		if err := rows.Scan(&item.Title, &item.Path, &item.Resource, &item.Extension); err != nil {
+		if err := rows.Scan(&item.ID, &item.ParentID, &item.Title, &item.Path, &item.Resource, &item.Extension); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
@@ -141,19 +155,32 @@ func (s *SQLManagementStore) SharesDatabase(src *sqlsource.Source) bool {
 // rejects a boolean parameter for an integer column.
 type adminRecords struct{ *sqlsource.Source }
 
-func adminValues(v source.Record) source.Record {
+func adminValues(v source.Record) (source.Record, error) {
+	v = maps.Clone(v)
+	if v["guard_name"] == nil || v["guard_name"] == "" {
+		delete(v, "guard_name")
+	} else if guard, _ := v["guard_name"].(string); !auth.ValidGuard(guard) {
+		return nil, brumepage.Invalid("guard_name", "登入來源格式不正確。")
+	}
 	if enabled, ok := v["active"].(bool); ok {
-		v = maps.Clone(v)
 		v["active"] = 0
 		if enabled {
 			v["active"] = 1
 		}
 	}
-	return v
+	return v, nil
 }
 func (s adminRecords) Create(ctx context.Context, v source.Record) (string, error) {
-	return s.Source.Create(ctx, adminValues(v))
+	v, err := adminValues(v)
+	if err != nil {
+		return "", err
+	}
+	return s.Source.Create(ctx, v)
 }
 func (s adminRecords) Update(ctx context.Context, key string, v source.Record) error {
-	return s.Source.Update(ctx, key, adminValues(v))
+	v, err := adminValues(v)
+	if err != nil {
+		return err
+	}
+	return s.Source.Update(ctx, key, v)
 }

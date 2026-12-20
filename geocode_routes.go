@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"unicode/utf8"
 
+	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/geocode"
 	"github.com/brume-ui/brume-go/i18n"
@@ -55,7 +56,7 @@ func (a *Admin) serveGeocode(w *sessionWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	st := a.state(r)
 	ctx := r.Context()
-	key := "brume-geocode:" + st.user.ID()
+	key := "brume-geocode:" + auth.Subject(st.user)
 	too, retry, err := a.geocodeThrottle.TooMany(ctx, key)
 	if err == nil && !too {
 		_, _, err = a.geocodeThrottle.Hit(ctx, key)

@@ -211,7 +211,7 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 		a.logger.Error("brume: login attempt", "err", err)
 		a.serverError(w, r)
 		return
-	case err == nil && (u == nil || u.ID() == ""):
+	case err == nil && auth.Guard(u) == "":
 		a.logger.Info("brume: login refused", "err", "Attempt returned no user")
 		refused = true
 	case refused && err != auth.ErrInvalidCredentials:
@@ -232,6 +232,7 @@ func (a *Admin) attemptLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	st.sess.Regenerate()
 	st.sess.Put(userIDKey, u.ID())
+	st.sess.Put(userGuardKey, auth.Guard(u))
 	st.sess.Put("brume.remember", remember)
 	v, _ := st.sess.Pull(intendedKey)
 	inertia.Redirect(w, r, a.intendedURL(v))

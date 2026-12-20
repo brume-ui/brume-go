@@ -61,7 +61,7 @@ func userProps(u auth.User) any {
 	if v := u.AvatarURL(); v != "" {
 		avatar = v
 	}
-	return map[string]any{"id": u.ID(), "name": u.Name(), "username": u.Login(), "avatar": avatar}
+	return map[string]any{"id": auth.Subject(u), "name": u.Name(), "username": u.Login(), "avatar": avatar}
 }
 
 // flashProps is the toast flashed by the previous request under "brume.flash"

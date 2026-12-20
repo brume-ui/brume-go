@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/internal/txhook"
 	"github.com/brume-ui/brume-go/page"
@@ -581,7 +582,7 @@ func (s uploadSlotAt) claims(env Env, token any, used map[string]bool) (upload.C
 		return upload.Claims{}, false
 	}
 	sameRecord := c.Record == nil && env.RecordKey == "" || c.Record != nil && env.RecordKey != "" && *c.Record == env.RecordKey
-	if c.User != env.User.ID() || c.Form != env.FormID || c.Field != s.template || !sameChain(c.Row, s.chain) || !sameRecord || !u.Temp.Exists(c.Temp) {
+	if c.User != auth.Subject(env.User) || c.Form != env.FormID || c.Field != s.template || !sameChain(c.Row, s.chain) || !sameRecord || !u.Temp.Exists(c.Temp) {
 		return upload.Claims{}, false
 	}
 	return c, true

@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/brume-ui/brume-go/auth"
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/internal/phpval"
 	bpage "github.com/brume-ui/brume-go/page"
@@ -95,10 +96,10 @@ func digest(v any) (string, error) {
 
 func (a *Admin) draftPath(r *http.Request, rt *route, id string) (string, error) {
 	u := a.state(r).user
-	if (a.cfg.DraftDir == "" && a.cfg.DraftStore == nil) || u == nil || u.ID() == "" {
+	if (a.cfg.DraftDir == "" && a.cfg.DraftStore == nil) || u == nil || auth.Subject(u) == "" {
 		return "", errors.New("brume: drafts need a private DraftDir and a user ID")
 	}
-	key, err := digest([]string{a.prefix, rt.uri, id, u.ID()})
+	key, err := digest([]string{a.prefix, rt.uri, id, auth.Subject(u)})
 	if a.cfg.DraftStore != nil {
 		return key, err
 	}

@@ -14,7 +14,7 @@
 | 多後台與擴充 | 獨立 Admin、擴充版本與遷移 | Router、ControlStore profile 與擴充遷移 | 啟動時指定、循序派送或獨立 PHP 程序 |
 | 唯讀詳情 | DetailResource | Resource.show | HasDetail 和 ShowsDetail |
 | 樹狀選擇視窗 | DialogTree | tree 加上 dialog 設定 | dialog、searchable、remoteTree |
-| 管理 | 選配 SQLite、MySQL、PostgreSQL 管理員與附加角色、角色、權限、選單、設定和操作紀錄 | 選配管理功能與獨立 profile | 內建管理功能 |
+| 管理 | 選配 SQLite、MySQL、PostgreSQL 管理員、多 guard 同 ID 隔離、主角色與附加角色、即時撤權、分層選單與路由權限、設定和操作紀錄 | 選配管理功能與獨立 profile | 內建管理功能 |
 
 三端共用 ⌘K 或 Ctrl+K 搜尋頁面與工具列動作，日期與日期時間區間可分別開啟起訖日曆。
 
