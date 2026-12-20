@@ -514,3 +514,12 @@ func (f *Form) CheckResource() (err error) {
 	f.check(true)
 	return nil
 }
+
+// CheckDialogForm applies resource declaration checks and rejects multi-step
+// forms, whose navigation and drafts require a full page.
+func (f *Form) CheckDialogForm() error {
+	if f.root().steps {
+		return errors.New("brume: dialogForm cannot render Steps; register a page Resource instead")
+	}
+	return f.CheckResource()
+}

@@ -265,6 +265,11 @@ func (a *Admin) buildForm(r *http.Request, rt *route, rec source.Record) (*form.
 	if err := rt.res.res.Form(r, f); err != nil {
 		return nil, err
 	}
+	if rt.res.dialogs != nil {
+		if err := f.CheckDialogForm(); err != nil {
+			return nil, err
+		}
+	}
 	return f, nil
 }
 

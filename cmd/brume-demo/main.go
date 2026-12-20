@@ -109,6 +109,7 @@ func run() error {
 		Captcha:    captcha,
 	}
 	if *e2e {
+		cfg.UploadTemp = filepath.Join(filepath.Dir(*dbPath), "upload-temp")
 		cfg.Map = e2eMapSettings(cfg.Prefix)
 		cfg.Geocoder = fakeGeocoder{}
 	}
@@ -202,6 +203,7 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 
 	admin.Resource("/orders", "訂單", orderResource{db: db}, brume.PermissionKey("orders"))
 	admin.Resource("/products", "商品", productResource{db: db}, brume.PermissionKey("products"))
+	admin.Resource("/product-materials", "商品素材", materialResource{db: db, sanitize: newSanitizer()}, brume.PermissionKey("products"), brume.DialogFormTools("materials", "維護素材", "完整新增商品"))
 	admin.Resource("/product-categories", "商品分類", categoryResource{db: db}, brume.PermissionKey("product-categories"))
 	admin.Resource("/nav-menus", "網站選單", navMenuResource{db: db}, brume.PermissionKey("nav-menus"))
 	admin.Resource("/home-banners", "首頁橫幅", bannerResource{db: db}, brume.PermissionKey("home-banners"))
@@ -216,6 +218,7 @@ func newAdmin(cfg brume.Config, db *sql.DB) (*brume.Admin, error) {
 		brume.MenuItem{Title: "資料", Icon: "database", Children: []brume.MenuItem{
 			{Title: "訂單", Icon: "receipt", URL: "/orders"},
 			{Title: "商品", Icon: "package", URL: "/products"},
+			{Title: "商品素材", Icon: "image", URL: "/product-materials"},
 			{Title: "商品分類", Icon: "folder-tree", URL: "/product-categories"},
 			{Title: "欄位示範", Icon: "list-checks", URL: "/field-showcase"},
 		}},

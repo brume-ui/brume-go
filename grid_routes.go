@@ -56,7 +56,7 @@ func (a *Admin) gridEnv(r *http.Request, rt *route) grid.Env {
 		return u != nil && a.authorizer.Can(ctx, u, key, ability)
 	}
 	env := grid.Env{Locale: st.locale, BaseURL: a.url(rt.uri), Can: can, User: st.user, Logger: a.logger}
-	if rt.res != nil && can("update") {
+	if rt.res != nil && rt.res.dialogs == nil && can("update") {
 		edit := a.resourceURLs(rt).edit
 		// Asked once, and only when a row is built (most callers never build one).
 		editable := sync.OnceValue(func() func(source.Record) bool { return rt.res.editableRows(r) })
@@ -142,7 +142,7 @@ func (a *Admin) serveGridPage(w *sessionWriter, r *http.Request, rt *route) {
 		}
 	}
 	env := a.gridEnv(r, rt)
-	if rt.res != nil {
+	if rt.res != nil && rt.res.dialogs == nil {
 		links, ok := a.resourceLinks(w, r, rt)
 		if !ok {
 			return
@@ -283,6 +283,16 @@ func (a *Admin) serveGridEndpoint(w *sessionWriter, r *http.Request) bool {
 		return true
 	}
 	if formOptions {
+		if rt.res.dialogs != nil {
+			ability := "create"
+			if id != "" {
+				ability = "update"
+			}
+			if !a.gridEnv(r, rt).Can(ability) {
+				failJSON(w, r, a.ForbiddenPage(r))
+				return true
+			}
+		}
 		a.serveFormOptions(w, r, rt, id)
 		return true
 	}

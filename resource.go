@@ -71,8 +71,9 @@ type creatable interface {
 
 // resourceRoute is what Admin.Resource adds to its route.
 type resourceRoute struct {
-	res  Resource
-	name string
+	dialogs *dialogFormTools
+	res     Resource
+	name    string
 }
 
 // The form routes of a Resource, by the action they run.
@@ -138,6 +139,9 @@ func (a *Admin) Resource(uri, name string, res Resource, opts ...RouteOption) {
 	for _, o := range opts {
 		o(rt)
 	}
+	if rt.res.dialogs != nil {
+		checkDialogPath(uri)
+	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	a.routes[rt.uri] = rt
@@ -177,6 +181,9 @@ func (a *Admin) resourceGrid(r *http.Request, rt *route, g *grid.Grid) error {
 	g.Source(src)
 	if err := rt.res.res.Grid(r, g); err != nil {
 		return err
+	}
+	if rt.res.dialogs != nil {
+		a.addDialogTools(r, rt, g, src)
 	}
 	if _, ok := rt.res.res.(DetailResource); ok {
 		g.RowTool(grid.RowTool{Key: "show", Label: "查看", Kind: "link", URL: func(row source.Record) string {

@@ -329,6 +329,37 @@ admin.Grid("/orders", "Orders", func(r *http.Request, g *grid.Grid) error {
   everyone's hidden columns; set `g.ID(...)` to keep it.
 - A grid at `/` serves its endpoints at `<prefix>/_brume/...` (`/_brume/...` with `Prefix: "/"`).
 
+### Full forms in row and toolbar dialogs
+
+Use a Resource with `DialogFormTools` for a single-record action that needs
+remote options, uploads, a repeater or a relation picker. For example, the
+demo's `/product-materials` list uses a full create form and a focused edit
+form for the cover image, category and FAQ rows.
+
+```go
+admin.Resource("/product-materials", "商品素材", materials,
+    brume.PermissionKey("products"),
+    brume.DialogFormTools("materials", "維護素材", "完整新增商品"))
+```
+
+- The row key, row label and toolbar label replace the usual edit and create
+  links. Both entry points use the schema 0.4.0 `dialogForm` and derive local
+  URLs from the Resource and configured admin prefix. Omit both row strings
+  or the toolbar label to hide that entry. Use permissions to restrict routes.
+- The list requires view permission. Opening a form, querying remote options,
+  uploading and saving require create or update permission. Edit checks the
+  scoped record and `EditableRows`. The form request uses `X-Brume-Form: 1`;
+  the response varies on this header. The toolbar creates by POST and a row
+  updates by PUT. A normal success closes the dialog and reloads the list.
+- A 422 keeps the dialog open and maps errors to paths such as
+  `faqs.0.question`. Temporary uploads stay available for a retry on that
+  form and record. Cancel sends no save request. Schedule `Admin.CleanUploads`
+  to remove abandoned uploads after `UploadTTL`. Successful saves consume
+  tokens. Use a transactional source for rollback and file cleanup.
+- Call `f.CheckDialogForm()` to preflight a declaration. Steps require a page.
+  `Action.Form` (including batch actions) and `QuickCreate` keep their flat
+  `PlainFieldDef` checks. Declaring complex controls there panics.
+
 Behaviour worth knowing:
 
 - **Export is Excel (`.xlsx`)**, written by the standard library and streamed in chunks of 500
