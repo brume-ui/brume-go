@@ -2351,10 +2351,63 @@ JSON selections. A model relation still needs a persistent owner with stable IDs
 Call `f.CheckResource()` on a completed form during startup to report declaration
 errors before serving requests.
 
-For MySQL or PostgreSQL, export the target schema's information_schema.columns
-rows as a JSON array in ordinal order, using lower-case column names. Run
-`brume-make admin Orders -mysql columns.json orders` or use `-postgres`.
-Review generated fields and permissions before registering the resource.
+### Generate from PostgreSQL or MySQL metadata
+
+Use a dedicated account with SELECT on the target table. The live adapters
+invoke the installed `psql` or `mysql` client, query metadata in a read-only
+transaction and roll it back. They never read application rows. Use a trusted
+client installation and configuration. The query times out after 20 seconds.
+
+```sh
+# PostgreSQL uses libpq settings and the host's password file.
+PGHOST=127.0.0.1 PGDATABASE=shop PGUSER=inspector \
+  go run ./cmd/brume-make admin Orders -live-postgres public orders
+
+# Optional absolute path to a private [client] file (mode 0600).
+BRUME_MYSQL_DEFAULTS_FILE=/srv/shop/private/inspector.cnf \
+  go run ./cmd/brume-make admin Orders -live-mysql shop orders
+```
+
+With a MySQL defaults file the adapter uses `--no-login-paths`, so a saved
+login cannot override the account. Otherwise the native client reads its
+normal configuration. Never pass credentials as generator arguments.
+
+For offline operation, export one schema's metadata as a JSON array in
+column order with lowercase keys. Use `-postgres columns.json orders` or
+`-mysql columns.json orders` in place of the live flag and its arguments.
+The fields are `table_name`, `column_name`, `data_type`, `is_nullable`,
+`column_default`, `character_maximum_length` and `column_key`, plus
+`is_generated` and `is_identity` for PostgreSQL or `extra` and `column_type`
+for MySQL. Set `column_key` to `PRI` for primary-key members or `UNI` for
+an independently unique column. PostgreSQL's columns view lacks those flags.
+The adapter derives them from `pg_catalog.pg_index` because a SELECT-only
+account may not see constraint definitions.
+
+Primary keys, generated columns, identities and sensitive names are omitted.
+A default suppresses `Required()` while retaining the field. Compound unique
+indexes impose no per-column `Unique()` rule. MySQL `tinyint(1)` maps to a
+switch. Review these inferences, database constraints and write permissions
+before registering the resource.
+
+**Local parity check.** Use only the disposable databases from
+`dbtest/compose.yaml`. Start the fixture in one terminal using cached images:
+
+```sh
+docker compose -f dbtest/compose.yaml up --force-recreate --abort-on-container-exit --pull never
+```
+
+Once both databases are ready, run this in another terminal from the Go root.
+The fixture exits automatically after 90 seconds.
+
+```sh
+BRUME_MAKE_COMPOSE=1 GOPROXY=off go test -race -count=2 -v -run '^TestLiveInspectionParity$' ./cmd/brume-make
+```
+
+The test uses the fixture owner only to provision and clean up its own
+randomly named tables and PostgreSQL reader. It checks that each reader
+can SELECT and receives a permission error for a no-op DELETE. It then
+compares generated Go source byte-for-byte across live and offline clients
+and against one shared expected field list.
 
 ### Local alpha.13 adapter changes
 
@@ -2362,4 +2415,3 @@ Review generated fields and permissions before registering the resource.
 - Use NewSQLManagement with sqlsource.SQLite, sqlsource.MySQL (8.4) or sqlsource.Postgres. Assign one database or isolated schema, authentication policy, secret and file namespace per admin. Existing NewManagement uses SQLite. For a business SQL source, Management.AuditedSource requires the same pool and dialect and an authenticated user. CRUD writes and audit events share a transaction. Host callbacks outside this wrapper need their own logging.
 - For trusted extensions provide matching Up and Down migration slices. Call Management.ChangeExtension with the desired revision and enabled flag. Revision zero means uninstalled. Only authorized operators should trigger migrations. Use transactional DML on MySQL. Register pages and menus at startup according to Management.ExtensionState.
 - The GORM module exposes Relations[JoinModel](db) for Pivot and Direct SQL stores. Use a model with one primary key. Supply tenant constraints explicitly with sqlsource.Scope. These adapters share the SQL pool and do not apply model hooks or implicit GORM scopes. HasMany and New retain model behavior.
-- For read-only metadata use brume-make admin Products -live-postgres public products or -live-mysql shop products. Configure a read-only account through the native client. The existing offline metadata flags still work.

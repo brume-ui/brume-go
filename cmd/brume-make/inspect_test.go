@@ -35,7 +35,7 @@ func TestLiveMetadataClients(t *testing.T) {
 	t.Setenv("PATH", dir)
 	row := `{"table_name":"orders","column_name":"title","data_type":"varchar","character_maximum_length":35,"is_nullable":"NO"}`
 	for client, output := range map[string]string{"psql": "[" + row + "]", "mysql": row} {
-		script := "#!/bin/sh\ncase \"$*\" in *information_schema.columns*orders*) echo '" + output + "' ;; *) exit 1;; esac\n"
+		script := "#!/bin/sh\ncase \"$*\" in *READ?ONLY*information_schema.columns*orders*ROLLBACK*) echo '" + output + "' ;; *) exit 1;; esac\n"
 		if err := os.WriteFile(dir+"/"+client, []byte(script), 0700); err != nil {
 			t.Fatal(err)
 		}
@@ -47,6 +47,31 @@ func TestLiveMetadataClients(t *testing.T) {
 		}
 		if _, err = inspect(mode, "unexpected schema", "orders"); err == nil {
 			t.Fatal("invalid schema")
+		}
+	}
+}
+
+func TestInspectGeneratedAndDefaultMetadata(t *testing.T) {
+	path := t.TempDir() + "/columns.json"
+	data := `[
+ {"table_name":"orders","column_name":"uid","data_type":"bigint","column_key":"PRI"},
+ {"table_name":"orders","column_name":"serial_num","data_type":"bigint","is_identity":"YES"},
+ {"table_name":"orders","column_name":"doubled","data_type":"numeric","is_generated":"ALWAYS"},
+ {"table_name":"orders","column_name":"computed","data_type":"varchar","extra":"VIRTUAL GENERATED"},
+ {"table_name":"orders","column_name":"computed2","data_type":"varchar","extra":"STORED GENERATED"},
+ {"table_name":"orders","column_name":"starts","data_type":"timestamp","extra":"DEFAULT_GENERATED","is_nullable":"NO","column_default":"CURRENT_TIMESTAMP"},
+ {"table_name":"orders","column_name":"enabled","data_type":"tinyint","column_type":"tinyint(1)"},
+ {"table_name":"orders","column_name":"email","data_type":"varchar","column_key":"UNI","character_maximum_length":90,"is_nullable":"NO"},
+ {"table_name":"orders","column_name":"locale","data_type":"character","character_maximum_length":2,"column_key":"MUL"},
+ {"table_name":"others","column_name":"other","data_type":"text"}
+ ]`
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, mode := range []string{"-postgres", "-mysql"} {
+		fields, err := inspect(mode, path, "orders")
+		if err != nil || strings.Join(fields, ",") != "starts:datetime,enabled:bool,email:email:required:unique:max=90,locale:text:max=2" {
+			t.Fatal(fields, err)
 		}
 	}
 }

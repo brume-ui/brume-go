@@ -30,7 +30,7 @@ func infer(name, typ string, required, unique bool) string {
 		kind = "number"
 	case t == "timestamp" || t == "datetime" || t == "timestamp without time zone" || t == "time.time":
 		kind = "datetime"
-	case t == "time":
+	case t == "time" || t == "time without time zone":
 		kind = "time"
 	case t == "date":
 		kind = "date"
@@ -77,25 +77,34 @@ func inspect(mode, file, target string) ([]string, error) {
 			return nil, err
 		}
 		var cols []struct {
-			Table     string `json:"table_name"`
-			Name      string `json:"column_name"`
-			Type      string `json:"data_type"`
-			Nullable  string `json:"is_nullable"`
-			Default   any    `json:"column_default"`
-			Width     int    `json:"character_maximum_length"`
-			Extra     string `json:"extra"`
-			Generated string `json:"is_generated"`
-			Key       string `json:"column_key"`
-			Identity  string `json:"is_identity"`
+			Table      string `json:"table_name"`
+			Name       string `json:"column_name"`
+			Type       string `json:"data_type"`
+			ColumnType string `json:"column_type"`
+			Nullable   string `json:"is_nullable"`
+			Default    any    `json:"column_default"`
+			Width      int    `json:"character_maximum_length"`
+			Extra      string `json:"extra"`
+			Generated  string `json:"is_generated"`
+			Key        string `json:"column_key"`
+			Identity   string `json:"is_identity"`
 		}
 		if err = json.Unmarshal(data, &cols); err != nil {
 			return nil, err
 		}
 		for _, c := range cols {
-			if c.Table != target || c.Key == "PRI" || c.Identity == "YES" || c.Generated == "ALWAYS" || strings.Contains(strings.ToLower(c.Extra), "generated") || strings.Contains(c.Extra, "auto_increment") || !token.IsIdentifier(c.Name) {
+			extra := strings.ToLower(c.Extra)
+			generated := c.Generated == "ALWAYS" || extra == "generated" || strings.Contains(extra, "virtual generated") || strings.Contains(extra, "stored generated")
+			if c.Table != target || c.Key == "PRI" || c.Identity == "YES" || generated || strings.Contains(extra, "auto_increment") || !token.IsIdentifier(c.Name) {
 				continue
 			}
-			if (c.Type == "varchar" || c.Type == "character varying") && c.Width > 0 && c.Width < 1000000 {
+			if c.Type == "tinyint" && c.ColumnType == "tinyint(1)" {
+				c.Type = "boolean"
+			}
+			if c.Type == "character" {
+				c.Type = "char"
+			}
+			if (c.Type == "varchar" || c.Type == "character varying" || c.Type == "char") && c.Width > 0 && c.Width < 1000000 {
 				c.Type = fmt.Sprintf("varchar(%d)", c.Width)
 			}
 			add(infer(c.Name, c.Type, c.Nullable == "NO" && c.Default == nil, c.Key == "UNI"))
@@ -180,18 +189,4 @@ func inspect(mode, file, target string) ([]string, error) {
 		return nil, fmt.Errorf("no editable columns")
 	}
 	return specs, nil
-}
-
-// liveColumns accepts identifiers only. Credentials stay in native client configuration.
-func liveColumns(mode, schema, table string) ([]byte, error) {
-	valid := regexp.MustCompile("^[A-Za-z_][A-Za-z_0-9]*$")
-	if !valid.MatchString(schema) || !valid.MatchString(table) {
-		return nil, fmt.Errorf("invalid metadata identifier")
-	}
-	where := fmt.Sprintf(" FROM information_schema.columns WHERE table_schema='%s' AND table_name='%s'", schema, table)
-	if mode == "-live-postgres" {
-		return exec.Command("psql", "-X", "-w", "-At", "-v", "ON_ERROR_STOP=1", "-c", "SELECT json_agg(c ORDER BY ordinal_position) FROM (SELECT table_name,column_name,data_type,is_nullable,column_default,character_maximum_length,is_generated,is_identity,ordinal_position"+where+") c").Output()
-	}
-	rows, err := exec.Command("mysql", "--batch", "--skip-column-names", "--raw", "-e", "SELECT JSON_OBJECT('table_name',table_name,'column_name',column_name,'data_type',data_type,'is_nullable',is_nullable,'column_default',column_default,'character_maximum_length',character_maximum_length,'extra',extra,'column_key',column_key)"+where+" ORDER BY ordinal_position").Output()
-	return []byte("[" + strings.ReplaceAll(strings.TrimSpace(string(rows)), "\n", ",") + "]"), err
 }
