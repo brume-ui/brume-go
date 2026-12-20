@@ -144,6 +144,7 @@ func (a *Admin) Resource(uri, name string, res Resource, opts ...RouteOption) {
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.protectExtension(rt.uri)
 	a.routes[rt.uri] = rt
 	if detail, ok := res.(DetailResource); ok {
 		pattern := strings.TrimSuffix(rt.uri, "/") + "/show"

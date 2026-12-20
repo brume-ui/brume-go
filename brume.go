@@ -161,14 +161,16 @@ type Admin struct {
 
 // route is a page registered with Page (build), Grid (grid, uri) or Resource (grid, uri, res).
 type route struct {
-	layout     func(*http.Request) PageNode
-	param      string
-	title      string
-	permission string
-	build      func(*http.Request) (PageNode, error)
-	uri        string
-	grid       func(*http.Request, *grid.Grid) error
-	res        *resourceRoute
+	extensionName string
+	enabled       func(context.Context) bool
+	layout        func(*http.Request) PageNode
+	param         string
+	title         string
+	permission    string
+	build         func(*http.Request) (PageNode, error)
+	uri           string
+	grid          func(*http.Request, *grid.Grid) error
+	res           *resourceRoute
 }
 
 // RouteOption configures a page registered with Admin.Page, Admin.Grid or Admin.Resource.
@@ -359,6 +361,7 @@ func (a *Admin) Page(uri, title string, build func(r *http.Request) (PageNode, e
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.protectExtension(normalizeURI(uri))
 	a.routes[normalizeURI(uri)] = rt
 }
 
@@ -605,6 +608,10 @@ func (a *Admin) route(w *sessionWriter, r *http.Request, rest string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")
 		writeJSONError(w, http.StatusMethodNotAllowed, http.StatusText(http.StatusMethodNotAllowed))
+		return
+	}
+	if rt.enabled != nil && !rt.enabled(r.Context()) {
+		a.fail(w, r, a.NotFoundPage(r))
 		return
 	}
 	if rt.permission != "" && (st.user == nil || !a.authorizer.Can(r.Context(), st.user, rt.permission, "view")) {

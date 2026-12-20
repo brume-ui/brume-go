@@ -18,6 +18,7 @@ type Migration func(context.Context, *sql.Tx) error
 type Extension struct {
 	Name     string
 	Up, Down []Migration
+	Pages    []ExtensionPage
 }
 
 var extensionName = regexp.MustCompile("^[a-z][a-z0-9_]{0,62}$")
@@ -57,7 +58,10 @@ func (m *SQLManagementStore) ExtensionState(ctx context.Context, name string) (E
 // ChangeExtension runs trusted, transactional migrations. On MySQL use DML
 // only: schema changes can implicitly commit. The host owns admin authorization.
 func (m *SQLManagementStore) ChangeExtension(ctx context.Context, e Extension, want ExtensionState) error {
-	if !extensionName.MatchString(e.Name) || want.Revision < 0 || want.Revision > len(e.Up) || len(e.Up) != len(e.Down) || want.Enabled && want.Revision == 0 {
+	if err := e.validate(); err != nil {
+		return err
+	}
+	if want.Revision < 0 || want.Revision > len(e.Up) || want.Enabled && want.Revision == 0 {
 		return errors.New("invalid extension target")
 	}
 	tx, err := m.db.BeginTx(ctx, nil)
@@ -78,9 +82,10 @@ func (m *SQLManagementStore) ChangeExtension(ctx context.Context, e Extension, w
 	if err != nil {
 		return err
 	}
-	if current > len(e.Up) {
-		return errors.New("installed revision exceeds manifest")
+	if current < 0 || current > len(e.Up) {
+		return errors.New("installed revision outside manifest")
 	}
+	previous := current
 	for current != want.Revision {
 		var step Migration
 		if current < want.Revision {
@@ -90,12 +95,18 @@ func (m *SQLManagementStore) ChangeExtension(ctx context.Context, e Extension, w
 			current--
 			step = e.Down[current]
 		}
-		if step == nil {
-			return errors.New("missing migration")
-		}
 		if err = step(ctx, tx); err != nil {
 			return err
 		}
+	}
+	if err := m.syncExtensionPages(ctx, tx, e, previous, want.Revision); err != nil {
+		return err
+	}
+	if want.Revision == 0 {
+		if _, err = tx.ExecContext(ctx, bind("DELETE FROM brume_extensions WHERE name=?"), e.Name); err != nil {
+			return err
+		}
+		return tx.Commit()
 	}
 	enabled := 0
 	if want.Enabled {

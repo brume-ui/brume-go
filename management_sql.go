@@ -36,6 +36,7 @@ func (s *SQLManagementStore) Migrate(ctx context.Context) error {
 	for _, spec := range []string{
 		"roles(title TEXT NOT NULL UNIQUE)",
 		"extensions(name TEXT NOT NULL UNIQUE,revision INTEGER NOT NULL,enabled INTEGER NOT NULL)",
+		"extension_pages(name TEXT NOT NULL,path VARCHAR(191) NOT NULL UNIQUE,title TEXT NOT NULL,resource TEXT NOT NULL,menu_id BIGINT NOT NULL UNIQUE)",
 		"assignments(admin_id INTEGER NOT NULL,role_id INTEGER NOT NULL, UNIQUE(admin_id,role_id))",
 		"admins(subject TEXT NOT NULL UNIQUE,role_id INTEGER NOT NULL,active INTEGER NOT NULL)",
 		"grants(role_id INTEGER NOT NULL,resource TEXT NOT NULL,ability TEXT NOT NULL, UNIQUE(role_id,resource,ability))",
@@ -52,6 +53,7 @@ func (s *SQLManagementStore) Migrate(ctx context.Context) error {
 		case sqlsource.MySQL:
 			id = "BIGINT PRIMARY KEY AUTO_INCREMENT"
 			cols = strings.ReplaceAll(cols, "created TEXT", "created TIMESTAMP")
+			cols = strings.ReplaceAll(cols, "path VARCHAR(191)", "path VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin")
 			for _, f := range []string{"title", "subject", "resource", "ability", "name"} {
 				cols = strings.ReplaceAll(cols, f+" TEXT", f+" VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_bin")
 			}
@@ -103,7 +105,10 @@ func (s *SQLManagementStore) Source(_ context.Context, name string) ManagementSo
 	return nil
 }
 func (s *SQLManagementStore) Menu(ctx context.Context) ([]ManagementMenu, error) {
-	rows, err := s.reader(ctx).QueryContext(ctx, "SELECT title,path,resource FROM brume_menus ORDER BY id")
+	rows, err := s.reader(ctx).QueryContext(ctx, `SELECT m.title,m.path,m.resource,COALESCE(p.name,'') FROM brume_menus m
+ LEFT JOIN brume_extension_pages p ON p.menu_id=m.id
+ LEFT JOIN brume_extensions e ON e.name=p.name
+ WHERE p.id IS NULL OR e.enabled=1 ORDER BY m.id`)
 	if err != nil {
 		return nil, err
 	}
@@ -111,7 +116,7 @@ func (s *SQLManagementStore) Menu(ctx context.Context) ([]ManagementMenu, error)
 	var items []ManagementMenu
 	for rows.Next() {
 		var item ManagementMenu
-		if err := rows.Scan(&item.Title, &item.Path, &item.Resource); err != nil {
+		if err := rows.Scan(&item.Title, &item.Path, &item.Resource, &item.Extension); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

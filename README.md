@@ -2341,6 +2341,64 @@ Run `BRUME_TEST_REQUIRE_DBS=1 go test -race -shuffle=on -count=2 -run '^TestMana
 inside `dbtest/`. The test uses generated identities and cleans up only its
 own rows and temporary business table.
 
+#### Versioned report extensions
+
+Declare trusted migrations and handlers in application code. Register each
+package on every Admin at startup, even before installation. The SQL
+management store imports and tracks menu entries during `ChangeExtension`.
+For example, given matching `brume.Migration` functions and report page
+builders, after `m.Register(admin)`:
+
+```go
+reports := brume.Extension{
+    Name: "reports",
+    Up: []brume.Migration{installSummary, installBreakdown},
+    Down: []brume.Migration{removeSummary, removeBreakdown},
+    Pages: []brume.ExtensionPage{
+        {Path: "/reports/sales", Title: "Sales", Permission: "reports", Build: sales},
+        {Path: "/reports/regions", Title: "Regions", Permission: "reports", Since: 2, Build: regions},
+    },
+}
+if err := m.RegisterExtension(admin, reports); err != nil { return err }
+```
+
+Only an authorized deployment or administration command should change
+state. Read the current state with `m.ExtensionState(ctx, reports.Name)`.
+To install or upgrade and enable revision two, run:
+
+```go
+err := m.ChangeExtension(ctx, reports, brume.ExtensionState{Revision: 2, Enabled: true})
+```
+
+- The code revision equals the number of Up migrations. Only a mounted
+  instance at the exact enabled database revision can show the menu or
+  serve its pages. A mismatch or disabled state returns 404 on the next
+  request, including other running replicas. Each page also requires
+  `<Permission>.view`. Missing permission returns 403.
+- Set `Revision: 2` with `Enabled: false` to disable without removing data.
+  Target revision one with the two-step manifest to run `removeBreakdown`
+  and remove the Regions link. Deploy the one-step code to serve version
+  one. Target the zero state to uninstall. A later installation runs Up
+  again. Repeating an installed target never duplicates the menu.
+- Keep path, title and permission stable. `Since` and `Until` are inclusive
+  revision bounds, defaulting to first and latest. Retain historical entries
+  for downgrade. Use a new path for a replacement. Routes are local,
+  relative to the Admin prefix. Registration rejects existing routes and
+  menu collisions. Installation checks database menu ownership. Removing
+  a page detaches a manually modified menu row and only deletes an unchanged
+  imported row. Resolve a retained path conflict before reinstalling.
+- State, page ownership, imported menus and migrations share one transaction.
+  Use the supplied `*sql.Tx` and return errors to roll back. MySQL requires
+  transactional DML here because DDL can implicitly commit. External effects
+  remain the host's responsibility. A custom store needs
+  `ManagementExtensionPages` for page support and must mark imported menu
+  rows with their owning `ManagementMenu.Extension`.
+
+The runnable report example in `dbtest/extension_pages_test.go` exercises
+actual HTTP requests against multiple Admin instances. In `dbtest/` run
+`go test -race -count=2 -run '^TestReportExtensionDrivers$' .` with the
+disposable database settings above. The test removes only its own rows.
+
 #### Model children
 
 Call `children, err := childSource.HasMany("order_id")` on the GORM integration
@@ -2413,5 +2471,4 @@ and against one shared expected field list.
 
 - Form predicates now include Gt, Gte, Lt, Lte and Contains. Use numeric bounds on numeric fields and string members on collections. A JSON picker can live on a HasMany child or on a pivot. Nested model writes still need stable child IDs. Use UniqueIn with an explicitly scoped source and enforce uniqueness in the database.
 - Use NewSQLManagement with sqlsource.SQLite, sqlsource.MySQL (8.4) or sqlsource.Postgres. Assign one database or isolated schema, authentication policy, secret and file namespace per admin. Existing NewManagement uses SQLite. For a business SQL source, Management.AuditedSource requires the same pool and dialect and an authenticated user. CRUD writes and audit events share a transaction. Host callbacks outside this wrapper need their own logging.
-- For trusted extensions provide matching Up and Down migration slices. Call Management.ChangeExtension with the desired revision and enabled flag. Revision zero means uninstalled. Only authorized operators should trigger migrations. Use transactional DML on MySQL. Register pages and menus at startup according to Management.ExtensionState.
 - The GORM module exposes Relations[JoinModel](db) for Pivot and Direct SQL stores. Use a model with one primary key. Supply tenant constraints explicitly with sqlsource.Scope. These adapters share the SQL pool and do not apply model hooks or implicit GORM scopes. HasMany and New retain model behavior.

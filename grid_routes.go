@@ -36,6 +36,7 @@ func (a *Admin) Grid(uri, title string, build func(r *http.Request, g *grid.Grid
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.protectExtension(rt.uri)
 	a.routes[rt.uri] = rt
 }
 

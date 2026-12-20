@@ -28,6 +28,11 @@ type MenuItem struct {
 func (a *Admin) Menu(items ...MenuItem) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	for path, rt := range a.routes {
+		if rt.enabled != nil && menuHasPath(items, path) {
+			panic("brume: duplicate extension menu " + path)
+		}
+	}
 	a.menu = items
 }
 
@@ -43,7 +48,7 @@ func (a *Admin) menuFor(ctx context.Context, u auth.User, locale string) []map[s
 	defer a.mu.RUnlock()
 	items := a.menu
 	if a.management != nil {
-		items = append(append([]MenuItem{}, items...), a.management.items(ctx)...)
+		items = append(append([]MenuItem{}, items...), a.management.items(ctx, a)...)
 	}
 	return a.visibleItems(ctx, u, locale, items)
 }
@@ -65,7 +70,7 @@ func (a *Admin) visibleItems(ctx context.Context, u auth.User, locale string, it
 			if absoluteURL.MatchString(it.URL) {
 				node["url"] = it.URL
 			} else {
-				if rt := a.pageAt(routeKey(it.URL)); rt != nil && rt.permission != "" && !a.authorizer.Can(ctx, u, rt.permission, "view") {
+				if rt := a.pageAt(routeKey(it.URL)); rt != nil && ((rt.enabled != nil && !rt.enabled(ctx)) || rt.permission != "" && !a.authorizer.Can(ctx, u, rt.permission, "view")) {
 					continue
 				}
 				node["url"] = a.url(it.URL)

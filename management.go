@@ -32,7 +32,10 @@ type ManagementStore interface {
 }
 
 type ManagementEvent struct{ Actor, Operation, Resource, RecordID string }
-type ManagementMenu struct{ Title, Path, Resource string }
+type ManagementMenu struct {
+	Title, Path, Resource string
+	Extension             string // non-empty for menu rows imported by a package
+}
 
 // Management keeps owner and control panel policies independent of the store.
 type Management struct {
@@ -191,13 +194,18 @@ func (m *Management) Register(a *Admin) error {
 	a.mu.Unlock()
 	return nil
 }
-func (m *Management) items(ctx context.Context) []MenuItem {
+func (m *Management) items(ctx context.Context, a *Admin) []MenuItem {
 	rows, err := m.store.Menu(ctx)
 	if err != nil {
 		return nil
 	}
 	var items []MenuItem
 	for _, item := range rows {
+		if item.Extension != "" {
+			if rt := a.routes[item.Path]; rt == nil || rt.extensionName != item.Extension {
+				continue
+			}
+		}
 		if !strings.HasPrefix(item.Path, "/") || strings.HasPrefix(item.Path, "//") || strings.ContainsAny(item.Path, "\\\r\n") || item.Resource == "" {
 			continue
 		}
