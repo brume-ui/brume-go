@@ -8,8 +8,13 @@ Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.51`).
 
 ## Install
 
+This local candidate has no published tag. Extract the archive beside your
+project and use the local module. See [both module paths](#local-alpha14-adapter-changes)
+for the optional GORM integration.
+
 ```sh
-go get github.com/brume-ui/brume-go@v0.1.0-alpha.13
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.14
+go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
 ```
 
 Go 1.24 or newer.
@@ -2214,7 +2219,7 @@ the pinned upstream packages include the feature.
 - Use `Grid.ColumnGroup`, `Grid.Toolbar`, `Grid.RowTool` and `Filter.Header` to organize the list. Filters support `Where`, `WhereBetween`, `Year`, `Month`, `Day`, `FindInSet` and `JSON`.
 - Use `Form.Tree(...).Nodes(...).DialogTree(true)` for a searchable modal. RemoteTree("/admin/category-options") accepts pages of whole branches from TreePage. The demo includes a live promotion preview and address editor. Database checks run before commit for choice counts and previously awarded gifts.
 - Configure `Config.RememberLifetime` for persistent sign-in. A negative duration disables it. Set `Config.DraftStore` to a migrated `SQLDraftStore` to share drafts across processes. Share upload storage and signing keys too.
-- The independent module (`go get github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.13`) exposes `New[Product](db, scope)` with model hooks and scoped writes. Set ownership on create in your model. Run tests inside that module.
+- The independent module (`github.com/brume-ui/brume-go/integrations/gorm`) exposes `New[Product](db, scope)` with model hooks and scoped writes. Set ownership on create in your model. Run tests inside that module.
 - Generate a starting point with `go run ./cmd/brume-make admin Products -sqlite app.db products` or `go run ./cmd/brume-make admin Products -model product.go Product`. Review the inferred columns, permissions, and validation before registering the resource.
 - The optional `dbtest/compose.yaml` runs two disposable test databases for 90 seconds with `docker compose up --abort-on-container-exit`. In that directory, once both services are ready, run `go test ./... -count=1 -args -brume-local-pg -brume-local-mysql`. The suite drops and recreates tables. Use disposable databases exclusively.
 
@@ -2585,3 +2590,41 @@ and against one shared expected field list.
 - Form predicates now include Gt, Gte, Lt, Lte and Contains. Use numeric bounds on numeric fields and string members on collections. A JSON picker can live on a HasMany child or on a pivot. Nested model writes still need stable child IDs. Use UniqueIn with an explicitly scoped source and enforce uniqueness in the database.
 - Use NewSQLManagement with sqlsource.SQLite, sqlsource.MySQL (8.4) or sqlsource.Postgres. Assign one database or isolated schema, authentication policy, secret and file namespace per admin. Existing NewManagement uses SQLite. For a business SQL source, Management.AuditedSource requires the same pool and dialect and an authenticated user. CRUD writes and audit events share a transaction. Host callbacks outside this wrapper need their own logging.
 - The GORM module exposes Relations[JoinModel](db) for Pivot and Direct SQL stores. Use a model with one primary key. Supply tenant constraints explicitly with sqlsource.Scope. These adapters share the SQL pool and do not apply model hooks or implicit GORM scopes. HasMany and New retain model behavior.
+
+### Local alpha.14 adapter changes
+
+The core and `integrations/gorm` candidates use `v0.1.0-alpha.14` together.
+Both declare Go 1.24. The demo and database test modules use Go 1.26.
+The embedded UI uses the locally patched alpha.51 packages and protocol
+schema 0.4.0. The version references above identify the intended release.
+For an unpublished source archive, extract it outside your application
+and use local replacements in the consuming module.
+
+```sh
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.14
+go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
+go mod edit -require=github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.14
+go mod edit -replace=github.com/brume-ui/brume-go/integrations/gorm=../brume-go/integrations/gorm
+```
+
+The last two commands are needed only by GORM applications.
+
+- Forms now support remote dual listboxes and full resource dialogs.
+  Relation validation checks batch duplicates, existing records, owner keys
+  and composite pivot identities. Review the scoped uniqueness rules before
+  deploying nested writes.
+- SQL management supports isolated profiles, trusted login guards, role
+  assignments and hierarchical menus. Versioned extensions can mount
+  report pages and manage their own links. Back up the management database
+  before upgrading. Older binaries cannot safely interpret named guards.
+  To roll back, restore the matching pre-upgrade database and alpha.13
+  application together.
+- Hosts can opt into deduplicated operation events and private upload
+  storage shared across instances. Configure the host identity, retention,
+  download policy and periodic cleanup before enabling these features.
+- The GORM bridge adds scoped model-backed pivot and direct selection
+  stores with hooks and shared transactions. The SQL-only adapters remain
+  available. See [the GORM integration](integrations/gorm/README.md).
+- The generator now checks primary keys, uniqueness and generated columns
+  when inspecting PostgreSQL and MySQL. Optional package scaffolds preview
+  diffs before creating files and preserve existing edits.
