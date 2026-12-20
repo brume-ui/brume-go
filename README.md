@@ -2145,8 +2145,62 @@ would show in their screenshots.
 - `gormsource.New(db, sqlsource.SQLite, "products")` borrows the SQL pool via `DB()`.
   Specify scopes explicitly. The adapter runs SQL directly without GORM hooks or model defaults.
 - Run `go run ./cmd/brume-make admin Products name:text price:number` to print a resource.
-  Pass each editable field explicitly. Supported types are text, number, email, bool, date and
-  textarea. Supply the generated resource's Open function before registering it.
+  Pass each editable field explicitly. Supported types are text, number, email, bool, date,
+  datetime, time and textarea. Supply the generated resource's Open function before registering it.
+
+### Preview and create a resource package
+
+The original positional command prints Go source to stdout. With `-out`, the
+command previews a file plan and unified diffs. Put flags before the package
+name. Use a relative path from the working directory and an exported ASCII
+resource name. The resource file is always included. Each `-with` option
+can be used independently, including with the existing inspection modes.
+
+```sh
+go run ./cmd/brume-make -out admin -with model,show,locale,seed,action admin Products name:text:required price:number
+go run ./cmd/brume-make -out admin -with model,show,locale,seed,action -apply admin Products name:text:required price:number
+```
+
+`CREATE` marks new files and `UNCHANGED` leaves existing matching bytes
+and timestamps alone. `CONFLICT` preserves an edited file. On conflict,
+`-apply` stops before creating any files. Review the diff and merge edits
+manually. Removed options never delete files. Absolute paths, parent
+components and symbolic links in the destination are rejected. Use one
+writer per package. File creation is exclusive. An interrupted write or
+filesystem error may leave a partial package, so inspect a fresh preview
+before retrying. Preview output can contain local edits.
+
+For the example above, register the generated package with the host's
+scoped source factory and permission policy.
+
+```go
+products := admin.Products{
+    Open: openProducts, // func(*http.Request) source.DataSource
+    Locale: func(*http.Request) string { return "zh_TW" },
+}
+panel.Resource("/products", "Products", products, brume.PermissionKey("products"))
+```
+
+- `model` supplies `admin.ProductsModel{Name: "Tea", Price: 5}.Record()`
+  for application writes. Adjust numeric precision and nullable fields to
+  match your schema.
+- `show` renders only declared fields at `/admin/products/show/1` under the
+  default prefix. `locale` adds a request locale callback and editable
+  Traditional Chinese labels with English fallback. Omit the callback
+  field when generating without `locale`.
+- `seed` adds `admin.SeedProducts(ctx, src)`. Invoke it explicitly on an
+  empty development source. Sequential reruns with existing rows skip
+  insertion. Review the sample values first. It calls the source directly
+  and does not run HTTP form validation.
+- `action` registers a read-only `inspect` row action requiring
+  `products.view`. It reports the selected ID.
+- Auto-inspection excludes common secrets including API keys and private
+  keys. Always review the field list. Explicit field specifications remain
+  under the caller's control.
+
+Run `GOPROXY=off go test -race -count=2 -run '^TestScaffold' ./cmd/brume-make`
+with cached module dependencies. The tests build isolated generated packages
+and send requests through the registered resource.
 
 ## Local candidate features
 

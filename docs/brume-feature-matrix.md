@@ -10,7 +10,7 @@
 | 關聯 | HasMany 多層、Pivot、Direct、BelongsTo、分區挑選、軟刪除與復原關聯 | 關聯挑選器、巢狀重複欄位、主機回呼或 SQLite 子列交易 | Eloquent 關聯與挑選器 |
 | 分步表單與草稿 | 分區驗證、檔案或資料庫、暫存附件續期 | 分步、頁籤、SQLite 草稿及附件 | 分步表單與資料庫草稿 |
 | 自訂前端 | React 欄位、顯示元件與一般元件註冊 | React 範本與 registry | 預編譯或 Vite |
-| 資料與產生器 | SQL 資料來源、GORM 模型、brume-make 讀取 SQLite、Go struct 及 MySQL/PostgreSQL 欄位匯出 | 回呼、SQLite、dataclass 和 MySQL/PostgreSQL 欄位產生器 | Eloquent、brume:make 篩選與 HasMany |
+| 資料與產生器 | SQL 資料來源、GORM 模型、brume-make 讀取 SQLite、Go struct 及 MySQL/PostgreSQL 欄位匯出，可預覽並建立 Resource、Model、Show、語系、seed、Action | 回呼、SQLite、dataclass 和 MySQL/PostgreSQL 欄位產生器 | Eloquent、brume:make 篩選與 HasMany |
 | 多後台與擴充 | 獨立 Admin、擴充版本與遷移 | Router、ControlStore profile 與擴充遷移 | 啟動時指定、循序派送或獨立 PHP 程序 |
 | 唯讀詳情 | DetailResource | Resource.show | HasDetail 和 ShowsDetail |
 | 樹狀選擇視窗 | DialogTree | tree 加上 dialog 設定 | dialog、searchable、remoteTree |

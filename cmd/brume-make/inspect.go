@@ -16,9 +16,11 @@ import (
 var capital = regexp.MustCompile("([a-z0-9])([A-Z])")
 var length = regexp.MustCompile(`^(?:varchar|character varying|char)\(([1-9][0-9]{0,5})\)$`)
 
+var excludedField = regexp.MustCompile("(?i)(^id$|password|passwd|passphrase|secret|token|credential|salt|(api|private|access|auth|signing|encryption)_?key|_at$|^is_admin$|^role$)")
+
 func infer(name, typ string, required, unique bool) string {
 	lower := strings.ToLower(name)
-	if regexp.MustCompile("(^id$|password|secret|token|credential|salt|_at$|^is_admin$|^role$)").MatchString(lower) {
+	if excludedField.MatchString(name) {
 		return ""
 	}
 	t := strings.ToLower(typ)
@@ -172,6 +174,9 @@ func inspect(mode, file, target string) ([]string, error) {
 					continue
 				}
 				name := strings.ToLower(capital.ReplaceAllString(n.Name, "${1}_${2}"))
+				if excludedField.MatchString(name) {
+					continue
+				}
 				if has("column") {
 					name = tags["column"]
 				}

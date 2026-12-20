@@ -75,3 +75,28 @@ func TestInspectGeneratedAndDefaultMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestScaffoldInferredSecrets(t *testing.T) {
+	for _, name := range []string{"api_key", "private_key", "APIKey", "PrivateKey", "billing_api_key", "rsa_private_key_pem"} {
+		if spec := infer(name, "text", true, true); spec != "" {
+			t.Errorf("inferred %q", spec)
+		}
+	}
+	path := t.TempDir() + "/model.go"
+	if err := os.WriteFile(path, []byte("package app\ntype Item struct{ Name string; APIKey string `gorm:\"column:display\"`; PrivateKey string; Other string `gorm:\"column:api_key\"` }"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out strings.Builder
+	if err := run([]string{"-out", "generated", "-with", allFeatures, "admin", "Products", "-model", path, "Item"}, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"display", "private_key", "api_key"} {
+		if strings.Contains(out.String(), key) {
+			t.Fatal(key)
+		}
+	}
+	out.Reset()
+	if err := run([]string{"admin", "Products", "api_key:text", "private_key:text"}, &out); err != nil || !strings.Contains(out.String(), `f.Text("api_key"`) || !strings.Contains(out.String(), `f.Text("private_key"`) {
+		t.Fatal(err, out.String())
+	}
+}
