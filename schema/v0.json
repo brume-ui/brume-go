@@ -12128,6 +12128,249 @@
           }
         },
         {
+          "type": "object",
+          "required": [
+            "type",
+            "name",
+            "label",
+            "appearance",
+            "remote"
+          ],
+          "properties": {
+            "type": {
+              "const": "multipleSelect",
+              "type": "string"
+            },
+            "name": {
+              "pattern": "^(?!_brume$).*$",
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "defaultValue": {},
+            "help": {
+              "type": "string"
+            },
+            "placeholder": {
+              "type": "string"
+            },
+            "required": {
+              "type": "boolean"
+            },
+            "readOnly": {
+              "type": "boolean"
+            },
+            "disabled": {
+              "type": "boolean"
+            },
+            "span": {
+              "anyOf": [
+                {
+                  "const": "auto",
+                  "type": "string"
+                },
+                {
+                  "const": "full",
+                  "type": "string"
+                }
+              ]
+            },
+            "width": {
+              "minimum": 1,
+              "maximum": 12,
+              "type": "integer"
+            },
+            "rules": {
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "rule",
+                      "message"
+                    ],
+                    "properties": {
+                      "rule": {
+                        "anyOf": [
+                          {
+                            "const": "required",
+                            "type": "string"
+                          },
+                          {
+                            "const": "email",
+                            "type": "string"
+                          },
+                          {
+                            "const": "url",
+                            "type": "string"
+                          },
+                          {
+                            "const": "integer",
+                            "type": "string"
+                          },
+                          {
+                            "const": "numeric",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "rule",
+                      "value",
+                      "message"
+                    ],
+                    "properties": {
+                      "rule": {
+                        "anyOf": [
+                          {
+                            "const": "minLength",
+                            "type": "string"
+                          },
+                          {
+                            "const": "maxLength",
+                            "type": "string"
+                          },
+                          {
+                            "const": "maxFiles",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "value": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "rule",
+                      "value",
+                      "message"
+                    ],
+                    "properties": {
+                      "rule": {
+                        "anyOf": [
+                          {
+                            "const": "min",
+                            "type": "string"
+                          },
+                          {
+                            "const": "max",
+                            "type": "string"
+                          }
+                        ]
+                      },
+                      "value": {
+                        "type": "number"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "required": [
+                      "rule",
+                      "pattern",
+                      "message"
+                    ],
+                    "properties": {
+                      "rule": {
+                        "const": "pattern",
+                        "type": "string"
+                      },
+                      "pattern": {
+                        "type": "string"
+                      },
+                      "message": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "showWhen": {
+              "$ref": "#/$defs/Condition"
+            },
+            "enableWhen": {
+              "$ref": "#/$defs/Condition"
+            },
+            "appearance": {
+              "const": "listbox",
+              "type": "string"
+            },
+            "options": {
+              "not": {}
+            },
+            "remote": {
+              "additionalProperties": false,
+              "type": "object",
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "dependsOn": {
+                  "type": "object",
+                  "patternProperties": {
+                    "^(.*)$": {
+                      "additionalProperties": false,
+                      "type": "object",
+                      "required": [
+                        "scope",
+                        "path"
+                      ],
+                      "properties": {
+                        "scope": {
+                          "anyOf": [
+                            {
+                              "const": "root",
+                              "type": "string"
+                            },
+                            {
+                              "const": "row",
+                              "type": "string"
+                            }
+                          ]
+                        },
+                        "path": {
+                          "pattern": "^(?!(?:__proto__|prototype|constructor)(?:\\.|$))(?:[A-Za-z_$][A-Za-z0-9_$-]*|[0-9]+)(?:\\.(?!(?:__proto__|prototype|constructor)(?:\\.|$))(?:[A-Za-z_$][A-Za-z0-9_$-]*|[0-9]+))*$",
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "max": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "excludeSelectedIn": {
+              "not": {}
+            }
+          }
+        },
+        {
           "additionalProperties": false,
           "type": "object",
           "required": [

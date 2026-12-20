@@ -4,6 +4,17 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@brume-ui/brume-react@0.1.0-alpha.51':
+    hash: 1709dbcfbde1c6d018ebca63f60fd202c06d3c581f3047e355eb87b2f99b9059
+    path: patches/brume-react-0.1.0-alpha.51.patch
+  '@brume-ui/brume-renderer@0.1.0-alpha.51':
+    hash: dd22e78ece80fcde9da380e1f65a5d0242abc7d598c3160a05ce92783d24ba66
+    path: patches/brume-renderer-0.1.0-alpha.51.patch
+  '@brume-ui/brume-schema@0.1.0-alpha.51':
+    hash: 01518e669c55a9176c0afab6fd9e0f614734aa3b99d07a36c3b76c1c17f9f348
+    path: patches/brume-schema-0.1.0-alpha.51.patch
+
 importers:
 
   .:
@@ -13,13 +24,13 @@ importers:
         version: 0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@brume-ui/brume-react':
         specifier: 0.1.0-alpha.51
-        version: 0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.1.0-alpha.51(patch_hash=1709dbcfbde1c6d018ebca63f60fd202c06d3c581f3047e355eb87b2f99b9059)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@brume-ui/brume-renderer':
         specifier: 0.1.0-alpha.51
-        version: 0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 0.1.0-alpha.51(patch_hash=dd22e78ece80fcde9da380e1f65a5d0242abc7d598c3160a05ce92783d24ba66)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@brume-ui/brume-schema':
         specifier: 0.1.0-alpha.51
-        version: 0.1.0-alpha.51
+        version: 0.1.0-alpha.51(patch_hash=01518e669c55a9176c0afab6fd9e0f614734aa3b99d07a36c3b76c1c17f9f348)
       '@brume-ui/brume-tokens':
         specifier: 0.1.0-alpha.51
         version: 0.1.0-alpha.51
@@ -1384,9 +1395,9 @@ snapshots:
 
   '@brume-ui/brume-inertia@0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@brume-ui/brume-react': 0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@brume-ui/brume-renderer': 0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@brume-ui/brume-schema': 0.1.0-alpha.51
+      '@brume-ui/brume-react': 0.1.0-alpha.51(patch_hash=1709dbcfbde1c6d018ebca63f60fd202c06d3c581f3047e355eb87b2f99b9059)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@brume-ui/brume-renderer': 0.1.0-alpha.51(patch_hash=dd22e78ece80fcde9da380e1f65a5d0242abc7d598c3160a05ce92783d24ba66)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@brume-ui/brume-schema': 0.1.0-alpha.51(patch_hash=01518e669c55a9176c0afab6fd9e0f614734aa3b99d07a36c3b76c1c17f9f348)
       '@inertiajs/react': 2.3.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -1396,9 +1407,9 @@ snapshots:
       - debug
       - supports-color
 
-  '@brume-ui/brume-react@0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@brume-ui/brume-react@0.1.0-alpha.51(patch_hash=1709dbcfbde1c6d018ebca63f60fd202c06d3c581f3047e355eb87b2f99b9059)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@brume-ui/brume-schema': 0.1.0-alpha.51
+      '@brume-ui/brume-schema': 0.1.0-alpha.51(patch_hash=01518e669c55a9176c0afab6fd9e0f614734aa3b99d07a36c3b76c1c17f9f348)
       '@brume-ui/brume-tokens': 0.1.0-alpha.51
       '@dnd-kit/core': 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/sortable': 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
@@ -1432,10 +1443,10 @@ snapshots:
       - '@types/react-dom'
       - supports-color
 
-  '@brume-ui/brume-renderer@0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@brume-ui/brume-renderer@0.1.0-alpha.51(patch_hash=dd22e78ece80fcde9da380e1f65a5d0242abc7d598c3160a05ce92783d24ba66)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@brume-ui/brume-react': 0.1.0-alpha.51(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@brume-ui/brume-schema': 0.1.0-alpha.51
+      '@brume-ui/brume-react': 0.1.0-alpha.51(patch_hash=1709dbcfbde1c6d018ebca63f60fd202c06d3c581f3047e355eb87b2f99b9059)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@brume-ui/brume-schema': 0.1.0-alpha.51(patch_hash=01518e669c55a9176c0afab6fd9e0f614734aa3b99d07a36c3b76c1c17f9f348)
       lucide-react: 1.62.0(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -1444,7 +1455,7 @@ snapshots:
       - '@types/react-dom'
       - supports-color
 
-  '@brume-ui/brume-schema@0.1.0-alpha.51':
+  '@brume-ui/brume-schema@0.1.0-alpha.51(patch_hash=01518e669c55a9176c0afab6fd9e0f614734aa3b99d07a36c3b76c1c17f9f348)':
     dependencies:
       '@sinclair/typebox': 0.34.52
 

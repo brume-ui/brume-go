@@ -6,7 +6,12 @@ frozen `frontend/pnpm-lock.yaml`. Its registry tarball is
 `https://registry.npmjs.org/@brume-ui/brume-schema/-/brume-schema-0.1.0-alpha.51.tgz`.
 Registry integrity:
 `sha512-4sdfnh07tvY0LZW0bzYej6abxHtwH8NUWTMWonrqOms9GIxFzLPYVWo/tLlcmYIREs/MUklVHDv6bCqheQSMnQ==`.
-Schema SHA-256: `6e0fca0f15cd29ca2626a29e8ddc380b000f984502261ae07af44be2517cdd02`.
+Unpatched SHA-256: `6e0fca0f15cd29ca2626a29e8ddc380b000f984502261ae07af44be2517cdd02`.
+
+The local candidate applies `frontend/patches/brume-schema-0.1.0-alpha.51.patch`
+through the frozen lockfile. It extends the listbox appearance with remote
+options. The installed, vendored and local UI schemas match.
+Schema SHA-256: `8b2449568744cbb86f822170f74a45883f7f4f2e0baa043efd1f9b609a085452`.
 
 The base uses schema `0.4.0` (`brume.SchemaVersion`), published from UI commit
 `2045c0ca6321f192b7ecf2b70ac1f21231f52be6` by the `v0.1.0-alpha.51` release. It is the same UI commit that brume-laravel's `.ci/ui-integration.json` pins (Go has no such file; the commit is recorded here).

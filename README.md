@@ -665,7 +665,32 @@ Behaviour worth knowing:
 - **Passwords need a hash function.** `f.Password(...).Hash(func(string) (string, error))` stores
   `Hash(value)` and writes nothing when the field is left blank. Without `Hash` the declaration
   panics: the standard library has no bcrypt, so bring your own (`golang.org/x/crypto/bcrypt`).
-- **Stored shapes.** Multiple selects, checkboxes and tags are written as a JSON array string
+- **Remote listbox.** Use the same option source for search, selected labels and
+save validation. Scope it by authenticated user and by current dependencies.
+
+```go
+choices := source.Options(func(ctx context.Context, oc source.OptionContext) (source.DataSource, error) {
+    user, ok := auth.UserFrom(ctx)
+    if !ok { return nil, brume.ErrForbidden }
+    region, _ := oc.Depends["region"].(string)
+    return sqlsource.New(db, sqlsource.SQLite, "labels", sqlsource.Scope(func(q *sqlsource.Select) {
+        q.Where("owner=? AND region=? AND active=1", user.ID(), region)
+    })), nil
+}, "name").Search("name")
+f.Select("region", "Region").Options(form.Option{Value: "N", Label: "North"})
+f.Listbox("labels", "Labels").Remote(choices, map[string]string{"region": "region"}).MaxSelections(2)
+```
+
+The field sends `type: "multipleSelect"`, `appearance: "listbox"` and `remote`.
+The options URL supports `q`, `page`, `per_page` (up to 50) and a JSON
+`depends` parameter. Repeated `value[]` keys look up selected labels in
+request order across pages, omitting inaccessible choices. Save checks all
+selected keys against the source again. Invalid, duplicate or unavailable
+keys reject the whole save. Keep the resource's view and write permissions
+in place. A listbox cannot mix static and remote options, use
+`ExcludeSelectedIn`, or appear in a plain action form.
+
+**Stored shapes.** Multiple selects, checkboxes and tags are written as a JSON array string
   and read from a JSON string, `[]any` or `[]string`; switches are written as Go `bool`;
   datetimes as `"2006-01-02 15:04:00"`; decimals and currency as canonical strings with the
   declared fraction digits. These differ from Laravel only where Laravel relies on Eloquent casts.
@@ -762,7 +787,7 @@ f.Section("媒體", func(f *form.Form) {
 | --- | --- |
 | `KeyValue` | An ordered list of `{key, value}` pairs. Keys are trimmed and must be unique and non-empty; a row with neither is dropped. `KeyLabel`, `ValueLabel` and `MaxPairs(n)` (1 to 200; 200 by default). |
 | `List` | An ordered list of strings; blank items are dropped and duplicates are kept. `MinItems`, `MaxItems` (at most 500), `MaxLength` per item (255 by default) and `Sortable(bool)` (on by default). |
-| `Listbox` | A multiple select shown as two lists (available and chosen), static `Options` only, and `MaxSelections(n)`. |
+| `Listbox` | A multiple select shown as available and chosen lists. Use either static `Options` or `Remote`, with optional `MaxSelections(n)`. |
 
 **Stored shapes.** Month is written as an int (`7`) and read back as the option's string
 (`"7"`). Rate and range bounds are canonical decimal strings with the declared fraction digits
@@ -2125,7 +2150,11 @@ would show in their screenshots.
 
 ## Local candidate features
 
-Install UI alpha.51 from the frozen pnpm lockfile. The release includes tree dialogs, extended conditions, calendars and responsive tables.
+The frozen frontend lockfile pins UI alpha.51 and local patches for the schema,
+React and renderer packages that add remote listboxes. Rebuild with
+`pnpm --dir frontend install --frozen-lockfile`, `pnpm --dir frontend build`
+and `node frontend/scripts/check-dist.mjs`. The patches are required until
+the pinned upstream packages include the feature.
 
 - Implement `DetailResource.Show(request, record)` to expose a scoped detail page at `/<resource>/show/{id}`. Return `ErrForbidden` for additional row restrictions.
 - Use `Grid.ColumnGroup`, `Grid.Toolbar`, `Grid.RowTool` and `Filter.Header` to organize the list. Filters support `Where`, `WhereBetween`, `Year`, `Month`, `Day`, `FindInSet` and `JSON`.

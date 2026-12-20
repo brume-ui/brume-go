@@ -241,8 +241,8 @@ func (f *Form) List(name, label string) *Field {
 	return f.add(fld)
 }
 
-// Listbox is a multiple select shown as two lists (available and chosen), with static Options
-// only, stored as a JSON array string. MaxSelections limits the choices.
+// Listbox is a multiple select shown as two lists (available and chosen), with either static
+// Options or a Remote source. MaxSelections limits its JSON array of chosen keys.
 func (f *Form) Listbox(name, label string) *Field {
 	fld := choiceField("multipleSelect", name, label)
 	fld.schema.set("appearance", "listbox")

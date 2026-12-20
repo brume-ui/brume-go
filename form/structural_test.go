@@ -140,23 +140,30 @@ func TestStructuralDeclarationPanics(t *testing.T) {
 		fn   func(f *Form)
 		want string
 	}{
-		"pairs 0":               {func(f *Form) { f.KeyValue("kv", "").MaxPairs(0) }, "brume: Max pairs must be between 1 and 200."},
-		"pairs 201":             {func(f *Form) { f.KeyValue("kv", "").MaxPairs(201) }, "brume: Max pairs must be between 1 and 200."},
-		"keyValue minLength":    {func(f *Form) { f.KeyValue("kv", "").MinLength(1) }, "brume: A keyValue has no minimum length."},
-		"keyValue maxLength":    {func(f *Form) { f.KeyValue("kv", "").MaxLength(1) }, "brume: A keyValue has no maximum length."},
-		"list min":              {func(f *Form) { f.List("l", "").MinItems(-1) }, "brume: Minimum must be nonnegative."},
-		"list max":              {func(f *Form) { f.List("l", "").MaxItems(501) }, "brume: Max items must be between 0 and 500."},
-		"list max negative":     {func(f *Form) { f.List("l", "").MaxItems(-1) }, "brume: Max items must be between 0 and 500."},
-		"list maxLength":        {func(f *Form) { f.List("l", "").MaxLength(0) }, "brume: Max length must be positive."},
-		"list minLength":        {func(f *Form) { f.List("l", "").MinLength(1) }, "brume: A list has no minimum item length."},
-		"listbox max":           {func(f *Form) { f.Listbox("b", "").MaxSelections(0) }, "brume: Max selections must be positive."},
-		"listbox minLength":     {func(f *Form) { f.Listbox("b", "").MinLength(1) }, "brume: A listbox has no minimum length."},
-		"listbox maxLength":     {func(f *Form) { f.Listbox("b", "").MaxLength(1) }, "brume: A listbox has no maximum length."},
-		"listbox remote":        {func(f *Form) { f.Listbox("b", "").Remote(customersBy(customerRows(), nil), nil) }, "brume: A listbox takes static options only."},
-		"selections on select":  {func(f *Form) { f.MultipleSelect("m", "").MaxSelections(2) }, "brume: MaxSelections does not apply to a multipleSelect field (m)"},
-		"min items on keyValue": {func(f *Form) { f.KeyValue("kv", "").MinItems(1) }, "brume: MinItems does not apply to a keyValue field (kv)"},
-		"pairs on list":         {func(f *Form) { f.List("l", "").MaxPairs(1) }, "brume: MaxPairs does not apply to a list field (l)"},
-		"sortable on text":      {func(f *Form) { f.Text("t", "").Sortable(true) }, "brume: Sortable does not apply to a text field (t)"},
+		"pairs 0":            {func(f *Form) { f.KeyValue("kv", "").MaxPairs(0) }, "brume: Max pairs must be between 1 and 200."},
+		"pairs 201":          {func(f *Form) { f.KeyValue("kv", "").MaxPairs(201) }, "brume: Max pairs must be between 1 and 200."},
+		"keyValue minLength": {func(f *Form) { f.KeyValue("kv", "").MinLength(1) }, "brume: A keyValue has no minimum length."},
+		"keyValue maxLength": {func(f *Form) { f.KeyValue("kv", "").MaxLength(1) }, "brume: A keyValue has no maximum length."},
+		"list min":           {func(f *Form) { f.List("l", "").MinItems(-1) }, "brume: Minimum must be nonnegative."},
+		"list max":           {func(f *Form) { f.List("l", "").MaxItems(501) }, "brume: Max items must be between 0 and 500."},
+		"list max negative":  {func(f *Form) { f.List("l", "").MaxItems(-1) }, "brume: Max items must be between 0 and 500."},
+		"list maxLength":     {func(f *Form) { f.List("l", "").MaxLength(0) }, "brume: Max length must be positive."},
+		"list minLength":     {func(f *Form) { f.List("l", "").MinLength(1) }, "brume: A list has no minimum item length."},
+		"listbox max":        {func(f *Form) { f.Listbox("b", "").MaxSelections(0) }, "brume: Max selections must be positive."},
+		"listbox minLength":  {func(f *Form) { f.Listbox("b", "").MinLength(1) }, "brume: A listbox has no minimum length."},
+		"listbox maxLength":  {func(f *Form) { f.Listbox("b", "").MaxLength(1) }, "brume: A listbox has no maximum length."},
+		"remote listbox exclusions": {func(f *Form) {
+			f.Listbox("b", "").Remote(customersBy(customerRows(), nil), nil).ExcludeSelectedIn("other")
+		}, "brume: A listbox cannot declare ExcludeSelectedIn."},
+		"listbox static then remote": {func(f *Form) {
+			f.Listbox("b", "").Options(Option{Value: "1", Label: "One"}).Remote(customersBy(customerRows(), nil), nil)
+		}, "brume: Remote options cannot be combined with static options (b)."},
+		"listbox empty static then remote": {func(f *Form) { f.Listbox("b", "").Options().Remote(customersBy(customerRows(), nil), nil) }, "brume: Remote options cannot be combined with static options (b)."},
+		"listbox remote then static":       {func(f *Form) { f.Listbox("b", "").Remote(customersBy(customerRows(), nil), nil).Options() }, "brume: Remote options cannot be combined with static options (b)."},
+		"selections on select":             {func(f *Form) { f.MultipleSelect("m", "").MaxSelections(2) }, "brume: MaxSelections does not apply to a multipleSelect field (m)"},
+		"min items on keyValue":            {func(f *Form) { f.KeyValue("kv", "").MinItems(1) }, "brume: MinItems does not apply to a keyValue field (kv)"},
+		"pairs on list":                    {func(f *Form) { f.List("l", "").MaxPairs(1) }, "brume: MaxPairs does not apply to a list field (l)"},
+		"sortable on text":                 {func(f *Form) { f.Text("t", "").Sortable(true) }, "brume: Sortable does not apply to a text field (t)"},
 		"list min above max": {func(f *Form) {
 			f.List("l", "").MinItems(7).MaxItems(6)
 			f.Envelope(Env{SubmitURL: "/x"}, "create")
@@ -530,5 +537,20 @@ func TestStructuralEmptyCondition(t *testing.T) {
 	h.Text("why", "原因").Required().ShowWhen(Empty(Root("points")))
 	if _, verr := validate(t, h, zhTW(), `{}`); verr != nil {
 		t.Errorf("hidden field refused: %v", verr.Errors)
+	}
+}
+
+func TestRemoteListboxEnvelope(t *testing.T) {
+	f := New("Order")
+	f.Select("region", "Region").Options(Option{Value: "n", Label: "North"})
+	f.Listbox("customers", "Customers").RemoteWith(customersBy(customerRows(), nil), map[string]Path{"region": Root("region")}).MaxSelections(2)
+	pg := mustEnvelope(t, f, remoteEnv())
+	field := fieldDef(t, pg, "customers")
+	var shape map[string]any
+	if err := json.Unmarshal([]byte(field), &shape); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := shape["options"]; ok || shape["remote"] == nil || shape["type"] != "multipleSelect" || shape["appearance"] != "listbox" {
+		t.Fatal(field)
 	}
 }

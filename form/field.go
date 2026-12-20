@@ -76,7 +76,8 @@ type Field struct {
 	captchaConfig          string       // captcha: CaptchaConfig, "default" by default
 	hash                   func(string) (string, error)
 
-	remote *source.OptionSource // select, multipleSelect, tags, autocomplete, relation
+	staticListbox bool                 // Options was called explicitly, even with an empty list
+	remote        *source.OptionSource // select, multipleSelect, tags, autocomplete, relation
 
 	// relation picker (and the relation repeater's store and order): see picker.go.
 	selection     *Form             // the row form of each selection's extras (Extra)
@@ -375,6 +376,7 @@ func (fld *Field) Options(options ...Option) *Field {
 		}
 		list[i] = item
 	}
+	fld.staticListbox = fld.isListbox()
 	fld.monthLabels = false
 	fld.schema.set("options", list)
 	return fld
@@ -550,6 +552,9 @@ func (fld *Field) EnableWhen(c Condition) *Field {
 // "distinct" failure on this field). It is not a condition: the fields stay active either way.
 // Choice fields only (select, multipleSelect, tags, radio, checkbox).
 func (fld *Field) ExcludeSelectedIn(paths ...string) *Field {
+	if fld.isListbox() {
+		panic("brume: A listbox cannot declare ExcludeSelectedIn.")
+	}
 	if !slices.Contains([]string{"select", "multipleSelect", "tags", "radio", "checkbox"}, fld.typ) {
 		panic("brume: Exclusions require a choice field.")
 	}

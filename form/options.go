@@ -39,8 +39,8 @@ func (fld *Field) Remote(src *source.OptionSource, dependsOn map[string]string) 
 // form, Row("kind") for a field of the same repeater row (a field declared in a row only). A
 // path naming a row index or "*" is refused.
 func (fld *Field) RemoteWith(src *source.OptionSource, dependsOn map[string]Path) *Field {
-	if fld.isListbox() {
-		panic("brume: A listbox takes static options only.")
+	if fld.staticListbox {
+		panic("brume: Remote options cannot be combined with static options (" + fld.name + ").")
 	}
 	if !slices.Contains([]string{"select", "multipleSelect", "tags", "autocomplete", "relation"}, fld.typ) {
 		panic("brume: Remote source requires a form select, multipleSelect, tags, autocomplete or relation (" + fld.name + ").")
