@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 
 	"github.com/brume-ui/brume-go/source"
 	"github.com/brume-ui/brume-go/source/sqlsource"
@@ -51,7 +52,16 @@ func New[T any](db *orm.DB, scope func(*orm.DB) *orm.DB) (*Source[T], error) {
 	return &Source[T]{sqlsource.New(pool, d, m.Table, key), db, m, scope}, nil
 }
 func (s *Source[T]) Key() source.Key { return s.base.Key() }
+func (s *Source[T]) checkTransaction(ctx context.Context) error {
+	if tx, ok := sqlsource.Tx(ctx); ok && tx != s.base.Transaction(ctx) {
+		return errors.New("gorm: related models must use the same database transaction")
+	}
+	return nil
+}
 func (s *Source[T]) InTx(ctx context.Context, fn func(context.Context) error) error {
+	if err := s.checkTransaction(ctx); err != nil {
+		return err
+	}
 	return s.base.InTx(ctx, fn)
 }
 func (s *Source[T]) session(ctx context.Context, scoped bool) *orm.DB {
@@ -70,6 +80,14 @@ func (s *Source[T]) record(ctx context.Context, item *T) source.Record {
 	for _, field := range s.model.Fields {
 		if field.Readable && field.DBName != "" {
 			v, _ := field.ValueOf(ctx, reflect.ValueOf(item))
+			// A nullable foreign key is represented on the wire as a scalar or null.
+			if rv := reflect.ValueOf(v); rv.Kind() == reflect.Pointer && keyField(field) {
+				if rv.IsNil() {
+					v = nil
+				} else {
+					v = rv.Elem().Interface()
+				}
+			}
 			out[field.DBName] = v
 		}
 	}
@@ -77,6 +95,9 @@ func (s *Source[T]) record(ctx context.Context, item *T) source.Record {
 }
 func (s *Source[T]) Query(ctx context.Context, q source.Query) (source.Result, error) {
 	var result source.Result
+	if err := s.checkTransaction(ctx); err != nil {
+		return result, err
+	}
 	db := s.session(ctx, true).Model(new(T))
 	cond, args := s.base.Predicate(q)
 	if cond != "" {
@@ -114,6 +135,9 @@ func (s *Source[T]) Query(ctx context.Context, q source.Query) (source.Result, e
 	return result, nil
 }
 func (s *Source[T]) load(ctx context.Context, key string) (*T, error) {
+	if err := s.checkTransaction(ctx); err != nil {
+		return nil, err
+	}
 	canonical, ok := source.NormalizeKey(s.Key(), key)
 	if !ok || canonical != key {
 		return nil, source.ErrNotFound
@@ -148,6 +172,24 @@ func (s *Source[T]) apply(ctx context.Context, row *T, values source.Record, cre
 		field := s.model.FieldsByDBName[name]
 		if field == nil || field.PrimaryKey && (!create || field.AutoIncrement) || create && !field.Creatable || !create && !field.Updatable {
 			return nil, fmt.Errorf("gorm: invalid write column %s", name)
+		}
+		// GORM's pointer setter expects a typed number, while picker IDs are decimal strings.
+		if text, ok := v.(string); ok && field.FieldType.Kind() == reflect.Pointer && keyField(field) && (field.DataType == schema.Int || field.DataType == schema.Uint) {
+			n := reflect.New(field.FieldType.Elem()).Elem()
+			if field.DataType == schema.Uint {
+				value, err := strconv.ParseUint(text, 10, n.Type().Bits())
+				if err != nil {
+					return nil, err
+				}
+				n.SetUint(value)
+			} else {
+				value, err := strconv.ParseInt(text, 10, n.Type().Bits())
+				if err != nil {
+					return nil, err
+				}
+				n.SetInt(value)
+			}
+			v = n.Interface()
 		}
 		if err := field.Set(ctx, reflect.ValueOf(row), v); err != nil {
 			return nil, err

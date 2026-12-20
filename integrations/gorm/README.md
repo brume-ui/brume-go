@@ -1,4 +1,62 @@
-# GORM integration tests
+# GORM model integration
+
+Use a scoped `New[T](db, scope)` for the root, child, selection and link
+models. Each model needs one primary key. The examples below use a team,
+a member with a nullable `TeamID *uint`, and a link with its own primary
+key and a unique pair `(team_id, member_id)`.
+
+```go
+// db is a *gorm.DB. Derive tenantID from the authenticated request.
+scope := func(q *gorm.DB) *gorm.DB { return q.Where("tenant = ?", tenantID) }
+members, err := bridge.New[Member](db, scope)
+if err != nil { return err }
+links, err := bridge.New[TeamLink](db, scope)
+if err != nil { return err }
+options := source.Options(func(context.Context, source.OptionContext) (source.DataSource, error) {
+    return members, nil
+}, "name")
+
+// A single foreign key on the team. For editable extras the final
+// argument supplies the scoped writable member source.
+f.RelationPicker("lead", "Lead", options).Multiple(false).
+    BelongsTo("lead_id", members).
+    Extra(func(e *form.Form) { e.Text("note", "Note") })
+
+// Independent link attributes, saved through the TeamLink model.
+pivot, err := links.Pivot("team_id", "member_id", members)
+if err != nil { return err }
+f.RelationPicker("reviewers", "Reviewers", options).Pivot(pivot).
+    Extra(func(e *form.Form) { e.Text("role", "Role") })
+
+// Attach an existing member by setting its nullable team_id.
+direct, err := members.Direct("team_id")
+if err != nil { return err }
+f.RelationPicker("staff", "Staff", options).Direct(direct)
+```
+
+Here `bridge` aliases `github.com/brume-ui/brume-go/integrations/gorm`.
+For owned rows, use `children, err := lines.HasMany("team_id")` and pass
+`children` to a repeater's `HasMany`. These model stores participate in the
+root's transaction and run model hooks. The older
+`Relations[T](db).Pivot` and `.Direct` methods return SQL stores and require
+explicit SQL scopes. They bypass GORM callbacks.
+
+- Authorize the parent before using a child store. Share one SQL connection
+  pool across the sources. During a save, use the transaction context supplied
+  to the callback. A GORM source refuses a transaction from another pool.
+- Set ownership in a trusted create hook. The adapter checks the scoped row
+  after create and update. Use the same tenant policy on options, writable
+  targets and links. If an existing pivot target disappears from that scope,
+  the read and save fail, preserving the link. The selected ID drives nested
+  relations, while link updates and deletes use its private model key.
+- Direct requires a nullable pointer foreign key. Detaching sets it to null.
+  A write cannot take a member from another team. Explicitly detach from the
+  previous authorized team before assigning the new one.
+- The core BelongsTo picker accepts the scoped GORM source directly. Use a
+  nullable foreign key to allow clearing the selection. Clearing preserves
+  the related model.
+
+## Integration tests
 
 Run these commands from `brume-go/integrations/gorm`. This module has its own
 test suite. The default uses SQLite in memory.
@@ -43,6 +101,12 @@ same database without sharing test rows.
   changes, soft deletion and rollback.
 - `TestChildren` and `TestTenantAndParentIsolation` verify HasMany IDs,
   ownership and tenant filtering, including rollback after a child hook fails.
+- `TestGORMRelationForms` uses core form validation, fill and relation saves
+  for BelongsTo, Pivot and Direct. It checks rollback of the parent, model
+  writes and callback event records, then retries and removes the selection.
+- `TestPickerOwnership` checks cross-tenant and stale parent operations, private
+  link keys and hidden targets. `TestCrossPoolChildRollback` rejects a separate
+  pool before any child write commits.
 - `TestRelationTable` checks Pivot and Direct writes, scoped reparenting and
   detachment.
 - `TestSharedTransaction` verifies that the model, HasMany children and SQL

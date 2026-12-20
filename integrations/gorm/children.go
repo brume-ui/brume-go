@@ -8,6 +8,7 @@ import (
 	"github.com/brume-ui/brume-go/source"
 	orm "gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	"gorm.io/gorm/schema"
 )
 
 // HasMany keeps the model scope, hooks and transaction of the source.
@@ -26,6 +27,12 @@ type Children[T any] struct {
 }
 
 func (c *Children[T]) IdentityColumns() []string { return []string{c.column, c.src.Key().Field} }
+func (c *Children[T]) validParent(parent string) bool {
+	field := c.src.model.FieldsByDBName[c.column]
+	k := source.Key{Field: c.column, Integer: field.DataType == schema.Uint || field.DataType == schema.Int}
+	v, ok := source.NormalizeKey(k, parent)
+	return ok && v == parent
+}
 func (c *Children[T]) scoped(parent string) *Source[T] {
 	s := *c.src
 	s.scope = func(db *orm.DB) *orm.DB {
@@ -38,7 +45,13 @@ func (c *Children[T]) scoped(parent string) *Source[T] {
 }
 
 func (c *Children[T]) Children(ctx context.Context, parent, order string) ([]source.Child, error) {
+	if !c.validParent(parent) {
+		return nil, source.ErrNotFound
+	}
 	s := c.scoped(parent)
+	if err := s.checkTransaction(ctx); err != nil {
+		return nil, err
+	}
 	db := s.session(ctx, true)
 	if s.base.Transaction(ctx) != nil {
 		db = db.Clauses(clause.Locking{Strength: "UPDATE"})
@@ -69,6 +82,9 @@ func (c *Children[T]) Save(ctx context.Context, parent string, diff source.Child
 	return err
 }
 func (c *Children[T]) SaveIDs(ctx context.Context, parent string, diff source.ChildDiff) ([]string, error) {
+	if !c.validParent(parent) {
+		return nil, source.ErrNotFound
+	}
 	s := c.scoped(parent)
 	var ids []string
 	err := s.InTx(ctx, func(ctx context.Context) error {
