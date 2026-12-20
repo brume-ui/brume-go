@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/optrace"
 	"github.com/brume-ui/brume-go/internal/xlsx"
 	"github.com/brume-ui/brume-go/source"
 )
@@ -168,6 +169,9 @@ func (g *Grid) serveExport(ctx context.Context, env Env, w http.ResponseWriter, 
 
 	x, err := xlsx.NewWriter(w, "Sheet1")
 	if err != nil {
+		if t := optrace.From(ctx); t != nil {
+			t.Failed = true
+		}
 		env.logger().Error("brume: grid export write", "err", err, "path", r.URL.Path)
 		return
 	}
@@ -187,6 +191,9 @@ type sheetWriter interface {
 // A write failure (most likely the client went away) is only logged: no one is left to tell.
 func (g *Grid) writeSheet(ctx context.Context, env Env, path string, x sheetWriter, cols []*Column, read rowReader, batch []source.Record, first []any) {
 	fail := func(what string, err error) {
+		if t := optrace.From(ctx); t != nil {
+			t.Failed = true
+		}
 		env.logger().Error("brume: grid export "+what, "err", err, "path", path)
 	}
 	headings := make([]string, len(cols))

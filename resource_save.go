@@ -12,6 +12,7 @@ import (
 
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/optrace"
 	"github.com/brume-ui/brume-go/internal/phpval"
 	"github.com/brume-ui/brume-go/internal/txhook"
 	bpage "github.com/brume-ui/brume-go/page"
@@ -97,6 +98,9 @@ func (a *Admin) answerSaveError(w http.ResponseWriter, r *http.Request, err erro
 	var refusal *bpage.ValidationError
 	switch {
 	case errors.As(err, &c):
+		if t := optrace.From(r.Context()); t != nil {
+			t.Cancelled = true
+		}
 		writeJSONValue(w, http.StatusOK, map[string]any{"cancelled": true, "feedback": feedbackObject(c.feedback)})
 	case errors.As(err, &refusal):
 		refusal.Write(w)

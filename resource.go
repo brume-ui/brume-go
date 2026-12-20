@@ -150,7 +150,7 @@ func (a *Admin) Resource(uri, name string, res Resource, opts ...RouteOption) {
 		if a.details[pattern] != nil {
 			panic("brume: ambiguous detail page")
 		}
-		a.details[pattern] = &route{title: name, permission: rt.permission, param: "id", build: func(r *http.Request) (PageNode, error) {
+		a.details[pattern] = &route{uri: rt.uri, title: name, permission: rt.permission, param: "id", build: func(r *http.Request) (PageNode, error) {
 			src := a.resourceSource(r, rt)
 			if src == nil {
 				return nil, errNoSource

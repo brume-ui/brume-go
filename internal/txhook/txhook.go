@@ -11,6 +11,7 @@ package txhook
 import (
 	"context"
 
+	"github.com/brume-ui/brume-go/internal/optrace"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -36,10 +37,16 @@ func InTx(ctx context.Context, src source.DataSource, fn func(ctx context.Contex
 	if _, ok := ctx.Value(key{}).(*hooks); ok {
 		return run(ctx)
 	}
+	if _, ok := src.(source.Transactor); ok {
+		ctx, fn = optrace.Watch(ctx, fn)
+	}
 	h := &hooks{}
 	committed := false
 	defer func() {
 		if !committed {
+			if t := optrace.From(ctx); t != nil {
+				t.Failed = true
+			}
 			runAll(h.rollback)
 		}
 	}()

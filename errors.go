@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/optrace"
 )
 
 // Errors a page's build func returns to answer an error page instead of its
@@ -54,6 +55,9 @@ func (a *Admin) recoverPanic(w *sessionWriter, r *http.Request) {
 	rec := recover()
 	if rec == nil {
 		return
+	}
+	if t := optrace.From(r.Context()); t != nil {
+		t.Failed = true
 	}
 	if rec == http.ErrAbortHandler {
 		panic(rec)
@@ -100,6 +104,9 @@ func (a *Admin) renderServerError(w *sessionWriter, r *http.Request) {
 		rec := recover()
 		if rec == nil {
 			return
+		}
+		if t := optrace.From(r.Context()); t != nil {
+			t.Failed = true
 		}
 		if rec == http.ErrAbortHandler {
 			panic(rec)

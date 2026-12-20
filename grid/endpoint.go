@@ -11,6 +11,7 @@ import (
 
 	"github.com/brume-ui/brume-go/form"
 	"github.com/brume-ui/brume-go/i18n"
+	"github.com/brume-ui/brume-go/internal/optrace"
 	"github.com/brume-ui/brume-go/internal/phpval"
 	"github.com/brume-ui/brume-go/internal/txhook"
 	"github.com/brume-ui/brume-go/page"
@@ -184,6 +185,16 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		g.unavailable(env, w)
 		return
 	}
+	if t := optrace.From(ctx); t != nil {
+		t.Action, t.Target = action.key, action.target
+		t.Scope = slices.Clone(req.keys)
+		slices.Sort(t.Scope)
+		if action.deletes {
+			t.Operation = "delete"
+		} else if action.target == targetBatch {
+			t.Operation = "batch"
+		}
+	}
 	if !env.may(action) {
 		forbidden(env, w)
 		return
@@ -237,6 +248,9 @@ func (g *Grid) serveAction(ctx context.Context, env Env, w http.ResponseWriter, 
 		refusal.Write(w)
 		return
 	case errors.As(err, &rollback):
+		if t := optrace.From(ctx); t != nil {
+			t.Cancelled = true
+		}
 		fb = rollback.Feedback
 		if fb == nil {
 			fb = Toast("error", i18n.T(env.Locale, "grid.action.not_done", map[string]string{"label": action.label})).Refresh()

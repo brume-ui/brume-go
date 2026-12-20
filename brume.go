@@ -22,6 +22,7 @@ import (
 	"github.com/brume-ui/brume-go/i18n"
 	"github.com/brume-ui/brume-go/inertia"
 	"github.com/brume-ui/brume-go/internal/assets"
+	"github.com/brume-ui/brume-go/internal/optrace"
 	"github.com/brume-ui/brume-go/internal/session"
 	"github.com/brume-ui/brume-go/upload"
 )
@@ -47,6 +48,10 @@ type Config struct {
 	RememberLifetime  time.Duration // zero: 30 days, negative: disable extended logins
 	SessionCookieName string        // optional, default brume_session
 
+	// Operations observes resource and grid requests after completion.
+	Operations OperationSink
+	// OperationID optionally supplies a trusted request identifier shared across retries.
+	OperationID func(context.Context) string
 	// Exactly one of Auth (built-in login) and CurrentUser (the host signs
 	// admins in; LoginURL is then required) must be set.
 	Auth        auth.Authenticator
@@ -246,6 +251,9 @@ func New(cfg Config) (*Admin, error) {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
+	}
+	if cfg.Operations != nil {
+		cfg.Logger = slog.New(operationLogger{cfg.Logger.Handler()})
 	}
 	switch {
 	case cfg.UploadTTL < 0:
@@ -502,6 +510,13 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	st := &reqState{sess: sess, locale: a.resolveLocale(r)}
 	ctx := context.WithValue(r.Context(), stateKey{}, st)
 	r = r.WithContext(ctx)
+	if a.cfg.Operations != nil {
+		trace := a.operationTrace(r)
+		if trace != nil {
+			r = r.WithContext(optrace.With(r.Context(), trace))
+			defer func() { a.reportOperation(r, sw, trace) }()
+		}
+	}
 	defer a.recoverPanic(sw, r)
 
 	u, err := a.resolveUser(r, sess)
@@ -512,6 +527,9 @@ func (a *Admin) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if st.user = u; u != nil {
 		r = r.WithContext(auth.WithUser(r.Context(), u))
+		if t := optrace.From(r.Context()); t != nil {
+			t.Actor = u.ID()
+		}
 	}
 	a.route(sw, r, rest)
 }

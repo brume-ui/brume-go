@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 
+	"github.com/brume-ui/brume-go/internal/optrace"
 	"github.com/brume-ui/brume-go/source"
 )
 
@@ -78,16 +79,18 @@ func (s *Source) InTx(ctx context.Context, fn func(ctx context.Context) error) (
 	done := false
 	defer func() {
 		if !done { // fn panicked (or runtime.Goexit)
-			_ = tx.Rollback()
+			optrace.SQL(ctx, "rolled_back", tx.Rollback())
 		}
 	}()
 	if err = fn(inner); err != nil {
 		done = true
-		_ = tx.Rollback()
+		optrace.SQL(ctx, "rolled_back", tx.Rollback())
 		return err
 	}
 	done = true
-	return tx.Commit()
+	err = tx.Commit()
+	optrace.SQL(ctx, "committed", err)
+	return err
 }
 
 // Transaction returns the transaction for this pool, even under another nested data source.

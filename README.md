@@ -2152,6 +2152,62 @@ Run `cd dbtest && go test -race -run '^TestProfiles$' -count=2 .` for the
 SQLite HTTP example with a shared cookie jar, parallel saves of ID 1, and
 cross-profile session, CSRF, upload, file and database rejection checks.
 
+#### Operation events
+
+Set `Config.Operations` to an implementation of
+`RecordOperation(context.Context, brume.OperationEvent) error` or use the SQL
+sink. For example, with a host configuration and a trusted request ID set in
+the context by middleware:
+
+```go
+events, err := brume.NewSQLOperations(ctx, db, sqlsource.Postgres, 30*24*time.Hour)
+if err != nil { return err }
+cfg.Operations = events
+cfg.OperationID = func(ctx context.Context) string {
+    id, _ := ctx.Value(requestIDKey{}).(string)
+    return id
+}
+// Pass cfg to New or ProfileConfig. Schedule events.Purge(ctx) daily.
+```
+
+The observer receives one event after a recognized resource or grid operation
+including list/detail/form reads, creates, edits, deletes, row and batch
+actions, exports and reordering. Custom pages, workers and external side
+effects remain host responsibilities. `Outcome` is `success`, `failure` or
+`cancelled` (including a grid Rollback answered with HTTP 200).
+`Transaction` reports `committed` or `rolled_back` only for a confirmed
+outer SQL source transaction. It stays `unknown` for an unconfirmed
+transaction and `none` without a transaction. Callback writes outside that
+transaction can survive a cancellation.
+
+Use opaque actor IDs and static action keys. Events carry those identifiers,
+the registered route, profile (or Admin prefix), operation, target, HTTP
+status, outcome, transaction status, time and an opaque event ID. Brume
+omits submitted values, record IDs, query strings, credentials and callback
+messages. With observation enabled, Brume diagnostics retain the subsystem
+and error type and omit raw errors, paths and stacks. Configure host logging
+and any attributes already bound to the host logger separately.
+
+- Each request gets a random ID unless the host supplies one. Set a unique
+  trusted ID per logical operation and reuse it only for retries. Never trust
+  a client header directly. Replicas need the same secret and profile.
+  A keyed digest scopes IDs by profile, actor, route, operation, declared
+  action, target, record or sorted selection, outcome and status. Failed
+  attempts and later successes remain distinct. A unique key in
+  `brume_operations` deduplicates events across observers. Business writes
+  still run on each request.
+- Use one positive retention period per shared table. `Purge` deletes expired
+  rows and returns their count. Delivery of an already expired event is ignored.
+  Deduplication lasts while the row exists.
+- Delivery is synchronous and best effort with a separate five-second
+  context. Sink errors are logged independently of the HTTP result. Keep
+  `Management.AuditedSource` for writes requiring a transactional audit row
+  in `brume_logs`. Those records have their own retention policy.
+
+Run `cd dbtest && go test -race -run '^TestOperationDrivers$' -count=2 .`
+on disposable databases. The test recreates `items`, checks real HTTP writes
+and SQL outcomes on each configured driver, and tests expiry in isolated SQLite.
+
 #### Management storage
 
 Use one private database or schema per admin profile. The SQLite shortcut

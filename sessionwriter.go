@@ -10,6 +10,7 @@ type sessionWriter struct {
 	save        func()
 	saved       bool
 	wroteHeader bool
+	status      int
 }
 
 func (w *sessionWriter) commit() {
@@ -23,6 +24,7 @@ func (w *sessionWriter) WriteHeader(code int) {
 	if !w.wroteHeader {
 		w.commit()
 		w.wroteHeader = true
+		w.status = code
 	}
 	w.ResponseWriter.WriteHeader(code)
 }
