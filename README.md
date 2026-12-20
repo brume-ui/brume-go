@@ -1371,6 +1371,17 @@ block or nested repeater, except a captcha. `Min(n)` and `Max(n)` are whole row 
 several times. A repeater has no `Default`: a new record starts with no rows.
 Each field's own default is used for a row the user adds.
 
+For **one SKU per package**, apply `Distinct("sku")` to the lines repeater. It compares
+the submitted lines of each package separately. Different packages can reuse a SKU.
+For **one SKU across packages**, declare `r.Text("sku", "SKU").UniqueIn(lines)` inside
+that repeater. This checks both the submitted rows of that declaration across all
+packages and existing records visible to the supplied data source. Use an unrestricted
+source for global uniqueness or a trusted `sqlsource.Scope` for a tenant or order.
+Editing a model row excludes its own key. For pivot extras, return both link identity
+columns from the lookup so the same product on a different order remains a conflict.
+A JSON row has no independent model key. Enforce the matching database constraint for
+concurrent writes. See `dbtest/unique_relation_test.go` for executable examples.
+
 A repeater, tree or embeds block is not a plain field: action forms, quick create and upload
 `extra` panic with the existing plain-fields message when they hold one.
 

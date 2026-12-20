@@ -2,6 +2,7 @@ package form
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"maps"
 	"math"
@@ -335,10 +336,12 @@ type validation struct {
 	templatePrefix string      // "" in the top scope, "items.*." in a row of items
 	rowPlans       map[*Field]*rowsPlan
 	// Top scope only.
-	recordKey *string                     // the record key the legacy row keys hash (nil on create)
-	plan      map[string]*plannedRow      // every planned row by concrete path (Form.rowPlan)
-	sources   map[string]bool             // the repeaters planned from the submitted rows, by rowsKey (Form.rowSources)
-	children  map[*plannedRow]*validation // each planned row's scope
+	// A declaration is shared by all its submitted rows, including nested parents.
+	uniqueValues map[submittedUnique]bool
+	recordKey    *string                     // the record key the legacy row keys hash (nil on create)
+	plan         map[string]*plannedRow      // every planned row by concrete path (Form.rowPlan)
+	sources      map[string]bool             // the repeaters planned from the submitted rows, by rowsKey (Form.rowSources)
+	children     map[*plannedRow]*validation // each planned row's scope
 }
 
 // ruleSet is the rules of one error key.
@@ -619,24 +622,87 @@ func (vd *validation) rule(rs ruleSet, r ruleSpec, v any, present bool, kind str
 	return fail(nil)
 }
 
-// unique refuses v when another record of the form's source has it in the field's column: a
-// Query on Env.Source for column = v, without the edited record's key, NoCount, Limit 1.
+// The database cannot see other submitted rows still in the save plan.
+type submittedUnique struct {
+	field      *Field
+	normalized string
+}
+
+// samePivotIdentity compares both sides of a pivot, including the owner. A related
+// ID alone may also occur on another owner's link.
+func samePivotIdentity(keys []string, a, b source.Record) bool {
+	for _, key := range keys {
+		left, foundLeft := a[key]
+		right, foundRight := b[key]
+		if !foundLeft || !foundRight || !reflect.DeepEqual(left, right) {
+			return false
+		}
+	}
+	return true
+}
+
+// unique checks the declared scope and excludes only the record being written.
 func (vd *validation) unique(fld *Field, v any) (string, error) {
 	src := vd.env.Source
 	if fld.uniqueSource != nil {
 		src = fld.uniqueSource
+		if vd.row != nil {
+			// Compare normalized values just as Distinct does, across this declaration.
+			_, normalized := canonical(fld, v)
+			encoded, err := json.Marshal(normalized)
+			if err != nil {
+				return "", err
+			}
+			if vd.top.uniqueValues == nil {
+				vd.top.uniqueValues = make(map[submittedUnique]bool)
+			}
+			item := submittedUnique{fld, string(encoded)}
+			if vd.top.uniqueValues[item] {
+				return fld.message(vd.env.Locale, "unique", "string", nil), nil
+			}
+			vd.top.uniqueValues[item] = true
+		}
 	}
 	if src == nil {
 		return "", errors.New("brume: Unique needs the form's Env.Source (field " + fld.path() + ")")
 	}
 	q := source.Query{Conditions: []source.Condition{{Field: fld.columnName(), Op: source.Eq, Value: v}}, Limit: 1, NoCount: true}
-	if vd.rec != nil {
-		key := src.Key().Field
-		q.Conditions = append(q.Conditions, source.Condition{Field: key, Op: source.Ne, Value: vd.rec[key]})
+	key := src.Key().Field
+	id := vd.rec[key]
+	var pivotKeys []string
+	if vd.row != nil && fld.uniqueSource != nil {
+		owner := vd.form.root().owner
+		switch {
+		case !vd.row.model:
+			// JSON rows inherit the parent record, never a child identity.
+			id = nil
+		case owner.relation() == relPivot && vd.row.exists:
+			// Related IDs can repeat across parents. Read at most two matches:
+			// only a single match on the whole link identity can be self.
+			if keys := owner.identityColumns(); len(keys) >= 2 {
+				pivotKeys = keys
+				q.Limit = 2
+				id = nil
+			}
+		case owner.relation() == relDirect && vd.rec == nil:
+			// Attaching a direct child updates an existing record. The same
+			// submitted ID is independently checked by the picker and store.
+			if keys := owner.identityColumns(); len(keys) >= 2 && keys[1] == key {
+				if normalized, ok := source.NormalizeKey(src.Key(), vd.row.id); ok && normalized == vd.row.id {
+					id = normalized
+				}
+			}
+		}
+	}
+	if id != nil {
+		q.Conditions = append(q.Conditions, source.Condition{Field: key, Op: source.Ne, Value: id})
 	}
 	res, err := src.Query(vd.ctx, q)
 	if err != nil {
 		return "", err
+	}
+	if len(pivotKeys) > 0 && len(res.Rows) == 1 && samePivotIdentity(pivotKeys, vd.rec, res.Rows[0]) {
+		return "", nil
 	}
 	if len(res.Rows) > 0 {
 		return fld.message(vd.env.Locale, "unique", "string", nil), nil

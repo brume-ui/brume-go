@@ -481,8 +481,9 @@ func (fld *Field) Messages(messages map[string]string) *Field {
 	return fld
 }
 
-// Unique refuses a value another record of the form's source already has.
-// UniqueIn uses a scoped child data source for relation rows.
+// UniqueIn checks a supplied source, plus other submitted rows of the same
+// declaration (even under different parents). Scope the source explicitly.
+// For concurrent writers, enforce the same constraint in the database.
 func (fld *Field) UniqueIn(src source.DataSource) *Field {
 	if src == nil {
 		panic("brume: UniqueIn needs a source")
@@ -490,6 +491,8 @@ func (fld *Field) UniqueIn(src source.DataSource) *Field {
 	fld.uniqueSource = src
 	return fld.Unique()
 }
+
+// Unique refuses a value another record of the form's source already has.
 func (fld *Field) Unique() *Field { fld.unique = true; return fld }
 
 // Pattern refuses a value the regular expression does not match. It is sent to the browser as
