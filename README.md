@@ -13,7 +13,7 @@ project and use the local module. See [both module paths](#local-alpha14-adapter
 for the optional GORM integration.
 
 ```sh
-go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.14
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.15
 go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
 ```
 
@@ -2594,9 +2594,19 @@ and against one shared expected field list.
 - Use NewSQLManagement with sqlsource.SQLite, sqlsource.MySQL (8.4) or sqlsource.Postgres. Assign one database or isolated schema, authentication policy, secret and file namespace per admin. Existing NewManagement uses SQLite. For a business SQL source, Management.AuditedSource requires the same pool and dialect and an authenticated user. CRUD writes and audit events share a transaction. Host callbacks outside this wrapper need their own logging.
 - The GORM module exposes Relations[JoinModel](db) for Pivot and Direct SQL stores. Use a model with one primary key. Supply tenant constraints explicitly with sqlsource.Scope. These adapters share the SQL pool and do not apply model hooks or implicit GORM scopes. HasMany and New retain model behavior.
 
-### Local alpha.14 adapter changes
+### Local alpha.15 adapter changes
 
-The core and `integrations/gorm` candidates use `v0.1.0-alpha.14` together.
+- The SQL management store validates menu changes inside the writing
+  transaction. Move children before turning groups into links. Deleting a
+  parent requires deleting or moving its children as well. A subtree may
+  extend to level 32, counting the root as level 1.
+- GORM sources can reserve derived columns for update hooks with
+  [WithUpdateHookColumns](integrations/gorm/README.md#derived-columns-in-update-hooks).
+  Existing sources retain partial updates. Remove uses of this method
+  before rolling both modules back to alpha.14. No schema changes are needed.
+
+
+The core and `integrations/gorm` candidates use `v0.1.0-alpha.15` together.
 Both declare Go 1.24. The demo and database test modules use Go 1.26.
 The embedded UI uses the locally patched alpha.51 packages and protocol
 schema 0.4.0. The version references above identify the intended release.
@@ -2604,13 +2614,15 @@ For an unpublished source archive, extract it outside your application
 and use local replacements in the consuming module.
 
 ```sh
-go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.14
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.15
 go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
-go mod edit -require=github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.14
+go mod edit -require=github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.15
 go mod edit -replace=github.com/brume-ui/brume-go/integrations/gorm=../brume-go/integrations/gorm
 ```
 
 The last two commands are needed only by GORM applications.
+
+### Local alpha.14 adapter changes
 
 - Forms now support remote dual listboxes and full resource dialogs.
   Relation validation checks batch duplicates, existing records, owner keys
