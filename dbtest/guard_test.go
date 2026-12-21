@@ -111,6 +111,8 @@ func TestGuardDrivers(t *testing.T) {
 			create("menus", data{"title": "Empty"})
 			create("menus", data{"title": "Mismatch", "path": "/" + stock, "resource": orders})
 			create("menus", data{"title": "Unknown", "path": "/not-registered", "resource": orders})
+			send("PUT", "menus/"+group, data{"title": "Sales", "path": "/" + orders, "resource": orders}, 422)
+			send("PUT", "menus/"+child, data{"title": "Today", "parent_id": group}, 200)
 			send("PUT", "menus/"+group, data{"title": "Sales", "parent_id": child}, 422)
 			send("PUT", "menus/"+group, data{"title": "Sales", "parent_id": group}, 422)
 			var user auth.User = member
@@ -242,5 +244,76 @@ func TestGuardSQLiteSequence(t *testing.T) {
 	var id int64
 	if err := db.QueryRow("SELECT id FROM brume_admins WHERE subject='new'").Scan(&id); err != nil || id != 92 {
 		t.Fatal(id, err)
+	}
+}
+
+func TestGuardMenuTreeWrites(t *testing.T) {
+	for _, d := range Dialects {
+		t.Run(d.String(), func(t *testing.T) {
+			db := openDatabase(t, d)
+			ctx := context.Background()
+			store, err := brume.NewSQLManagementStore(db, d)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := store.Migrate(ctx); err != nil {
+				t.Fatal(err)
+			}
+			m := store.Source(ctx, "menus")
+			create := func(parent string) string {
+				t.Helper()
+				key, err := m.Create(ctx, map[string]any{"title": "branch", "parent_id": parent})
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { exec(t, db, d, "DELETE FROM brume_menus WHERE id=?", key) })
+				return key
+			}
+			var trunk []string
+			root := ""
+			for range 31 {
+				root = create(root)
+				trunk = append(trunk, root)
+			}
+			group := create("")
+			child := create(group)
+			if err := m.Update(ctx, group, map[string]any{"id": "987654321"}); err == nil {
+				t.Fatal("renumbered group")
+			}
+			move := func(parent string) error {
+				return m.Update(ctx, group, map[string]any{"title": "new", "parent_id": parent})
+			}
+			if err := move(trunk[30]); err == nil {
+				t.Fatal("accepted depth 33")
+			}
+			if err := move(trunk[29]); err != nil {
+				t.Fatal(err)
+			}
+			if err := move(child); err == nil {
+				t.Fatal("accepted cycle")
+			}
+			if n, err := m.Delete(ctx, []string{group}); n != 0 || err == nil {
+				t.Fatal("orphan", n, err)
+			}
+			if n, err := m.Delete(ctx, []string{group, child}); n != 2 || err != nil {
+				t.Fatal("complete branch", n, err)
+			}
+			// The same snapshot would allow both moves and create a cycle.
+			a, b := create(""), create("")
+			start := make(chan struct{})
+			done := make(chan error, 2)
+			for _, pair := range [][2]string{{a, b}, {b, a}} {
+				go func() {
+					<-start
+					done <- m.Update(ctx, pair[0], map[string]any{"title": "peer", "parent_id": pair[1]})
+				}()
+			}
+			close(start)
+			first, second := <-done, <-done
+			if (first == nil) == (second == nil) {
+				t.Fatal("exactly one opposing move should succeed", first, second)
+			}
+
+		})
 	}
 }

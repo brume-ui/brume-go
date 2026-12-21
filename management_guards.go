@@ -113,51 +113,164 @@ type menuRecords struct {
 	store *SQLManagementStore
 }
 
-func (s menuRecords) values(ctx context.Context, key string, v source.Record) (source.Record, error) {
+// Check the proposed branch against a single locked tree, including entries
+// currently hidden by permissions. PostgreSQL needs a lock before taking the
+// snapshot so a waiting editor sees children inserted by the previous writer.
+type menuTree struct {
+	parents  map[int64]int64
+	groups   map[int64]bool
+	children map[int64][]int64
+}
+
+func (s menuRecords) lockedTree(ctx context.Context) (*menuTree, error) {
+	tx := s.Transaction(ctx)
+	q := `SELECT id,COALESCE(parent_id,0),path,resource,
+ EXISTS(SELECT 1 FROM brume_extension_pages p WHERE p.menu_id=m.id)
+ FROM brume_menus m ORDER BY id`
+	switch s.store.dialect {
+	case sqlsource.Postgres:
+		if _, err := tx.ExecContext(ctx, "LOCK TABLE brume_menus IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+			return nil, err
+		}
+	case sqlsource.MySQL:
+		q += " FOR UPDATE"
+	case sqlsource.SQLite:
+		// Acquire the writer reservation before reading, even for an empty menu.
+		if _, err := tx.ExecContext(ctx, "UPDATE brume_menus SET title=title WHERE 1=0"); err != nil {
+			return nil, err
+		}
+	}
+	rows, err := tx.QueryContext(ctx, q)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	tree := &menuTree{map[int64]int64{}, map[int64]bool{}, map[int64][]int64{}}
+	for rows.Next() {
+		var id, parent int64
+		var path, resource string
+		var extension bool
+		if err := rows.Scan(&id, &parent, &path, &resource, &extension); err != nil {
+			return nil, err
+		}
+		tree.parents[id] = parent
+		tree.groups[id] = path == "" && resource == "" && !extension
+		tree.children[parent] = append(tree.children[parent], id)
+	}
+	return tree, rows.Err()
+}
+
+func (tree *menuTree) fits(id int64, depth int) bool {
+	if depth > maxMenuDepth {
+		return false
+	}
+	for _, child := range tree.children[id] {
+		if !tree.fits(child, depth+1) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s menuRecords) validate(ctx context.Context, key string, v source.Record) error {
+	// Renumbering a group would leave all of its children behind. SQLite
+	// and MySQL resolve column names case-insensitively.
+	for field, value := range v {
+		if strings.EqualFold(field, "id") {
+			want, existing := source.NormalizeKey(s.Key(), key)
+			got, valid := source.NormalizeKey(s.Key(), value)
+			if !existing || !valid || want != got {
+				return brumepage.Invalid("id", "選單編號由系統指定，不可變更。")
+			}
+		}
+	}
 	for _, k := range []string{"path", "resource"} {
 		if v[k] == nil {
 			v[k] = ""
 		}
 	}
 	if (v["path"] == "") != (v["resource"] == "") {
-		return nil, brumepage.Invalid("path", "請同時填寫路徑與資源，或兩者留白建立群組。")
+		return brumepage.Invalid("path", "請同時填寫路徑與資源，或兩者留白建立群組。")
 	}
-	if v["parent_id"] == nil || v["parent_id"] == "" {
-		v["parent_id"] = nil
-		return v, nil
-	}
-	parent, err := strconv.ParseInt(fmt.Sprint(v["parent_id"]), 10, 64)
-	invalid := brumepage.Invalid("parent_id", "上層必須是有效群組，且不可循環或超過 32 層。")
-	if err != nil || parent <= 0 {
-		return nil, invalid
-	}
-	id, _ := strconv.ParseInt(key, 10, 64)
-	for depth := 1; parent != 0; depth++ {
-		if parent == id || depth >= maxMenuDepth {
-			return nil, invalid
-		}
-		q := s.store.dialect.Bind("SELECT COALESCE(parent_id,0) FROM brume_menus WHERE id=? AND path='' AND resource=''")
-		err = s.store.reader(ctx).QueryRowContext(ctx, q, parent).Scan(&parent)
-		if err == sql.ErrNoRows {
-			return nil, invalid
-		}
-		if err != nil {
-			return nil, err
-		}
-	}
-	return v, nil
-}
-func (s menuRecords) Create(ctx context.Context, v source.Record) (string, error) {
-	v, err := s.values(ctx, "", v)
-	if err != nil {
-		return "", err
-	}
-	return s.Source.Create(ctx, v)
-}
-func (s menuRecords) Update(ctx context.Context, id string, v source.Record) error {
-	v, err := s.values(ctx, id, v)
+	tree, err := s.lockedTree(ctx)
 	if err != nil {
 		return err
 	}
-	return s.Source.Update(ctx, id, v)
+	id, _ := strconv.ParseInt(key, 10, 64)
+	if id > 0 && len(tree.children[id]) > 0 && v["path"] != "" {
+		return brumepage.Invalid("path", "請先移走子選單，再將群組改成連結。")
+	}
+	invalid := brumepage.Invalid("parent_id", "上層必須是有效群組，且不可循環或超過 32 層。")
+	depth := 1
+	if v["parent_id"] == nil || v["parent_id"] == "" {
+		v["parent_id"] = nil
+	} else {
+		parent, err := strconv.ParseInt(fmt.Sprint(v["parent_id"]), 10, 64)
+		if err != nil || parent <= 0 {
+			return invalid
+		}
+		for ; parent != 0; parent = tree.parents[parent] {
+			depth++
+			if parent == id || depth > maxMenuDepth || !tree.groups[parent] {
+				return invalid
+			}
+		}
+	}
+	if id > 0 && !tree.fits(id, depth) {
+		return invalid
+	}
+	return nil
+}
+
+func (s menuRecords) Create(ctx context.Context, v source.Record) (string, error) {
+	var id string
+	err := s.InTx(ctx, func(ctx context.Context) error {
+		if err := s.validate(ctx, "", v); err != nil {
+			return err
+		}
+		var err error
+		id, err = s.Source.Create(ctx, v)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+func (s menuRecords) Update(ctx context.Context, id string, v source.Record) error {
+	return s.InTx(ctx, func(ctx context.Context) error {
+		if err := s.validate(ctx, id, v); err != nil {
+			return err
+		}
+		return s.Source.Update(ctx, id, v)
+	})
+}
+func (s menuRecords) Delete(ctx context.Context, keys []string) (int, error) {
+	var n int
+	err := s.InTx(ctx, func(ctx context.Context) error {
+		tree, err := s.lockedTree(ctx)
+		if err != nil {
+			return err
+		}
+		removing := map[int64]bool{}
+		for _, key := range keys {
+			if k, ok := source.NormalizeKey(s.Key(), key); ok {
+				id, _ := strconv.ParseInt(k, 10, 64)
+				if id > 0 {
+					removing[id] = true
+				}
+			}
+		}
+		for id, parent := range tree.parents {
+			if removing[parent] && !removing[id] {
+				return brumepage.Invalid("parent_id", "請先移走子選單或一併刪除。")
+			}
+		}
+		n, err = s.Source.Delete(ctx, keys)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
 }

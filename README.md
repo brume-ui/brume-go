@@ -2425,6 +2425,9 @@ if err != nil { return err }
   on direct requests. Menu entries never grant access or protect an
   otherwise open route. Missing or mismatched routes, disabled extension
   pages, orphans, cycles, levels beyond 32 and empty groups are omitted.
+  Menu writes validate the entire moved subtree, counting the root as level 1.
+  Move all children before turning a group into a link. When deleting through
+  the management source, remove the entire branch or move its children first.
 - Run one migration at a time before serving traffic. The built-in schema
   upgrade assigns existing rows to `default`, preserves IDs and assignments
   and leaves old links at the root. SQLite rebuilds the administrator table
