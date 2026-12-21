@@ -401,3 +401,81 @@ func TestTenantAndParentIsolation(t *testing.T) {
 		t.Fatal(rows, err)
 	}
 }
+
+type hookItem struct {
+	ID     uint
+	Tenant int
+	Name   string
+	Slug   string
+	Note   string
+	Locked string `gorm:"<-:create"`
+}
+
+func (p *hookItem) BeforeUpdate(*orm.DB) error {
+	p.Slug = "derived-" + p.Name
+	if p.Name == "" {
+		p.Slug = ""
+	}
+	p.Note = "hook-only"
+	p.Tenant = 9
+	return nil
+}
+
+func TestUpdateHookColumns(t *testing.T) {
+	db := testDB(t, &hookItem{})
+	base, err := New[hookItem](db, func(q *orm.DB) *orm.DB { return q.Where("tenant = ?", 7) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	id, err := base.Create(ctx, source.Record{"tenant": 7, "name": "A", "slug": "derived-A", "note": "original"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, col := range []string{"", "*", "id", "locked", "unknown", "Slug", "slug, tenant"} {
+		if _, err := base.WithUpdateHookColumns(col); err == nil {
+			t.Fatalf("accepted %q", col)
+		}
+	}
+	selected, err := base.WithUpdateHookColumns("slug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(name, slug string) {
+		t.Helper()
+		got, err := base.Find(ctx, id)
+		if err != nil || got["name"] != name || got["slug"] != slug || got["note"] != "original" || got["tenant"] != 7 {
+			t.Fatal(got, err)
+		}
+	}
+	if err := base.Update(ctx, id, source.Record{"name": "B"}); err != nil {
+		t.Fatal(err)
+	}
+	check("B", "derived-A")
+	if err := selected.Update(ctx, id, source.Record{"name": "C"}); err != nil {
+		t.Fatal(err)
+	}
+	check("C", "derived-C")
+	if err := selected.Update(ctx, id, source.Record{"slug": "forged"}); err == nil {
+		t.Fatal("accepted derived field input")
+	}
+	check("C", "derived-C")
+	if err := selected.Update(ctx, id, source.Record{"name": ""}); err != nil {
+		t.Fatal(err)
+	}
+	check("", "")
+	foreign, err := New[hookItem](db, func(q *orm.DB) *orm.DB { return q.Where("tenant = ?", 9) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, err := foreign.Create(ctx, source.Record{"tenant": 9, "name": "other"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := selected.Update(ctx, other, source.Record{"name": "changed"}); !errors.Is(err, source.ErrNotFound) {
+		t.Fatal(err)
+	}
+	if row, err := foreign.Find(ctx, other); err != nil || row["name"] != "other" {
+		t.Fatal(row, err)
+	}
+}

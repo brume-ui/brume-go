@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"strconv"
 
 	"github.com/brume-ui/brume-go/source"
@@ -16,10 +17,11 @@ import (
 )
 
 type Source[T any] struct {
-	base  *sqlsource.Source
-	db    *orm.DB
-	model *schema.Schema
-	scope func(*orm.DB) *orm.DB
+	base        *sqlsource.Source
+	db          *orm.DB
+	model       *schema.Schema
+	scope       func(*orm.DB) *orm.DB
+	hookColumns []string
 }
 
 // New accepts a struct type and a scope applied on every read, update and delete.
@@ -49,8 +51,26 @@ func New[T any](db *orm.DB, scope func(*orm.DB) *orm.DB) (*Source[T], error) {
 	if pk.DataType != schema.Int && pk.DataType != schema.Uint {
 		key = sqlsource.StringKey(pk.DBName)
 	}
-	return &Source[T]{sqlsource.New(pool, d, m.Table, key), db, m, scope}, nil
+	return &Source[T]{base: sqlsource.New(pool, d, m.Table, key), db: db, model: m, scope: scope}, nil
 }
+
+// WithUpdateHookColumns returns a copy with the given DB columns reserved
+// for model hooks on nonempty updates. These columns are selected alongside
+// submitted values, but cannot be supplied directly to Update. Create is
+// unchanged. Call with no arguments to reset the list.
+func (s *Source[T]) WithUpdateHookColumns(columns ...string) (*Source[T], error) {
+	clone := *s
+	clone.hookColumns = nil
+	for _, name := range columns {
+		field := s.model.FieldsByDBName[name]
+		if name == "" || field == nil || field.PrimaryKey || !field.Updatable || !field.Readable || slices.Contains(clone.hookColumns, name) {
+			return nil, fmt.Errorf("gorm: invalid update hook column %q", name)
+		}
+		clone.hookColumns = append(clone.hookColumns, name)
+	}
+	return &clone, nil
+}
+
 func (s *Source[T]) Key() source.Key { return s.base.Key() }
 func (s *Source[T]) checkTransaction(ctx context.Context) error {
 	if tx, ok := sqlsource.Tx(ctx); ok && tx != s.base.Transaction(ctx) {
@@ -170,7 +190,7 @@ func (s *Source[T]) apply(ctx context.Context, row *T, values source.Record, cre
 	var selected []string
 	for name, v := range values {
 		field := s.model.FieldsByDBName[name]
-		if field == nil || field.PrimaryKey && (!create || field.AutoIncrement) || create && !field.Creatable || !create && !field.Updatable {
+		if field == nil || field.PrimaryKey && (!create || field.AutoIncrement) || create && !field.Creatable || !create && (!field.Updatable || slices.Contains(s.hookColumns, name)) {
 			return nil, fmt.Errorf("gorm: invalid write column %s", name)
 		}
 		// GORM's pointer setter expects a typed number, while picker IDs are decimal strings.
@@ -231,6 +251,7 @@ func (s *Source[T]) Update(ctx context.Context, key string, values source.Record
 		if err != nil || len(cols) == 0 {
 			return err
 		}
+		cols = append(cols, s.hookColumns...)
 		if err := s.session(ctx, true).Model(row).Select(cols).Updates(row).Error; err != nil {
 			return err
 		}

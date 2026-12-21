@@ -56,6 +56,36 @@ explicit SQL scopes. They bypass GORM callbacks.
   nullable foreign key to allow clearing the selection. Clearing preserves
   the related model.
 
+## Derived columns in update hooks
+
+By default, a partial update selects only submitted columns. A model hook
+may still veto the update, but changing another field on the model does not
+select it for persistence. To save a derived field, reserve its database
+column on a separate source before registering the resource.
+
+```go
+func (p *Product) BeforeUpdate(tx *gorm.DB) error {
+    p.Slug = slugify(p.Name)
+    return nil
+}
+
+func products(db *gorm.DB, tenantID int) (*bridge.Source[Product], error) {
+    base, err := bridge.New[Product](db, func(q *gorm.DB) *gorm.DB {
+        return q.Where("tenant = ?", tenantID)
+    })
+    if err != nil { return nil, err }
+    return base.WithUpdateHookColumns("slug")
+}
+```
+
+The returned source selects the listed columns on every nonempty update,
+including when the hook computes a zero value. Direct update input for a
+reserved column is rejected. Use exact readable, updatable database column
+names. Primary keys, unknown names and duplicates are rejected. Supply only
+trusted derived fields, never tenant or ownership keys. The list replaces
+any earlier list on the copy. The original source and create behavior stay
+unchanged. Derive initial values separately in a create hook.
+
 ## Integration tests
 
 Run these commands from `brume-go/integrations/gorm`. This module has its own
