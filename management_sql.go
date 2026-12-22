@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/brume-ui/brume-go/auth"
@@ -110,10 +111,12 @@ func (s *SQLManagementStore) Setting(ctx context.Context, key string) (string, e
 func (s *SQLManagementStore) Source(_ context.Context, name string) ManagementSource {
 	switch name {
 	case "admins":
-		return adminRecords{sqlsource.New(s.db, s.dialect, "brume_admins")}
+		return adminRecords{sqlsource.New(s.db, s.dialect, "brume_admins"), s}
+	case "roles":
+		return roleRecords{sqlsource.New(s.db, s.dialect, "brume_roles"), s}
 	case "menus":
 		return menuRecords{sqlsource.New(s.db, s.dialect, "brume_menus"), s}
-	case "roles", "assignments", "grants", "logs", "settings":
+	case "assignments", "grants", "logs", "settings":
 		return sqlsource.New(s.db, s.dialect, "brume_"+name)
 	}
 	return nil
@@ -153,7 +156,10 @@ func (s *SQLManagementStore) SharesDatabase(src *sqlsource.Source) bool {
 
 // The management schema uses integer flags across all dialects. PostgreSQL
 // rejects a boolean parameter for an integer column.
-type adminRecords struct{ *sqlsource.Source }
+type adminRecords struct {
+	*sqlsource.Source
+	store *SQLManagementStore
+}
 
 func adminValues(v source.Record) (source.Record, error) {
 	v = maps.Clone(v)
@@ -183,4 +189,93 @@ func (s adminRecords) Update(ctx context.Context, key string, v source.Record) e
 		return err
 	}
 	return s.Source.Update(ctx, key, v)
+}
+
+// An administrator is deleted with their additional roles.
+func (s adminRecords) Delete(ctx context.Context, keys []string) (int, error) {
+	return s.store.deleteReferenced(ctx, s.Source, "brume_admins", keys, func(tx *sql.Tx, id int64) error {
+		_, err := tx.ExecContext(ctx, s.store.dialect.Bind("DELETE FROM brume_assignments WHERE admin_id=?"), id)
+		return err
+	})
+}
+
+type roleRecords struct {
+	*sqlsource.Source
+	store *SQLManagementStore
+}
+
+// A role is deleted with its grants and assignments: the administrators holding it as an
+// additional role lose it. An administrator's primary role is required, so it stays.
+func (s roleRecords) Delete(ctx context.Context, keys []string) (int, error) {
+	bind := s.store.dialect.Bind
+	return s.store.deleteReferenced(ctx, s.Source, "brume_roles", keys, func(tx *sql.Tx, id int64) error {
+		var used int
+		if err := tx.QueryRowContext(ctx, bind("SELECT COUNT(*) FROM brume_admins WHERE role_id=?"), id).Scan(&used); err != nil {
+			return err
+		}
+		if used > 0 {
+			return brumepage.Invalid("role_id", "仍有管理員以此為主要角色，請先替他們改派角色。")
+		}
+		for _, table := range []string{"brume_assignments", "brume_grants"} {
+			if _, err := tx.ExecContext(ctx, bind("DELETE FROM "+table+" WHERE role_id=?"), id); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// deleteReferenced deletes keys from src in one transaction, after locking each row and running
+// release on it: release refuses the delete or removes the rows that refer to it. The lock
+// makes a writer adding a reference wait (see locked), so none appears in between.
+func (s *SQLManagementStore) deleteReferenced(ctx context.Context, src *sqlsource.Source, table string, keys []string, release func(tx *sql.Tx, id int64) error) (int, error) {
+	var n int
+	err := src.InTx(ctx, func(ctx context.Context) error {
+		tx := src.Transaction(ctx)
+		for _, key := range keys {
+			id, ok, err := s.locked(ctx, tx, table, key)
+			if err != nil {
+				return err
+			}
+			if !ok {
+				continue
+			}
+			if err := release(tx, id); err != nil {
+				return err
+			}
+		}
+		var err error
+		n, err = src.Delete(ctx, keys)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return n, nil
+}
+
+// locked reports whether table has the row id names, holding it until tx ends: a row that is
+// found can be neither deleted nor newly referred to by another transaction in the meantime.
+// SQLite has no row locks, so the writer reservation is taken before the read.
+func (s *SQLManagementStore) locked(ctx context.Context, tx *sql.Tx, table string, id any) (int64, bool, error) {
+	key, ok := source.NormalizeKey(source.Key{Field: "id", Integer: true}, id)
+	if !ok {
+		return 0, false, nil
+	}
+	n, err := strconv.ParseInt(key, 10, 64)
+	if err != nil {
+		return 0, false, nil
+	}
+	q := "SELECT id FROM " + table + " WHERE id=? FOR UPDATE"
+	if s.dialect == sqlsource.SQLite {
+		if _, err := tx.ExecContext(ctx, "UPDATE "+table+" SET id=id WHERE 1=0"); err != nil {
+			return 0, false, err
+		}
+		q = "SELECT id FROM " + table + " WHERE id=?"
+	}
+	err = tx.QueryRowContext(ctx, s.dialect.Bind(q), n).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, false, nil
+	}
+	return n, err == nil, err
 }

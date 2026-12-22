@@ -120,6 +120,7 @@ type menuTree struct {
 	parents  map[int64]int64
 	groups   map[int64]bool
 	children map[int64][]int64
+	imported map[int64]bool
 }
 
 func (s menuRecords) lockedTree(ctx context.Context) (*menuTree, error) {
@@ -145,7 +146,7 @@ func (s menuRecords) lockedTree(ctx context.Context) (*menuTree, error) {
 		return nil, err
 	}
 	defer rows.Close()
-	tree := &menuTree{map[int64]int64{}, map[int64]bool{}, map[int64][]int64{}}
+	tree := &menuTree{map[int64]int64{}, map[int64]bool{}, map[int64][]int64{}, map[int64]bool{}}
 	for rows.Next() {
 		var id, parent int64
 		var path, resource string
@@ -156,6 +157,7 @@ func (s menuRecords) lockedTree(ctx context.Context) (*menuTree, error) {
 		tree.parents[id] = parent
 		tree.groups[id] = path == "" && resource == "" && !extension
 		tree.children[parent] = append(tree.children[parent], id)
+		tree.imported[id] = extension
 	}
 	return tree, rows.Err()
 }
@@ -262,6 +264,10 @@ func (s menuRecords) Delete(ctx context.Context, keys []string) (int, error) {
 			}
 		}
 		for id, parent := range tree.parents {
+			// The extension's page record names its menu row: uninstalling removes both.
+			if removing[id] && tree.imported[id] {
+				return brumepage.Invalid("id", "這個選單由擴充套件匯入，請停用或移除該套件。")
+			}
 			if removing[parent] && !removing[id] {
 				return brumepage.Invalid("parent_id", "請先移走子選單或一併刪除。")
 			}

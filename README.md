@@ -2378,7 +2378,15 @@ CSRF protection enabled. Only owners administer users, grants, roles, menus
 and settings. The log is read-only in the panel. For other users each check
 reads current grants on the primary and additional roles of an active user.
 Deleting a grant or an assignment, or disabling a user, takes effect on the
-next check. Store errors deny access. Read settings with `m.Setting(ctx, name)`.
+next check. Store errors deny access.
+
+Every list except the log offers the delete action, for one row or a
+selection, and each deleted row writes an audit row. The SQL store deletes
+an administrator together with their assignments, and a role together with
+its grants and assignments. A role that is still an administrator's primary
+role is refused with a 422: give those administrators another role first.
+A setting is a free name and value, so deleting one only returns
+`m.Setting` to `sql.ErrNoRows`. Read settings with `m.Setting(ctx, name)`.
 Keep credentials outside these settings.
 
 ##### Multiple login guards and managed navigation
@@ -2426,8 +2434,10 @@ if err != nil { return err }
   otherwise open route. Missing or mismatched routes, disabled extension
   pages, orphans, cycles, levels beyond 32 and empty groups are omitted.
   Menu writes validate the entire moved subtree, counting the root as level 1.
-  Move all children before turning a group into a link. When deleting through
-  the management source, remove the entire branch or move its children first.
+  Move all children before turning a group into a link. When deleting, in
+  the panel or through the management source, select the entire branch or
+  move its children first. A row imported by an extension is refused:
+  disable or uninstall the extension instead.
 - Run one migration at a time before serving traffic. The built-in schema
   upgrade assigns existing rows to `default`, preserves IDs and assignments
   and leaves old links at the root. SQLite rebuilds the administrator table
@@ -2449,7 +2459,9 @@ A replacement `brume.ManagementStore` implements the following operations.
   and `parent_id` in management sources to expose the new editing fields.
   Legacy stores only supply grants to the default guard.
 - `Source` supplies a transactional `ManagementSource` for each of `admins`,
-  `roles`, `assignments`, `grants`, `menus`, `settings` and `logs`.
+  `roles`, `assignments`, `grants`, `menus`, `settings` and `logs`. The panel
+  calls `Delete` with one key at a time on every source except `logs`. Return
+  a `*page.ValidationError` to refuse a delete that would leave references.
 - `Audit` appends actor, operation, resource and record ID using the source's
   transaction context. Return an error to roll back both changes.
 - `ManagementExtensions` is optional. The SQL store supports it. For audited

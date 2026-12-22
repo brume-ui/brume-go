@@ -4,7 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/brume-ui/brume-go/auth"
@@ -132,7 +134,11 @@ func (r managedResource) Source(req *http.Request) source.DataSource {
 }
 func (r managedResource) Grid(_ *http.Request, g *grid.Grid) error {
 	g.Column("id", "ID")
-	if r.name == "assignments" || r.name == "grants" {
+	switch r.name {
+	case "logs":
+	case "menus":
+		g.Deletable(deepestFirst)
+	default:
 		g.Deletable()
 	}
 	for _, def := range r.fields {
@@ -162,6 +168,24 @@ func (r managedResource) Form(_ *http.Request, f *form.Form) error {
 			f.Text(k, l).Required()
 		}
 	}
+	return nil
+}
+
+// deepestFirst orders a selection of menus so that each row comes before its parent: rows are
+// deleted one at a time, and a group is refused while it still has children.
+func deepestFirst(_ context.Context, rows []source.Record) error {
+	parents := map[string]string{}
+	for _, row := range rows {
+		parents[fmt.Sprint(row["id"])] = fmt.Sprint(row["parent_id"])
+	}
+	depth := func(row source.Record) int {
+		n := 0
+		for id, ok := parents[fmt.Sprint(row["id"])]; ok && n < len(rows); id, ok = parents[id] {
+			n++
+		}
+		return n
+	}
+	slices.SortStableFunc(rows, func(a, b source.Record) int { return depth(b) - depth(a) })
 	return nil
 }
 
