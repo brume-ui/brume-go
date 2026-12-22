@@ -708,3 +708,45 @@ func TestTreeValueSlices(t *testing.T) {
 		}
 	}
 }
+
+// The read-only remote tree (UI alpha.53) asks for page 1 without a page parameter, then
+// ?page=2, 3, … until every selected id has a label or hasMore is false (50 pages at most).
+// Each page holds whole branches, so walking them yields every node exactly once.
+func TestTreePageWalksEveryBranch(t *testing.T) {
+	for _, size := range []int{1, 2, 3, 100} {
+		seen := []string{}
+		pages := 0
+		for page := 0; ; page++ { // 0 is the absent parameter: Atoi("") on the host
+			if page == 1 {
+				continue
+			}
+			if pages++; pages > 50 {
+				t.Fatalf("size %d: more than 50 pages", size)
+			}
+			out, err := New("Categories").Tree("categories", "分類").Nodes(categoryTree()).TreePage(context.Background(), "", page, size)
+			if err != nil {
+				t.Fatal(err)
+			}
+			opts := out["options"].([]treeOption)
+			if len(opts) == 0 || opts[0].depth != 0 {
+				t.Fatalf("size %d page %d: a page starts at a top-level node: %+v", size, page, opts)
+			}
+			for _, o := range opts {
+				seen = append(seen, o.value)
+			}
+			if more, ok := out["hasMore"].(bool); !ok {
+				t.Fatalf("size %d page %d: hasMore is %T", size, page, out["hasMore"])
+			} else if !more {
+				break
+			}
+		}
+		if want := []string{"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"}; !slices.Equal(seen, want) {
+			t.Errorf("size %d: walked %v, want %v", size, seen, want)
+		}
+	}
+	// Past the end: an empty page that ends the walk.
+	out, err := New("Categories").Tree("categories", "分類").Nodes(categoryTree()).TreePage(context.Background(), "", 9, 2)
+	if err != nil || len(out["options"].([]treeOption)) != 0 || out["hasMore"] != false {
+		t.Errorf("past the end: %+v %v", out, err)
+	}
+}

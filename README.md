@@ -4,7 +4,7 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.52`).
+Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.53`).
 
 ## Install
 
@@ -2211,8 +2211,8 @@ and send requests through the registered resource.
 
 ## Local candidate features
 
-The frozen frontend lockfile pins UI alpha.52, which includes remote
-listboxes, with no local patches. Rebuild with
+The frozen frontend lockfile pins UI alpha.53, which includes remote
+listboxes (since alpha.52), with no local patches. Rebuild with
 `pnpm --dir frontend install --frozen-lockfile`, `pnpm --dir frontend build`
 and `node frontend/scripts/check-dist.mjs`.
 
@@ -2624,7 +2624,7 @@ and against one shared expected field list.
 
 The core and `integrations/gorm` candidates use `v0.1.0-alpha.15` together.
 Both declare Go 1.24. The demo and database test modules use Go 1.26.
-The embedded UI uses the published alpha.52 packages and protocol
+The embedded UI uses the published alpha.53 packages and protocol
 schema 0.4.0. The version references above identify the intended release.
 For an unpublished source archive, extract it outside your application
 and use local replacements in the consuming module.

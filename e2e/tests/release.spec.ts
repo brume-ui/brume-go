@@ -27,8 +27,9 @@ test("order row hover and keyboard commands", async ({ page }, testInfo) => {
   await expect.poll(color).toBe(initial);
   await page.keyboard.press("Control+k");
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("searchbox").fill("訂單");
-  await dialog.getByRole("button", { name: "訂單", exact: true }).first().waitFor();
+  // UI alpha.53: the command menu is a combobox over a listbox of options.
+  await dialog.getByRole("combobox").fill("訂單");
+  await dialog.getByRole("option", { name: "訂單", exact: true }).first().waitFor();
   await page.screenshot({ animations: "disabled", path: testInfo.outputPath("go-commands.png") });
   await page.keyboard.press("Escape");
   await dialog.waitFor({ state: "hidden" });
