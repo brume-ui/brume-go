@@ -21,7 +21,7 @@ func destination(dir string, create bool) (*os.Root, error) {
 	}
 	for _, part := range strings.Split(dir, "/") {
 		if part == ".." {
-			return nil, fmt.Errorf("output path cannot contain ..")
+			return nil, fmt.Errorf("output path cannot contain %q", "..")
 		}
 	}
 	root, err := os.OpenRoot(".")
