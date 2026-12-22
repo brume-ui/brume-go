@@ -116,7 +116,11 @@ func (s *SQLManagementStore) Source(_ context.Context, name string) ManagementSo
 		return roleRecords{sqlsource.New(s.db, s.dialect, "brume_roles"), s}
 	case "menus":
 		return menuRecords{sqlsource.New(s.db, s.dialect, "brume_menus"), s}
-	case "assignments", "grants", "logs", "settings":
+	case "assignments":
+		return referenceRecords{sqlsource.New(s.db, s.dialect, "brume_assignments"), s, []string{"admin_id", "role_id"}}
+	case "grants":
+		return referenceRecords{sqlsource.New(s.db, s.dialect, "brume_grants"), s, []string{"role_id"}}
+	case "logs", "settings":
 		return sqlsource.New(s.db, s.dialect, "brume_"+name)
 	}
 	return nil
@@ -181,14 +185,67 @@ func (s adminRecords) Create(ctx context.Context, v source.Record) (string, erro
 	if err != nil {
 		return "", err
 	}
-	return s.Source.Create(ctx, v)
+	return referenceRecords{s.Source, s.store, []string{"role_id"}}.Create(ctx, v)
 }
 func (s adminRecords) Update(ctx context.Context, key string, v source.Record) error {
 	v, err := adminValues(v)
 	if err != nil {
 		return err
 	}
-	return s.Source.Update(ctx, key, v)
+	return referenceRecords{s.Source, s.store, []string{"role_id"}}.Update(ctx, key, v)
+}
+
+// referenceRecords refuses a write naming a role or an administrator that does not exist.
+// The named rows stay locked until the write commits, so a concurrent delete waits and then
+// sees the new reference.
+type referenceRecords struct {
+	*sqlsource.Source
+	store  *SQLManagementStore
+	fields []string
+}
+
+var referenceTables = map[string][2]string{
+	"role_id":  {"brume_roles", "找不到這個角色 ID。"},
+	"admin_id": {"brume_admins", "找不到這個管理員 ID。"},
+}
+
+func (s referenceRecords) check(ctx context.Context, v source.Record) error {
+	for _, field := range s.fields {
+		id, sent := v[field]
+		if !sent {
+			continue
+		}
+		ref := referenceTables[field]
+		if _, ok, err := s.store.locked(ctx, s.Transaction(ctx), ref[0], id); err != nil {
+			return err
+		} else if !ok {
+			return brumepage.Invalid(field, ref[1])
+		}
+	}
+	return nil
+}
+func (s referenceRecords) Create(ctx context.Context, v source.Record) (string, error) {
+	var id string
+	err := s.InTx(ctx, func(ctx context.Context) error {
+		if err := s.check(ctx, v); err != nil {
+			return err
+		}
+		var err error
+		id, err = s.Source.Create(ctx, v)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
+}
+func (s referenceRecords) Update(ctx context.Context, key string, v source.Record) error {
+	return s.InTx(ctx, func(ctx context.Context) error {
+		if err := s.check(ctx, v); err != nil {
+			return err
+		}
+		return s.Source.Update(ctx, key, v)
+	})
 }
 
 // An administrator is deleted with their additional roles.

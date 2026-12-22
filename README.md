@@ -2386,7 +2386,9 @@ an administrator together with their assignments, and a role together with
 its grants and assignments. A role that is still an administrator's primary
 role is refused with a 422: give those administrators another role first.
 A setting is a free name and value, so deleting one only returns
-`m.Setting` to `sql.ErrNoRows`. Read settings with `m.Setting(ctx, name)`.
+`m.Setting` to `sql.ErrNoRows`. The role and administrator IDs entered on
+the administrator, assignment and grant forms must name existing rows: an
+unknown ID is a 422 on that field, as an invalid `parent_id` is on a menu. Read settings with `m.Setting(ctx, name)`.
 Keep credentials outside these settings.
 
 ##### Multiple login guards and managed navigation
@@ -2461,7 +2463,8 @@ A replacement `brume.ManagementStore` implements the following operations.
 - `Source` supplies a transactional `ManagementSource` for each of `admins`,
   `roles`, `assignments`, `grants`, `menus`, `settings` and `logs`. The panel
   calls `Delete` with one key at a time on every source except `logs`. Return
-  a `*page.ValidationError` to refuse a delete that would leave references.
+  a `*page.ValidationError` to refuse a delete that would leave references,
+  or a `role_id`, `admin_id` or `parent_id` that names no row.
 - `Audit` appends actor, operation, resource and record ID using the source's
   transaction context. Return an error to roll back both changes.
 - `ManagementExtensions` is optional. The SQL store supports it. For audited
