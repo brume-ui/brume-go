@@ -3,7 +3,7 @@ module github.com/brume-ui/brume-go/integrations/gorm
 go 1.24
 
 require (
-	github.com/brume-ui/brume-go v0.1.0-alpha.15
+	github.com/brume-ui/brume-go v0.1.0-alpha.16
 	gorm.io/driver/sqlite v1.6.0
 	gorm.io/gorm v1.31.1
 )
