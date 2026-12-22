@@ -8,11 +8,11 @@
     "test": "node --test vite/*.test.mjs"
   },
   "dependencies": {
-    "@brume-ui/brume-inertia": "0.1.0-alpha.51",
-    "@brume-ui/brume-react": "0.1.0-alpha.51",
-    "@brume-ui/brume-renderer": "0.1.0-alpha.51",
-    "@brume-ui/brume-schema": "0.1.0-alpha.51",
-    "@brume-ui/brume-tokens": "0.1.0-alpha.51",
+    "@brume-ui/brume-inertia": "0.1.0-alpha.52",
+    "@brume-ui/brume-react": "0.1.0-alpha.52",
+    "@brume-ui/brume-renderer": "0.1.0-alpha.52",
+    "@brume-ui/brume-schema": "0.1.0-alpha.52",
+    "@brume-ui/brume-tokens": "0.1.0-alpha.52",
     "@inertiajs/react": "2.3.29",
     "react": "19.3.1",
     "react-dom": "19.3.1"
@@ -23,12 +23,5 @@
     "tailwindcss": "4.3.3",
     "vite": "8.3.5"
   },
-  "packageManager": "pnpm@10.28.1",
-  "pnpm": {
-    "patchedDependencies": {
-      "@brume-ui/brume-react@0.1.0-alpha.51": "patches/brume-react-0.1.0-alpha.51.patch",
-      "@brume-ui/brume-renderer@0.1.0-alpha.51": "patches/brume-renderer-0.1.0-alpha.51.patch",
-      "@brume-ui/brume-schema@0.1.0-alpha.51": "patches/brume-schema-0.1.0-alpha.51.patch"
-    }
-  }
+  "packageManager": "pnpm@10.28.1"
 }

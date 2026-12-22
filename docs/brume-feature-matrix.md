@@ -1,10 +1,10 @@
 # Brume 本機功能對照
 
-2026-12-19。本機候選版 Laravel alpha.18、Go alpha.13、Python 0.1.0a6 共用協定 0.4.0，前端依鎖檔安裝 npm alpha.51。
+2026-12-19。本機候選版 Laravel alpha.18、Go alpha.13、Python 0.1.0a6 共用協定 0.4.0，前端依鎖檔安裝 npm alpha.51（Go 為 alpha.52）。
 
 | 功能 | brume-go | brume-python | brume-laravel |
 | --- | --- | --- | --- |
-| 前端套件 | alpha.51 | alpha.51 | alpha.51 |
+| 前端套件 | alpha.52 | alpha.51 | alpha.51 |
 | 列表與表單 | Resource、行內編輯、動作 | Resource、欄位與行內編輯、列與批次動作、工具列、CSV 與 XLSX（全部、當頁、已選）、排序 | Resource、行內編輯、動作 |
 | 自訂頁、圖表 | GridLayout、Fragment、指標區間切換、表單 Widget | Dashboard、Page、Card、Metric | 自訂頁、元件、指標 |
 | 關聯 | HasMany 多層、Pivot、Direct、BelongsTo、分區挑選、軟刪除與復原關聯 | 關聯挑選器、巢狀重複欄位、主機回呼或 SQLite 子列交易 | Eloquent 關聯與挑選器 |
