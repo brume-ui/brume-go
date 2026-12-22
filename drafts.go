@@ -94,12 +94,26 @@ func digest(v any) (string, error) {
 	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
 }
 
-func (a *Admin) draftPath(r *http.Request, rt *route, id string) (string, error) {
+// storesDrafts reports whether a draft of r's user has somewhere to go: a DraftDir or
+// DraftStore, and a user ID to scope it to. Where it has not, a form declared with f.Steps()
+// is served as f.Steps(false): its steps work, and its draft endpoints are a 404. The missing
+// configuration is logged once.
+func (a *Admin) storesDrafts(r *http.Request) bool {
+	if a.cfg.DraftDir == "" && a.cfg.DraftStore == nil {
+		a.draftsOff.Do(func() {
+			a.logger.Warn("brume: f.Steps() saves no drafts: set Config.DraftDir or Config.DraftStore, or declare f.Steps(false)")
+		})
+		return false
+	}
 	u := a.state(r).user
-	if (a.cfg.DraftDir == "" && a.cfg.DraftStore == nil) || u == nil || auth.Subject(u) == "" {
+	return u != nil && auth.Subject(u) != ""
+}
+
+func (a *Admin) draftPath(r *http.Request, rt *route, id string) (string, error) {
+	if !a.storesDrafts(r) {
 		return "", errors.New("brume: drafts need a private DraftDir and a user ID")
 	}
-	key, err := digest([]string{a.prefix, rt.uri, id, auth.Subject(u)})
+	key, err := digest([]string{a.prefix, rt.uri, id, auth.Subject(a.state(r).user)})
 	if a.cfg.DraftStore != nil {
 		return key, err
 	}

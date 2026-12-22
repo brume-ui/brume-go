@@ -148,6 +148,7 @@ type Admin struct {
 	geocodeThrottle auth.Throttle
 	sweepMu         sync.Mutex
 	lastSweep       time.Time // the last opportunistic temp-file sweep
+	draftsOff       sync.Once // the warning that stepped forms have nowhere to save drafts
 
 	mu         sync.RWMutex
 	routes     map[string]*route

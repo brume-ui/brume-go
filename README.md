@@ -2141,7 +2141,9 @@ would show in their screenshots.
 - `sqlsource.Pivot(...).SoftDelete("deleted_at").RestoreRemoved()` restores removed links.
   Give each parent and selection pair a unique key. Use a nullable timestamp column.
 - Call `f.Steps()` before declaring top-level sections. Set `Config.DraftDir` to a private
-  directory per application or use `f.Steps(false)` to opt out. Drafts are scoped to the
+  directory per application or use `f.Steps(false)` to opt out. With neither `DraftDir` nor
+  `DraftStore`, the form is served as `f.Steps(false)`: the steps work, no draft is saved,
+  the draft endpoint is a 404 and a warning is logged once. Drafts are scoped to the
   signed-in user, URL prefix, resource and record. They expire in 30 days and exclude
   passwords and captchas. Verified temporary uploads can be restored. Schedule `Admin.CleanDrafts(ctx)` to reclaim disk space.
   Use a single writer process per directory. The demo's `/promotions` uses these features.

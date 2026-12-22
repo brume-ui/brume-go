@@ -270,6 +270,9 @@ func (a *Admin) buildForm(r *http.Request, rt *route, rec source.Record) (*form.
 			return nil, err
 		}
 	}
+	if f.HasDrafts() && !a.storesDrafts(r) {
+		f.Steps(false)
+	}
 	return f, nil
 }
 

@@ -91,3 +91,38 @@ func TestDraftPrune(t *testing.T) {
 		t.Fatal(files, err)
 	}
 }
+
+// Without a DraftDir or DraftStore a stepped form is served, validated and saved as
+// f.Steps(false) declares it: no draft in the page, and no draft endpoint.
+func TestStepsWithoutDraftStorage(t *testing.T) {
+	a := newTestAdmin(t, testConfig(admin))
+	a.Resource("orders", "Orders", steppedResource{&ordersResource{src: newMemSource()}})
+	page := func(path string) {
+		t.Helper()
+		w := do(a, "GET", path, formHdr)
+		if w.Code != 200 {
+			t.Fatal(path, w.Code, w.Body.String())
+		}
+		body := w.Body.String()
+		if !strings.Contains(body, `"sections":"steps"`) || strings.Contains(body, `"drafts"`) || strings.Contains(body, `"draft`) {
+			t.Fatal(path, body)
+		}
+		contract.Assert(t, jsonBody(t, w), "PageEnvelope")
+	}
+	page("/admin/orders/create")
+	const values = `"values":{"customer":"Ada","secret":"s3cret-pass"}`
+	if w := withTokenBody(a, "POST", "/admin/orders/_brume/step", `{"step":"section-1",`+values+`}`, jsonHdr); w.Code != 204 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := withTokenBody(a, "PUT", "/admin/orders/_brume/draft", `{"step":"section-1",`+values+`}`, jsonHdr); w.Code != 404 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	if w := withToken(a, "DELETE", "/admin/orders/_brume/draft", jsonHdr); w.Code != 404 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	w := withTokenBody(a, "POST", "/admin/orders", `{`+values+`}`, jsonHdr)
+	if w.Code != 200 {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	page(jsonBody(t, w)["urls"].(map[string]any)["edit"].(string))
+}
