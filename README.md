@@ -13,7 +13,7 @@ project and use the local module. See [both module paths](#local-alpha14-adapter
 for the optional GORM integration.
 
 ```sh
-go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.16
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.17
 go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
 ```
 
@@ -2629,24 +2629,23 @@ and against one shared expected field list.
   endpoint page by page to label the selected nodes. No Go API or schema
   changes.
 
-### Unreleased changes
+### Local alpha.17 changes
 
 - The embedded UI moves to the published alpha.54 packages. An empty list shows
   its message on a card under the column headers, with an icon. No Go API or
   schema changes.
 
-The core and `integrations/gorm` candidates use `v0.1.0-alpha.16` together.
+The core and `integrations/gorm` candidates use `v0.1.0-alpha.17` together.
 Both declare Go 1.24. The demo and database test modules use Go 1.26.
-The tagged alpha.16 embeds the published UI alpha.53 packages; this source
-embeds alpha.54. Both speak protocol schema 0.4.0. The version references above
-identify the intended release.
+The embedded UI uses the published alpha.54 packages and protocol
+schema 0.4.0. The version references above identify the intended release.
 For an unpublished source archive, extract it outside your application
 and use local replacements in the consuming module.
 
 ```sh
-go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.16
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.17
 go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
-go mod edit -require=github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.16
+go mod edit -require=github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.17
 go mod edit -replace=github.com/brume-ui/brume-go/integrations/gorm=../brume-go/integrations/gorm
 ```
 
