@@ -4,7 +4,7 @@ Go connector that serves [brume-ui](https://github.com/brume-ui/brume-ui) admin 
 the Go counterpart of brume-laravel. The core packages import the standard library only, and the
 brume-ui frontend comes precompiled and embedded, so you don't need Node to use it.
 
-Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.54`).
+Status: pre-release. It speaks protocol schema `0.4.0` (UI `0.1.0-alpha.55`).
 
 ## Install
 
@@ -13,7 +13,7 @@ project and use the local module. See [both module paths](#local-alpha14-adapter
 for the optional GORM integration.
 
 ```sh
-go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.17
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.18
 go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
 ```
 
@@ -2211,7 +2211,7 @@ and send requests through the registered resource.
 
 ## Local candidate features
 
-The frozen frontend lockfile pins UI alpha.54, which includes remote
+The frozen frontend lockfile pins UI alpha.55, which includes remote
 listboxes (since alpha.52), with no local patches. Rebuild with
 `pnpm --dir frontend install --frozen-lockfile`, `pnpm --dir frontend build`
 and `node frontend/scripts/check-dist.mjs`.
@@ -2635,17 +2635,24 @@ and against one shared expected field list.
   its message on a card under the column headers, with an icon. No Go API or
   schema changes.
 
-The core and `integrations/gorm` candidates use `v0.1.0-alpha.17` together.
+### Local alpha.18 changes
+
+- The embedded UI moves to the published alpha.55 packages. A `page.Button`
+  shows a spinner until its page has loaded and ignores presses in between.
+  When it links to the current page with another query, the scroll position
+  stays. No Go API or schema changes.
+
+The core and `integrations/gorm` candidates use `v0.1.0-alpha.18` together.
 Both declare Go 1.24. The demo and database test modules use Go 1.26.
-The embedded UI uses the published alpha.54 packages and protocol
+The embedded UI uses the published alpha.55 packages and protocol
 schema 0.4.0. The version references above identify the intended release.
 For an unpublished source archive, extract it outside your application
 and use local replacements in the consuming module.
 
 ```sh
-go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.17
+go mod edit -require=github.com/brume-ui/brume-go@v0.1.0-alpha.18
 go mod edit -replace=github.com/brume-ui/brume-go=../brume-go
-go mod edit -require=github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.17
+go mod edit -require=github.com/brume-ui/brume-go/integrations/gorm@v0.1.0-alpha.18
 go mod edit -replace=github.com/brume-ui/brume-go/integrations/gorm=../brume-go/integrations/gorm
 ```
 
